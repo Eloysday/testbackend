@@ -1,0 +1,155 @@
+from beanie import PydanticObjectId
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi_users import FastAPIUsers, BaseUserManager
+from fastapi_users.authentication import (
+    JWTStrategy,
+    AuthenticationBackend,
+    BearerTransport,
+)
+from app.models.user import User
+from app.models.role import Role
+from app.schemas.user_schema import UserCreate, UserUpdate, UserRead
+from app.core.user_db import get_user_db
+from app.core.config import settings
+from fastapi.security import OAuth2PasswordRequestForm
+from datetime import datetime, timezone, timedelta
+from app.core.logging_config import logger
+from app.schemas.response import ResponseModel
+from typing import List
+
+
+class UserManager(BaseUserManager[User, PydanticObjectId]):
+    user_db_model = User
+    reset_password_token_secret = settings.jwt_secret
+    verification_token_secret = settings.jwt_secret
+
+    def parse_id(self, id: str | PydanticObjectId) -> PydanticObjectId:
+        if isinstance(id, str):
+            return PydanticObjectId(id)
+        return id
+
+    async def on_after_register(self, user: User, request=None):
+        # 注册后回调，例如发送欢迎邮件、日志记录等
+        print(f"User {user.id} has registered.")
+
+    async def on_after_forgot_password(self, user: User, token: str, request=None):
+        print(f"User {user.id} has forgot their password. Reset token: {token}")
+
+    async def on_after_request_verify(self, user: User, token: str, request=None):
+        print(f"Verification requested for user {user.id}. Token: {token}")
+
+    async def change_password(self, user: User, old_password: str, new_password: str):
+        valid, new_hash = self.password_helper.verify_and_update(
+            old_password, user.hashed_password
+        )
+        if not valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="旧密码不正确"
+            )
+        new_hash = self.password_helper.hash(new_password)
+        await user.set({"hashed_password": new_hash})
+        logger.info(f"User {user.id} changed password")
+        return user
+
+    async def admin_reset_password(self, user: User, new_password: str):
+        new_hashed = self.password_helper.hash(new_password)
+        await user.set({"hashed_password": new_hashed})
+        return user
+
+
+async def get_user_manager(user_db=Depends(get_user_db)):
+    yield UserManager(user_db)
+
+
+# cookie_transport = CookieTransport(
+#     cookie_name="token",
+#     cookie_max_age=settings.jwt_lifetime,
+#     cookie_path="/",
+#     cookie_domain=None,
+#     cookie_secure=True,
+#     cookie_httponly=True,
+#     cookie_samesite="lax",
+# )
+
+jwt_strategy = JWTStrategy(
+    secret=settings.jwt_secret, lifetime_seconds=settings.jwt_lifetime
+)
+
+# auth_backend = AuthenticationBackend(
+#     name="cookie",
+#     transport=cookie_transport,
+#     get_strategy=lambda: jwt_strategy,
+# )
+
+bearer_transport = BearerTransport(tokenUrl="auth/bearer/login")
+
+auth_backend_bearer = AuthenticationBackend(
+    name="bearer",
+    transport=bearer_transport,
+    get_strategy=lambda: jwt_strategy,
+)
+
+fastapi_users = FastAPIUsers[User, PydanticObjectId](
+    get_user_manager,
+    [auth_backend_bearer],
+)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+router.include_router(
+    fastapi_users.get_auth_router(auth_backend_bearer), prefix="/bearer", tags=["auth"]
+)
+
+
+@router.post(
+    "/login", summary="登录", description="登录接口", response_model=ResponseModel[dict]
+)
+async def login_with_profile(
+    form: OAuth2PasswordRequestForm = Depends(),
+    user_manager: UserManager = Depends(get_user_manager),
+):
+    try:
+        user = await user_manager.authenticate(form)
+        if not user:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED, "Invalid email or password"
+            )
+        if not user.is_active:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Inactive user")
+        access_token = await jwt_strategy.write_token(user)
+
+        expires_utc = datetime.now(timezone.utc) + timedelta(
+            seconds=settings.jwt_lifetime
+        )
+        expires_str = expires_utc.isoformat(timespec="seconds")
+        roles: List[str] = getattr(user, "roles", [])
+        permissions = []
+        for role_code in roles:
+            role = await Role.find_one(Role.code == role_code)
+            if role:
+                permissions.extend(role.permissions)
+        permissions = list(set(permissions))
+        if user.is_superuser:
+            roles = ["admin"]
+            permissions = ["*:*:*"]
+        return ResponseModel.ok(
+            {
+                "accessToken": access_token,
+                "tokenType": "bearer",
+                "refreshToken": await jwt_strategy.write_token(user),
+                "expires": expires_str,
+                "avatar": getattr(user, "avatar", ""),
+                "username": user.email,
+                "nickname": getattr(user, "nickname", user.email),
+                "roles": roles,
+                "permissions": permissions,
+            }
+        )
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+router.include_router(fastapi_users.get_register_router(UserRead, UserCreate))
+router.include_router(fastapi_users.get_users_router(UserRead, UserUpdate))
+
+current_active_user = fastapi_users.current_user(active=True)

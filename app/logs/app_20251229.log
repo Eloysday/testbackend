@@ -1,0 +1,570 @@
+2025-12-29 10:03:08.469 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:03:08.498 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:03:08.499 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:03:08.520 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:03:08.521 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:03:08.524 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:03:08.524 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:03:08.525 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:05:40.257 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:05:40.730 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:05:40.760 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:05:40.760 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:05:40.776 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:05:40.776 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:05:40.781 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:05:40.781 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:05:40.781 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:06:32.491 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:06:32.492 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:06:32.954 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:06:32.984 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:06:32.984 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:06:33.000 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:06:33.000 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:06:33.005 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:06:33.005 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:06:33.005 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:06:45.277 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:06:45.307 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:06:45.307 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:06:45.325 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:06:45.325 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:06:45.330 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:06:45.330 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:06:45.330 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:06:53.211 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:06:53.666 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:06:53.697 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:06:53.697 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:06:53.715 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:06:53.715 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:06:53.718 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:06:53.718 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:06:53.719 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:07:47.728 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:07:47.758 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:07:47.758 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:07:47.775 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:07:47.775 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:07:47.779 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:07:47.779 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:07:47.779 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:07:56.774 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:07:56.776 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:07:57.234 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:07:57.264 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:07:57.264 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:07:57.282 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:07:57.282 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:07:57.287 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:07:57.287 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:07:57.287 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:08:22.228 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:08:22.229 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:08:22.692 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:08:22.722 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:08:22.722 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:08:22.738 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:08:22.739 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:08:22.743 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:08:22.743 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:08:22.743 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:08:45.674 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:08:45.676 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:08:46.134 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:08:46.165 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:08:46.165 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:08:46.184 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:08:46.184 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:08:46.188 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:08:46.188 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:08:46.188 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:09:30.729 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:09:31.193 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:09:31.223 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:09:31.223 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:09:31.241 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:09:31.241 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:09:31.249 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:09:31.249 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:09:31.250 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:09:44.695 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:09:45.154 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:09:45.183 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:09:45.184 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:09:45.203 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:09:45.203 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:09:45.206 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:09:45.207 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:09:45.207 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:10:44.782 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:10:44.812 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:10:44.812 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:10:44.829 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:10:44.829 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:10:44.833 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:10:44.833 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:10:44.833 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:12:34.644 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:12:35.102 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:12:35.133 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:12:35.133 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:12:35.151 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:12:35.151 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:12:35.154 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:12:35.155 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:12:35.155 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:12:49.649 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:12:49.679 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:12:49.679 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:12:49.697 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:12:49.697 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:12:49.700 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:12:49.701 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:12:49.701 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:13:03.342 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:13:03.344 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:13:03.784 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:13:03.814 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:13:03.814 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:13:03.830 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:13:03.831 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:13:03.834 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:13:03.834 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:13:03.834 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:13:17.171 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:13:17.630 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:13:17.660 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:13:17.660 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:13:17.677 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:13:17.677 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:13:17.679 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:13:17.679 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:13:17.679 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:16:52.483 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:16:52.959 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:16:52.989 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:16:52.989 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:16:53.008 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:16:53.008 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:16:53.013 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:16:53.013 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:16:53.013 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:17:04.437 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:17:04.438 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:17:04.893 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:17:04.924 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:17:04.924 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:17:04.944 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:17:04.944 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:17:04.949 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:17:04.949 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:17:04.950 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:23:59.044 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:23:59.504 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:23:59.534 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:23:59.534 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:23:59.553 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:23:59.553 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:23:59.556 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:23:59.557 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:23:59.557 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:29:43.879 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:29:43.880 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:29:44.353 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:29:44.385 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:29:44.385 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:29:44.400 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:29:44.400 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:29:44.403 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:29:44.403 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:29:44.403 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:29:58.650 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:29:58.652 | INFO     | app.main:lifespan:67 - Application is shutting down.
+2025-12-29 10:29:59.144 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:29:59.178 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:29:59.178 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:29:59.194 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:29:59.194 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:29:59.198 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:29:59.198 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:29:59.199 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:32:10.342 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:32:10.372 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:32:10.373 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:32:10.392 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:32:10.392 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:32:10.397 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:32:10.397 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:32:10.397 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:33:04.457 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:33:04.917 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:33:04.947 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:33:04.947 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:33:04.966 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:33:04.966 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:33:04.969 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:33:04.970 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:33:04.970 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:35:09.695 | INFO     | app.main:<module>:80 - debug mode, open CORS
+2025-12-29 10:35:09.725 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:35:09.725 | INFO     | app.main:lifespan:40 - 🚀 Application started successfully!
+2025-12-29 10:35:09.745 | INFO     | app.main:lifespan:56 - Database initialized.
+2025-12-29 10:35:09.745 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:35:09.749 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:35:09.750 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:35:09.750 | INFO     | app.main:lifespan:60 - MQTT client connected
+2025-12-29 10:35:51.870 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:35:51.900 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:35:51.900 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:35:51.919 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:35:51.919 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:35:51.923 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:35:51.923 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:35:51.923 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:35:56.232 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:35:56.262 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:35:56.262 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:35:56.318 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:35:56.318 | INFO     | app.core.mqtt_client:connect:19 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:35:56.321 | INFO     | app.core.mqtt_client:on_connect:54 - MQTT Connected: rc=0
+2025-12-29 10:35:56.321 | INFO     | app.core.mqtt_client:start:31 - MQTT connected & ready
+2025-12-29 10:35:56.321 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:36:26.628 | INFO     | app.core.mqtt_client:on_disconnect:87 - MQTT Disconnected
+2025-12-29 10:36:27.103 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:36:27.134 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:36:27.134 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:36:27.149 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:36:27.150 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:36:27.152 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:36:27.153 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:36:27.153 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:36:35.236 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:36:35.697 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:36:35.726 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:36:35.726 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:36:35.746 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:36:35.746 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:36:35.749 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:36:36.162 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:36:36.192 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:36:36.192 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:36:36.211 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:36:36.211 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:36:36.214 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:36:36.214 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:36:36.214 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:38:29.864 | INFO     | app.core.mqtt_client:on_message:70 - MQTT Message received from NIX nix_12 sys_info:     {
+      "uptime": 3600.5,
+      "power_percent": 90.1,
+      "cpu_percent": 15.3, 
+      "gpu_percent": 15.3, 
+      "mem_percent": 42.1,  
+      "disk_percent": 23.4,    
+      "cpu_temp": 52,    
+      "gpu_temp": 51.2
+    }
+2025-12-29 10:40:06.799 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:40:06.801 | INFO     | app.main:lifespan:69 - Application is shutting down.
+2025-12-29 10:40:07.277 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:40:07.306 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:40:07.307 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:40:07.324 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:40:07.325 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:40:07.328 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:40:07.328 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:40:07.328 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:40:17.837 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:40:18.294 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:40:18.324 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:40:18.324 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:40:18.341 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:40:18.341 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:40:18.344 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:40:18.344 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:40:18.344 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:40:28.451 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:40:28.453 | INFO     | app.main:lifespan:69 - Application is shutting down.
+2025-12-29 10:40:28.918 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:40:28.951 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:40:28.951 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:40:28.971 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:40:28.971 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:40:28.974 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:40:28.974 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:40:28.975 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:40:38.877 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:40:38.878 | INFO     | app.main:lifespan:69 - Application is shutting down.
+2025-12-29 10:40:39.339 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:40:39.370 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:40:39.370 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:40:39.384 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:40:39.385 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:40:39.387 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:40:39.387 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:40:39.387 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:40:48.376 | INFO     | app.core.mqtt_client:on_message:70 - MQTT Message received from NIX nix_12 sys_info:     {
+      "uptime": 3600.5,
+      "power_percent": 90.1,
+      "cpu_percent": 15.3, 
+      "gpu_percent": 15.3, 
+      "mem_percent": 42.1,  
+      "disk_percent": 23.4,    
+      "cpu_temp": 52,    
+      "gpu_temp": 51.2
+    }
+2025-12-29 10:40:48.387 | ERROR    | uvicorn._compat:asyncio_run:60 - Task exception was never retrieved
+future: <Task finished name='Task-6' coro=<MetricsService.insert_metrics() done, defined at /Users/chen/work/lumos/lumos_robot_manager/app/services/metrics_service.py:13> exception=DuplicateKeyError('E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }, full error: {\'index\': 0, \'code\': 11000, \'keyPattern\': {\'sn\': 1}, \'keyValue\': {\'sn\': \'nix_12\'}, \'errmsg\': \'E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }\'}')>
+Traceback (most recent call last):
+  File "/Users/chen/work/lumos/lumos_robot_manager/app/services/metrics_service.py", line 30, in insert_metrics
+    await metrics.insert()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/actions.py", line 239, in wrapper
+    result = await f(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/utils/state.py", line 89, in wrapper
+    result = await f(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/utils/self_validation.py", line 19, in wrapper
+    return await f(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/documents.py", line 366, in insert
+    result = await self.get_motor_collection().insert_one(
+  File "/Users/chen/.pyenv/versions/3.10.13/lib/python3.10/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 891, in insert_one
+    self._insert_one(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 831, in _insert_one
+    self._database.client._retryable_write(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2082, in _retryable_write
+    return self._retry_with_session(retryable, func, s, bulk, operation, operation_id)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 1968, in _retry_with_session
+    return self._retry_internal(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/_csot.py", line 125, in csot_wrapper
+    return func(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2014, in _retry_internal
+    ).run()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2765, in run
+    return self._read() if self._is_read else self._write()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2897, in _write
+    return self._func(self._session, conn, self._retryable)  # type: ignore
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 829, in _insert_command
+    _check_write_command_response(result)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/helpers_shared.py", line 322, in _check_write_command_response
+    _raise_last_write_error(write_errors)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/helpers_shared.py", line 292, in _raise_last_write_error
+    raise DuplicateKeyError(error.get("errmsg"), 11000, error)
+pymongo.errors.DuplicateKeyError: E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }, full error: {'index': 0, 'code': 11000, 'keyPattern': {'sn': 1}, 'keyValue': {'sn': 'nix_12'}, 'errmsg': 'E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }'}
+2025-12-29 10:41:43.059 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:41:43.525 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:41:43.555 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:41:43.555 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:41:43.572 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:41:43.573 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:41:43.575 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:41:43.575 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:41:43.576 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:41:49.836 | INFO     | app.core.mqtt_client:on_message:70 - MQTT Message received from NIX nix_12 sys_info:     {
+      "uptime": 3600.5,
+      "power_percent": 90.1,
+      "cpu_percent": 15.3, 
+      "gpu_percent": 15.3, 
+      "mem_percent": 42.1,  
+      "disk_percent": 23.4,    
+      "cpu_temp": 52,    
+      "gpu_temp": 51.2
+    }
+2025-12-29 10:41:49.847 | ERROR    | uvicorn._compat:asyncio_run:60 - Task exception was never retrieved
+future: <Task finished name='Task-6' coro=<MetricsService.insert_metrics() done, defined at /Users/chen/work/lumos/lumos_robot_manager/app/services/metrics_service.py:13> exception=DuplicateKeyError('E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }, full error: {\'index\': 0, \'code\': 11000, \'keyPattern\': {\'sn\': 1}, \'keyValue\': {\'sn\': \'nix_12\'}, \'errmsg\': \'E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }\'}')>
+Traceback (most recent call last):
+  File "/Users/chen/work/lumos/lumos_robot_manager/app/services/metrics_service.py", line 30, in insert_metrics
+    await metrics.insert()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/actions.py", line 239, in wrapper
+    result = await f(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/utils/state.py", line 89, in wrapper
+    result = await f(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/utils/self_validation.py", line 19, in wrapper
+    return await f(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/documents.py", line 366, in insert
+    result = await self.get_motor_collection().insert_one(
+  File "/Users/chen/.pyenv/versions/3.10.13/lib/python3.10/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 891, in insert_one
+    self._insert_one(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 831, in _insert_one
+    self._database.client._retryable_write(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2082, in _retryable_write
+    return self._retry_with_session(retryable, func, s, bulk, operation, operation_id)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 1968, in _retry_with_session
+    return self._retry_internal(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/_csot.py", line 125, in csot_wrapper
+    return func(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2014, in _retry_internal
+    ).run()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2765, in run
+    return self._read() if self._is_read else self._write()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2897, in _write
+    return self._func(self._session, conn, self._retryable)  # type: ignore
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 829, in _insert_command
+    _check_write_command_response(result)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/helpers_shared.py", line 322, in _check_write_command_response
+    _raise_last_write_error(write_errors)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/helpers_shared.py", line 292, in _raise_last_write_error
+    raise DuplicateKeyError(error.get("errmsg"), 11000, error)
+pymongo.errors.DuplicateKeyError: E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }, full error: {'index': 0, 'code': 11000, 'keyPattern': {'sn': 1}, 'keyValue': {'sn': 'nix_12'}, 'errmsg': 'E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }'}
+2025-12-29 10:42:44.711 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:42:46.227 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:42:46.257 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:42:46.257 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:42:46.277 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:42:46.277 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:42:46.281 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:42:46.281 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:42:46.281 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:42:49.191 | INFO     | app.core.mqtt_client:on_message:70 - MQTT Message received from NIX nix_12 sys_info:     {
+      "uptime": 3600.5,
+      "power_percent": 90.1,
+      "cpu_percent": 15.3, 
+      "gpu_percent": 15.3, 
+      "mem_percent": 42.1,  
+      "disk_percent": 23.4,    
+      "cpu_temp": 52,    
+      "gpu_temp": 51.2
+    }
+2025-12-29 10:42:49.201 | ERROR    | uvicorn._compat:asyncio_run:60 - Task exception was never retrieved
+future: <Task finished name='Task-6' coro=<MetricsService.insert_metrics() done, defined at /Users/chen/work/lumos/lumos_robot_manager/app/services/metrics_service.py:13> exception=DuplicateKeyError('E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }, full error: {\'index\': 0, \'code\': 11000, \'keyPattern\': {\'sn\': 1}, \'keyValue\': {\'sn\': \'nix_12\'}, \'errmsg\': \'E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }\'}')>
+Traceback (most recent call last):
+  File "/Users/chen/work/lumos/lumos_robot_manager/app/services/metrics_service.py", line 30, in insert_metrics
+    await metrics.insert()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/actions.py", line 239, in wrapper
+    result = await f(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/utils/state.py", line 89, in wrapper
+    result = await f(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/utils/self_validation.py", line 19, in wrapper
+    return await f(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/beanie/odm/documents.py", line 366, in insert
+    result = await self.get_motor_collection().insert_one(
+  File "/Users/chen/.pyenv/versions/3.10.13/lib/python3.10/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 891, in insert_one
+    self._insert_one(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 831, in _insert_one
+    self._database.client._retryable_write(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2082, in _retryable_write
+    return self._retry_with_session(retryable, func, s, bulk, operation, operation_id)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 1968, in _retry_with_session
+    return self._retry_internal(
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/_csot.py", line 125, in csot_wrapper
+    return func(self, *args, **kwargs)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2014, in _retry_internal
+    ).run()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2765, in run
+    return self._read() if self._is_read else self._write()
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/mongo_client.py", line 2897, in _write
+    return self._func(self._session, conn, self._retryable)  # type: ignore
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/synchronous/collection.py", line 829, in _insert_command
+    _check_write_command_response(result)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/helpers_shared.py", line 322, in _check_write_command_response
+    _raise_last_write_error(write_errors)
+  File "/Users/chen/.pyenv/versions/fastapi_env/lib/python3.10/site-packages/pymongo/helpers_shared.py", line 292, in _raise_last_write_error
+    raise DuplicateKeyError(error.get("errmsg"), 11000, error)
+pymongo.errors.DuplicateKeyError: E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }, full error: {'index': 0, 'code': 11000, 'keyPattern': {'sn': 1}, 'keyValue': {'sn': 'nix_12'}, 'errmsg': 'E11000 duplicate key error collection: lumos_robot_manager.metrics index: sn_1 dup key: { sn: "nix_12" }'}
+2025-12-29 10:46:26.118 | INFO     | app.core.mqtt_client:on_message:70 - MQTT Message received from NIX nix_12 sys_info:     {
+      "uptime": 3600.5,
+      "power_percent": 90.1,
+      "cpu_percent": 15.3, 
+      "gpu_percent": 15.3, 
+      "mem_percent": 42.1,  
+      "disk_percent": 23.4,    
+      "cpu_temp": 52,    
+      "gpu_temp": 51.2
+    }
+2025-12-29 10:47:40.032 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:47:40.063 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:47:40.063 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:47:40.083 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:47:40.083 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:47:40.086 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:47:40.086 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:47:40.086 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:51:59.949 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:52:00.435 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:52:00.465 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:52:00.465 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:52:00.485 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:52:00.485 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:52:00.487 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:52:00.488 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:52:00.488 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:52:34.445 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:52:34.909 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:52:34.939 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:52:34.939 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:52:34.958 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:52:34.959 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:52:34.962 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:52:34.962 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:52:34.962 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:53:24.464 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:53:24.465 | INFO     | app.main:lifespan:69 - Application is shutting down.
+2025-12-29 10:53:24.930 | INFO     | app.main:<module>:82 - debug mode, open CORS
+2025-12-29 10:53:24.960 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:53:24.960 | INFO     | app.main:lifespan:41 - 🚀 Application started successfully!
+2025-12-29 10:53:24.978 | INFO     | app.main:lifespan:58 - Database initialized.
+2025-12-29 10:53:24.979 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:53:24.981 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:53:24.981 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:53:24.982 | INFO     | app.main:lifespan:62 - MQTT client connected
+2025-12-29 10:53:49.938 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:53:49.940 | INFO     | app.main:lifespan:69 - Application is shutting down.
+2025-12-29 10:53:50.404 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-29 10:53:50.435 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:53:50.435 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-29 10:53:50.453 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-29 10:53:50.454 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:53:50.456 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:53:50.457 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:53:50.457 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-29 10:55:33.448 | WARNING  | app.main:http_exception_handler:117 - HTTPException for request http://127.0.0.1:8000/api/v1/metrics?sn=nix_12&start=2025-12-29T02:16:26.120Z&end=2025-12-29T02:49:26.120Z : Not Found
+2025-12-29 10:55:44.035 | WARNING  | app.main:http_exception_handler:117 - HTTPException for request http://127.0.0.1:8000/api/v1/metrics/?sn=nix_12&start=2025-12-29T02:16:26.120Z&end=2025-12-29T02:49:26.120Z : Unauthorized
+2025-12-29 10:56:54.632 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:56:55.098 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-29 10:56:55.129 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:56:55.129 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-29 10:56:55.148 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-29 10:56:55.148 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:56:55.151 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:56:55.151 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:56:55.151 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-29 10:57:05.610 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-29 10:57:05.643 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:57:05.643 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-29 10:57:05.663 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-29 10:57:05.663 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:57:05.666 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:57:05.667 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:57:05.667 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-29 10:57:36.779 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:57:37.226 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-29 10:57:37.257 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:57:37.257 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-29 10:57:37.275 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-29 10:57:37.275 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:57:37.278 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:57:37.278 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:57:37.278 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-29 10:57:59.210 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:57:59.699 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-29 10:57:59.733 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:57:59.733 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-29 10:57:59.754 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-29 10:57:59.754 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:57:59.758 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:57:59.758 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:57:59.758 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-29 10:58:06.631 | INFO     | app.core.mqtt_client:on_disconnect:89 - MQTT Disconnected
+2025-12-29 10:58:07.094 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-29 10:58:07.127 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-29 10:58:07.127 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-29 10:58:07.147 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-29 10:58:07.147 | INFO     | app.core.mqtt_client:connect:20 - MQTT start connect 127.0.0.1 1883
+2025-12-29 10:58:07.150 | INFO     | app.core.mqtt_client:on_connect:55 - MQTT Connected: rc=0
+2025-12-29 10:58:07.150 | INFO     | app.core.mqtt_client:start:32 - MQTT connected & ready
+2025-12-29 10:58:07.150 | INFO     | app.main:lifespan:63 - MQTT client connected

@@ -1,0 +1,69 @@
+from typing import List, Optional
+from datetime import datetime
+from app.models.role import Role
+from app.schemas.role_schema import RoleCreate, RoleUpdate, RoleRead
+from fastapi import HTTPException, status
+
+
+class RoleService:
+    @staticmethod
+    async def create_role(data: RoleCreate) -> Role:
+        existing = await Role.find_one(Role.code == data.code)
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"角色名 '{data.code}' 已存在",
+            )
+        role = Role(
+            code=data.code,
+            name=data.name,
+            description=data.description,
+            permissions=data.permissions,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        await role.insert()
+        return role
+
+    @staticmethod
+    async def get_role_by_code(code: str) -> Optional[Role]:
+        return await Role.find_one(Role.code == code)
+
+    @staticmethod
+    async def list_roles(size: int = 20, current: int = 1, kw: str = "") -> dict:
+        filter_dict: dict = {}
+        if kw.strip():
+            filter_dict["$or"] = [
+                {"name": {"$regex": kw.strip(), "$options": "i"}},
+                {"code": {"$regex": kw.strip(), "$options": "i"}},
+            ]
+        total = await Role.find(filter_dict).count()
+        docs = (
+            await Role.find(filter_dict)
+            .skip(size * (current - 1))
+            .limit(size)
+            .sort([("created_at", 1)])
+            .to_list()
+        )
+
+        items: List[RoleRead] = [RoleRead.from_orm(doc) for doc in docs]
+        return {"total": total, "current": current, "size": size, "items": items}
+
+    @staticmethod
+    async def update_role(code: str, data: RoleUpdate) -> Optional[Role]:
+        role = await Role.find_one(Role.code == code)
+        if not role:
+            return None
+        update_data = data.dict(exclude_unset=True)
+        update_data["updated_at"] = datetime.utcnow()
+        await role.set(update_data)
+        role = await Role.find_one(Role.code == code)
+        return role
+
+    @staticmethod
+    async def delete_role(code: str) -> bool:
+        role = await Role.find_one(Role.code == code)
+        if not role:
+            return False
+        await role.delete()
+        return True

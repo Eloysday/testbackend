@@ -1,0 +1,44 @@
+2025-12-31 09:55:23.397 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-31 09:55:23.429 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-31 09:55:23.430 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-31 09:55:23.455 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-31 09:55:23.455 | INFO     | app.core.mqtt_client:connect:21 - MQTT start connect 127.0.0.1 1883
+2025-12-31 09:55:23.459 | INFO     | app.core.mqtt_client:on_connect:56 - MQTT Connected: rc=0
+2025-12-31 09:55:23.459 | INFO     | app.core.mqtt_client:start:33 - MQTT connected & ready
+2025-12-31 09:55:23.459 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-31 10:24:53.364 | INFO     | app.core.mqtt_client:on_disconnect:100 - MQTT Disconnected
+2025-12-31 10:24:53.895 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-31 10:24:53.927 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-31 10:24:53.927 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-31 10:24:53.948 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-31 10:24:53.948 | INFO     | app.core.mqtt_client:connect:21 - MQTT start connect 127.0.0.1 1883
+2025-12-31 10:24:53.951 | INFO     | app.core.mqtt_client:on_connect:56 - MQTT Connected: rc=0
+2025-12-31 10:24:53.952 | INFO     | app.core.mqtt_client:start:33 - MQTT connected & ready
+2025-12-31 10:24:53.952 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-31 10:24:59.714 | INFO     | app.core.mqtt_client:on_disconnect:100 - MQTT Disconnected
+2025-12-31 10:25:00.182 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-31 10:25:00.212 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-31 10:25:00.212 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-31 10:25:00.231 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-31 10:25:00.231 | INFO     | app.core.mqtt_client:connect:21 - MQTT start connect 127.0.0.1 1883
+2025-12-31 10:25:00.234 | INFO     | app.core.mqtt_client:on_connect:56 - MQTT Connected: rc=0
+2025-12-31 10:25:00.235 | INFO     | app.core.mqtt_client:start:33 - MQTT connected & ready
+2025-12-31 10:25:00.235 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-31 10:25:23.265 | INFO     | app.core.mqtt_client:on_disconnect:100 - MQTT Disconnected
+2025-12-31 10:25:23.265 | INFO     | app.main:lifespan:70 - Application is shutting down.
+2025-12-31 10:25:23.720 | INFO     | app.main:<module>:83 - debug mode, open CORS
+2025-12-31 10:25:23.752 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
+2025-12-31 10:25:23.752 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
+2025-12-31 10:25:23.768 | INFO     | app.main:lifespan:59 - Database initialized.
+2025-12-31 10:25:23.768 | INFO     | app.core.mqtt_client:connect:21 - MQTT start connect 127.0.0.1 1883
+2025-12-31 10:25:23.770 | INFO     | app.core.mqtt_client:on_connect:56 - MQTT Connected: rc=0
+2025-12-31 10:25:23.770 | INFO     | app.core.mqtt_client:start:33 - MQTT connected & ready
+2025-12-31 10:25:23.770 | INFO     | app.main:lifespan:63 - MQTT client connected
+2025-12-31 18:02:23.648 | INFO     | app.core.mqtt_client:on_disconnect:100 - MQTT Disconnected
+2025-12-31 18:02:23.649 | WARNING  | gmqtt.mqtt.protocol:write_data:74 - [TRYING WRITE TO CLOSED SOCKET]
+2025-12-31 18:02:29.652 | WARNING  | gmqtt.client:reconnect:270 - [CAN'T RECONNECT] 1
+2025-12-31 18:02:29.653 | WARNING  | gmqtt.mqtt.protocol:write_data:74 - [TRYING WRITE TO CLOSED SOCKET]
+2025-12-31 18:02:35.656 | WARNING  | gmqtt.client:reconnect:270 - [CAN'T RECONNECT] 2
+2025-12-31 18:02:35.657 | WARNING  | gmqtt.mqtt.protocol:write_data:74 - [TRYING WRITE TO CLOSED SOCKET]
+2025-12-31 18:02:41.659 | WARNING  | gmqtt.client:reconnect:270 - [CAN'T RECONNECT] 3
+2025-12-31 18:02:41.660 | WARNING  | gmqtt.mqtt.protocol:write_data:74 - [TRYING WRITE TO CLOSED SOCKET]

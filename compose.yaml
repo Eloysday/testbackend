@@ -1,0 +1,54 @@
+services:
+  web:
+    build: .
+    image: lumos_robot_manager
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mongo
+      - emqx
+    networks:
+      - app-net
+
+  mongo:
+    image: mongo:8.2.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - app-net
+
+  emqx:
+    image: emqx/emqx:5.7.2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"   # MQTT TCP
+      - "8083:8083"   # MQTT/WebSocket
+      - "8084:8084"   # MQTT/SSL
+      - "18083:18083" # Dashboard
+    environment:
+      EMQX_DASHBOARD__DEFAULT_USERNAME: lumos
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: lumos@2025  # 生产时改为强口令
+    volumes:
+      - emqx-data:/opt/emqx/data
+      - emqx-etc:/opt/emqx/etc
+    networks:
+      - app-net
+
+networks:
+  app-net:
+    driver: bridge
+
+volumes:
+  mongo-data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /opt/data/mongo
+  emqx-data:
+    driver: local
+  emqx-etc:
+    driver: local
