@@ -1,0 +1,115 @@
+from typing import List, Optional
+from beanie import PydanticObjectId
+from app.models.workstation import (
+    Workstation,
+)
+from app.schemas.workstation_schema import (
+    WorkstationCreate,
+    WorkstationUpdate,
+    WorkstationRead,
+    WorkstationTinyOut,
+)
+from datetime import datetime
+from app.core.logging_config import logger
+
+
+class WorkstationService:
+    @staticmethod
+    async def create_workstation(workstation_data: WorkstationCreate) -> Workstation:
+        exist = await Workstation.find_one(Workstation.sn == workstation_data.sn)
+        if exist:
+            raise ValueError("SN already exists")
+
+        workstation = Workstation(**workstation_data.model_dump(exclude_none=True))
+
+        await workstation.insert()
+        logger.info(f"Created workstation {workstation_data.sn}")
+        return workstation
+
+    @staticmethod
+    async def get_workstation(
+        workstation_id: PydanticObjectId,
+    ) -> Optional[WorkstationRead]:
+        workstation = await Workstation.get(workstation_id)
+        if not workstation:
+            return None
+
+        return WorkstationRead(
+            **workstation.model_dump(exclude_none=True),
+        )
+
+    @staticmethod
+    async def get_workstation_by_sn(sn: str) -> Optional[Workstation]:
+        return await Workstation.find_one(Workstation.sn == sn)
+
+    @staticmethod
+    async def list_workstations(
+        size: int = 20,
+        current: int = 1,
+        kw: str = "",
+    ) -> dict:
+        filter_dict: dict = {}
+        if kw.strip():
+            filter_dict["$or"] = [
+                {"name": {"$regex": kw.strip(), "$options": "i"}},
+                {"sn": {"$regex": kw.strip(), "$options": "i"}},
+            ]
+
+        total = await Workstation.find(filter_dict).count()
+        docs = (
+            await Workstation.find(filter_dict)
+            .skip(size * (current - 1))
+            .limit(size)
+            .sort([("created_at", -1)])
+            .to_list()
+        )
+        items: List[WorkstationRead] = [WorkstationRead.from_orm(doc) for doc in docs]
+        return {"total": total, "current": current, "size": size, "items": items}
+
+    @staticmethod
+    async def filter_workstations(
+        size: int = 20,
+        current: int = 1,
+        kw: str = "",
+    ) -> dict:
+        filter_dict: dict = {}
+
+        if kw.strip():
+            filter_dict["$or"] = [
+                {"name": {"$regex": kw.strip(), "$options": "i"}},
+                {"sn": {"$regex": kw.strip(), "$options": "i"}},
+            ]
+
+        total = await Workstation.find(filter_dict).count()
+        docs = (
+            await Workstation.find(filter_dict)
+            .skip(size * (current - 1))
+            .limit(size)
+            .sort([("created_at", -1)])
+            .to_list()
+        )
+        items: List[WorkstationTinyOut] = [
+            WorkstationTinyOut.from_orm(doc) for doc in docs
+        ]
+        return {"total": total, "current": current, "size": size, "items": items}
+
+    @staticmethod
+    async def update_workstation(
+        workstation_id: PydanticObjectId, data: WorkstationUpdate
+    ) -> Optional[Workstation]:
+        workstation = await Workstation.get(workstation_id)
+        if not workstation:
+            return None
+        update_data = data.dict(exclude_unset=True)
+        update_data["updated_at"] = datetime.utcnow()
+        await workstation.set(update_data)
+        workstation = await Workstation.get(workstation.id)
+        return workstation
+
+    @staticmethod
+    async def delete_workstation(workstation_id: PydanticObjectId) -> bool:
+        workstation = await Workstation.get(workstation_id)
+        if not workstation:
+            return False
+        await workstation.delete()
+        return True

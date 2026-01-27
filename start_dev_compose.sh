@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 
-docker compose up -d
+docker compose -f compose.dev.yaml up -d

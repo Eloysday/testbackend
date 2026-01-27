@@ -111,7 +111,7 @@ async def list_users(
 ):
     try:
         data = await UserService.list(
-            size=size, current=current, kw=kw, org_id=user.organisation_id
+            size=size, current=current, kw=kw, org_id=user.project_id
         )
         return ResponseModel.ok(data)
     except Exception as e:

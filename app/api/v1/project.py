@@ -1,0 +1,99 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
+from typing import Any
+from app.schemas.project_schema import (
+    ProjectCreate,
+    ProjectRead,
+    ProjectUpdate,
+)
+from app.schemas.response import ResponseModel
+from app.services.project_service import ProjectService
+from app.core.permissions import require_permissions
+from beanie import PydanticObjectId
+
+router = APIRouter(prefix="/project", tags=["项目管理"])
+
+
+@router.post(
+    "/",
+    summary="新增项目",
+    description="新增项目。权限要求：`project:add`",
+    response_model=ResponseModel[ProjectRead],
+    dependencies=[Depends(require_permissions("project:add"))],
+)
+async def create_project(data: ProjectCreate):
+    try:
+        project = await ProjectService.create_project(data)
+        return ResponseModel.ok(project)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/",
+    summary="分页查询项目列表",
+    description="支持关键字筛选，返回分页结构。权限要求：`project:list`",
+    response_model=ResponseModel[Any],
+)
+async def list_projects(
+    current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
+    size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
+    kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
+    user=Depends(require_permissions("project:list")),
+):
+    try:
+        data = await ProjectService.list_projects(size=size, current=current, kw=kw)
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/{project_id}",
+    summary="项目详情",
+    description="根据指定项目id返回项目所有信息。权限要求：`project:read`",
+    response_model=ResponseModel[ProjectRead],
+    dependencies=[Depends(require_permissions("project:read"))],
+)
+async def get_project(
+    project_id: PydanticObjectId = Path(
+        ...,
+        description="项目id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+):
+    try:
+        project = await ProjectService.get_project(project_id)
+        return ResponseModel.ok(project)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/{project_id}",
+    summary="修改项目信息",
+    description="修改指定项目信息。权限要求：`project:update`",
+    response_model=ResponseModel[ProjectRead],
+    dependencies=[Depends(require_permissions("project:update"))],
+)
+async def update_project(
+    project_id: PydanticObjectId = Path(
+        ...,
+        description="项目id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    data: ProjectUpdate = Body(
+        ...,
+        description="要修改的项目信息",
+    ),
+):
+    try:
+        project = await ProjectService.update_project(project_id, data)
+        return ResponseModel.ok(project)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))

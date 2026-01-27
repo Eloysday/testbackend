@@ -1,0 +1,41 @@
+from datetime import datetime
+from typing import Optional
+from pydantic import BaseModel, Field, ConfigDict
+from beanie import PydanticObjectId
+
+
+# 新建工位
+class WorkstationCreate(BaseModel):
+    sn: str = Field(..., description="工位号", example="1")
+    name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
+    remark: Optional[str] = Field(None, description="工位备注")
+
+
+# 更新工位信息
+class WorkstationUpdate(BaseModel):
+    name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
+    remark: Optional[str] = Field(None, description="工位备注")
+
+
+# 返回给前端
+class WorkstationRead(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+
+    id: PydanticObjectId = Field(
+        ..., description="id", example="64b2f9a8d65f9a0012345678"
+    )
+    sn: str = Field(..., description="工位SN", example="nix_111")
+    name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
+    created_at: datetime = Field(..., description="创建时间")
+    remark: Optional[str] = Field(None, description="工位备注")
+
+
+class WorkstationTinyOut(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+    id: PydanticObjectId = Field(..., description="id")
+    sn: str = Field(..., description="工位SN", example="nix_111")
+    name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")

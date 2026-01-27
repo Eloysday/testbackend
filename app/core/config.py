@@ -9,12 +9,6 @@ class Settings(BaseSettings):
     mongo_url: str = "mongodb://localhost:27017/lumos_fastumi_manager"
     jwt_secret: str = "CHANGE_ME"
     jwt_lifetime: int = 3600 * 16
-    mqtt_broker_url: str = "127.0.0.1"
-    mqtt_broker_port: int = 1883
-    mqtt_username: str = ""
-    mqtt_password: str = ""
-    partner_jwt_secret: str = "CHANGE_ME"
-    partner_jwt_lifetime: int = 3600 * 24
     jwt_algorithm: str = "HS256"
 
     class Config:

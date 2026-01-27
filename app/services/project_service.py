@@ -1,0 +1,68 @@
+from typing import List, Dict
+from datetime import datetime
+from fastapi import HTTPException, status
+from beanie import PydanticObjectId
+from app.models.project import Project
+from app.schemas.project_schema import (
+    ProjectCreate,
+    ProjectUpdate,
+    ProjectRead,
+)
+
+
+class ProjectService:
+    @staticmethod
+    async def create_project(data: ProjectCreate) -> Project:
+        existing = await Project.find_one(Project.name == data.name)
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"项目名称 '{data.name}' 已存在",
+            )
+
+        p = Project(
+            name=data.name,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        await p.insert()
+        return p
+
+    @staticmethod
+    async def get_project(project_id: PydanticObjectId) -> Project:
+        project = await Project.get(project_id)
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
+            )
+        return project
+
+    @staticmethod
+    async def list_projects(size: int = 20, current: int = 1, kw: str = "") -> Dict:
+        filter_dict: dict = {}
+        if kw.strip():
+            filter_dict["$or"] = [
+                {"name": {"$regex": kw.strip(), "$options": "i"}},
+            ]
+
+        total = await Project.find(filter_dict).count()
+        docs = (
+            await Project.find(filter_dict)
+            .skip(size * (current - 1))
+            .limit(size)
+            .sort([("created_at", 1)])
+            .to_list()
+        )
+        items: List[ProjectRead] = [ProjectRead.from_orm(doc) for doc in docs]
+        return {"total": total, "current": current, "size": size, "items": items}
+
+    @staticmethod
+    async def update_project(
+        project_id: PydanticObjectId, data: ProjectUpdate
+    ) -> Project:
+        project = await Project.get(project_id)
+        update_data = data.dict(exclude_unset=True)
+        update_data["updated_at"] = datetime.utcnow()
+        await project.set(update_data)
+        project = await Project.get(project_id)
+        return project

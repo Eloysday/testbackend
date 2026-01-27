@@ -12,8 +12,6 @@ services:
   mongo:
     image: mongo:8.2.2
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:27017:27017"
     volumes:
       - mongo-data:/data/db
     networks:
@@ -29,4 +27,4 @@ volumes:
     driver_opts:
       type: none
       o: bind
-      device: /opt/data/mongo
+      workstation: /opt/data/mongo

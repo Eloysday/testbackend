@@ -59,7 +59,7 @@ async def get_permission(
     code: str = Path(
         ...,
         description="权限代号",
-        example="device:update",
+        example="workstation:update",
     ),
 ):
     try:
@@ -82,7 +82,7 @@ async def update_permission(
     code: str = Path(
         ...,
         description="权限代号",
-        example="device:update",
+        example="workstation:update",
     ),
     data: PermissionUpdate = Body(
         ...,
@@ -108,7 +108,7 @@ async def update_permission(
 # async def delete_permission(code: str = Path(
 #         ...,
 #         description="权限代号",
-#         example="device:update",
+#         example="workstation:update",
 #     )):
 #     try:
 #         ok = await PermissionService.delete_permission(code)

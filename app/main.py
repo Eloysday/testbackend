@@ -8,28 +8,20 @@ from beanie import init_beanie
 from motor.motor_asyncio import AsyncIOMotorClient
 from app.core.config import settings
 from app.models.user import User
-from app.models.device import Device
+from app.models.workstation import Workstation
 from app.models.role import Role
 from app.models.permission import Permission
-from app.models.partner import Partner
-from app.models.organisation import Organisation
-from app.models.release import Release
-from app.models.metrics import Metrics
+from app.models.project import Project
 from app.api.v1 import (
     auth,
-    device,
+    workstation,
     user,
     role,
     permission,
-    partner,
-    partner_auth,
-    organisation,
+    project,
     user_admin,
-    release,
-    metrics,
 )
 from app.core.logging_config import setup_logging, logger
-from app.core.mqtt_client import mqtt_manager
 from app.schemas.response import ResponseModel
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -51,26 +43,16 @@ async def lifespan(app: FastAPI):
         database=database,
         document_models=[
             User,
-            Device,
+            Workstation,
             Role,
             Permission,
-            Partner,
-            Organisation,
-            Release,
-            Metrics,
+            Project,
         ],
     )
     logger.info("Database initialized.")
 
-    try:
-        await mqtt_manager.start()
-        logger.info("MQTT client connected")
-    except Exception as e:
-        logger.error(f"MQTT connection failed: {e}")
-
     yield
     client.close()
-    await mqtt_manager.disconnect()
     logger.info("Application is shutting down.")
 
 
@@ -105,16 +87,12 @@ if settings.debug:
     )
 
 app.include_router(auth.router, prefix="/api/v1")
-app.include_router(device.router, prefix="/api/v1")
+app.include_router(workstation.router, prefix="/api/v1")
 app.include_router(user.router, prefix="/api/v1")
 app.include_router(role.router, prefix="/api/v1")
 app.include_router(permission.router, prefix="/api/v1")
-app.include_router(partner.router, prefix="/api/v1")
-app.include_router(partner_auth.router, prefix="/api/v1")
-app.include_router(organisation.router, prefix="/api/v1")
+app.include_router(project.router, prefix="/api/v1")
 app.include_router(user_admin.router, prefix="/api/v1")
-app.include_router(release.router, prefix="/api/v1")
-app.include_router(metrics.router, prefix="/api/v1")
 
 frontend_dir = Path(__file__).parent.parent / "web"
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")

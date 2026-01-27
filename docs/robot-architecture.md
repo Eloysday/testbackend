@@ -3,10 +3,10 @@
 ## 架构图
 ```mermaid
 graph TB
-    subgraph 客户端层
+    subgraph 项目端层
         WebUI[Web管理后台<br/>Vue]
         MobileApp[移动端APP<br/>React Native/Flutter]
-        RobotDevice[机器人设备<br/>MQTT Client]
+        RobotWorkstation[机器人工位<br/>MQTT Client]
         ThirdParty[第三方系统<br/>REST API]
     end
 
@@ -18,8 +18,8 @@ graph TB
     subgraph 应用服务层
         FastAPI[FastAPI主服务<br/>Uvicorn]
         AuthService[认证服务<br/>JWT]
-        DeviceService[设备管理服务]
-        CustomerService[客户管理服务]
+        WorkstationService[工位管理服务]
+        CustomerService[项目管理服务]
         PermissionService[权限服务]
         MQTTService[MQTT消息服务]
         TaskQueue[异步任务队列<br/>Celery+Redis]
@@ -39,20 +39,20 @@ graph TB
 
     WebUI --> APIGateway
     MobileApp --> APIGateway
-    RobotDevice --> MQTTBroker
+    RobotWorkstation --> MQTTBroker
     ThirdParty --> APIGateway
 
     APIGateway --> FastAPI
     MQTTBroker --> MQTTService
 
     FastAPI --> AuthService
-    FastAPI --> DeviceService
+    FastAPI --> WorkstationService
     FastAPI --> CustomerService
     FastAPI --> PermissionService
 
-    MQTTService --> DeviceService
+    MQTTService --> WorkstationService
 
-    DeviceService --> MongoDB
+    WorkstationService --> MongoDB
     CustomerService --> MongoDB
     PermissionService --> MongoDB
 

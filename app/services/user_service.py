@@ -1,12 +1,12 @@
 from typing import List, Dict
 from app.models.user import User
 from app.models.role import Role
-from app.models.organisation import Organisation
+from app.models.project import Project
 from beanie import PydanticObjectId
 from app.schemas.user_schema import UserCreate, UserRead, AdminUpdateUserRequest
 from fastapi import HTTPException, status, Depends
 from app.api.v1.auth import get_user_manager
-from app.services.organisation_service import OrganisationService
+from app.services.project_service import ProjectService
 from beanie.operators import In
 
 
@@ -71,8 +71,8 @@ class UserService:
             ]
 
         if org_id:
-            allowed_org_ids = await OrganisationService.get_sub_org_ids(org_id)
-            filter_dict["organisation_id"] = {"$in": allowed_org_ids}
+            allowed_org_ids = await ProjectService.get_sub_org_ids(org_id)
+            filter_dict["project_id"] = {"$in": allowed_org_ids}
 
         total = await User.find(filter_dict).count()
         docs = (
@@ -82,21 +82,17 @@ class UserService:
             .sort([("created_at", 1)])
             .to_list()
         )
-        org_ids = {
-            doc.organisation_id for doc in docs if doc.organisation_id is not None
-        }
+        org_ids = {doc.project_id for doc in docs if doc.project_id is not None}
         orgs = {}
         if org_ids:
-            org_list = await Organisation.find(
-                In(Organisation.id, list(org_ids))
-            ).to_list()
+            org_list = await Project.find(In(Project.id, list(org_ids))).to_list()
             for o in org_list:
                 orgs[o.id] = o.name
 
         items: List[UserRead] = []
         for doc in docs:
             read = UserRead.from_orm(doc)
-            oid = doc.organisation_id
-            read.organisation_name = orgs.get(oid) if oid else None
+            oid = doc.project_id
+            read.project_name = orgs.get(oid) if oid else None
             items.append(read)
         return {"total": total, "current": current, "size": size, "items": items}
