@@ -1,1 +1,0 @@
-import{gd as t,ge as s}from"./index-Cd-WuxGz.js";const n=(a=void 0)=>t.request("get",s("v1/organisation/"),{params:a}),r=a=>t.request("post",s("v1/organisation/"),{data:a}),e=(a,o)=>t.request("put",s("v1/organisation/"+a),{data:o});export{r as a,n as g,e as u};

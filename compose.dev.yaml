@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
-    image: lumos_robot_manager:dev
+    image: lumos_fastumi_manager:dev
     volumes:
       - .:/code
       - /code/__pycache__
@@ -11,7 +11,6 @@ services:
       - "8000:8000"
     depends_on:
       - mongo
-      - emqx
     networks:
       - app-net
 
@@ -25,28 +24,9 @@ services:
     networks:
       - app-net
 
-  emqx:
-    image: emqx/emqx:5.7.2
-    restart: unless-stopped
-    ports:
-      - "1883:1883"   # MQTT TCP
-      - "8083:8083"   # MQTT/WebSocket
-      - "8084:8084"   # MQTT/SSL
-      - "18083:18083" # Dashboard
-    environment:
-      EMQX_DASHBOARD__DEFAULT_USERNAME: lumos
-      EMQX_DASHBOARD__DEFAULT_PASSWORD: lumos@2025  # 生产时改为强口令
-    volumes:
-      - emqx-data:/opt/emqx/data
-      - emqx-etc:/opt/emqx/etc
-    networks:
-      - app-net
-
 networks:
   app-net:
     driver: bridge
 
 volumes:
   mongo-data:
-  emqx-data:
-  emqx-etc:

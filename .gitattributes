@@ -1,0 +1,8 @@
+# 强制所有 shell 脚本在仓库中为 LF，检出时也不转换
+*.sh text eol=lf
+
+# 可选：Python、yaml、json 等也统一 LF
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf

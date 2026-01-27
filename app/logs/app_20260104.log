@@ -1,8 +1,0 @@
-2026-01-04 13:58:49.077 | INFO     | app.main:<module>:83 - debug mode, open CORS
-2026-01-04 13:58:49.110 | INFO     | app.core.logging_config:setup_logging:70 - ✅ Loguru logging initialized successfully.
-2026-01-04 13:58:49.110 | INFO     | app.main:lifespan:42 - 🚀 Application started successfully!
-2026-01-04 13:58:49.131 | INFO     | app.main:lifespan:59 - Database initialized.
-2026-01-04 13:58:49.131 | INFO     | app.core.mqtt_client:connect:21 - MQTT start connect 127.0.0.1 1883
-2026-01-04 13:58:49.135 | INFO     | app.core.mqtt_client:on_connect:56 - MQTT Connected: rc=0
-2026-01-04 13:58:49.135 | INFO     | app.core.mqtt_client:start:33 - MQTT connected & ready
-2026-01-04 13:58:49.135 | INFO     | app.main:lifespan:63 - MQTT client connected

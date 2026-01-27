@@ -1,1 +1,0 @@
-2026-01-26 16:18:19.067 | WARNING  | app.main:http_exception_handler:127 - HTTPException for request http://localhost:8000/.well-known/appspecific/com.chrome.devtools.json : Not Found

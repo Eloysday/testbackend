@@ -1,4 +1,4 @@
-# lumos_robot_manager
+# lumos_fastumi_manager
 
 ## Getting started
 
@@ -41,8 +41,8 @@ docker compose up -d
 
 - 2.nginx配置
 ```
-cp lumos_robot_manager.conf  /etc/nginx/sites-available/
-sudo ln -s /etc/nginx/sites-available/lumos_robot_manager.conf /etc/nginx/sites-enabled/
+cp lumos_fastumi_manager.conf  /etc/nginx/sites-available/
+sudo ln -s /etc/nginx/sites-available/lumos_fastumi_manager.conf /etc/nginx/sites-enabled/
 cp emqx_stream.conf /etc/nginx/stream.d/
 cp emqx_dashboard.conf /etc/nginx/conf.d/
 ```

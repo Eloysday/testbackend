@@ -1,0 +1,7 @@
+.python-version
+__pycache__
+.env
+.DS_Store
+logs
+uvicorn.pid
+sync.sh
