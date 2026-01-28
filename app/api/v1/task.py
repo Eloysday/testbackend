@@ -1,0 +1,129 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
+from typing import Any
+from app.schemas.task_schema import (
+    TaskCreate,
+    TaskRead,
+    TaskUpdate,
+)
+from app.schemas.response import ResponseModel
+from app.services.task_service import TaskService
+from app.core.permissions import require_permissions
+from beanie import PydanticObjectId
+
+router = APIRouter(prefix="/task", tags=["任务管理"])
+
+
+@router.post(
+    "/",
+    summary="新增任务",
+    description="新增任务。权限要求：`task:add`",
+    response_model=ResponseModel[TaskRead],
+    dependencies=[Depends(require_permissions("task:add"))],
+)
+async def create_task(data: TaskCreate):
+    try:
+        task = await TaskService.create_task(data)
+        return ResponseModel.ok(task)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/",
+    summary="分页查询任务列表",
+    description="支持关键字筛选，返回分页结构。权限要求：`task:list`",
+    response_model=ResponseModel[Any],
+)
+async def list_tasks(
+    current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
+    size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
+    kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
+    project_id: PydanticObjectId = Query(
+        None,
+        description="项目id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("task:list")),
+):
+    try:
+        data = await TaskService.list_tasks(
+            size=size, current=current, kw=kw, project_id=project_id
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/{task_id}",
+    summary="任务详情含分配信息",
+    description="根据指定任务id返回任务所有信息。权限要求：`task:read`",
+    response_model=ResponseModel[TaskRead],
+    dependencies=[Depends(require_permissions("task:read"))],
+)
+async def get_task(
+    task_id: PydanticObjectId = Path(
+        ...,
+        description="任务id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+):
+    try:
+        task = await TaskService.get_task(task_id)
+        return ResponseModel.ok(task)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/{task_id}",
+    summary="修改任务信息",
+    description="修改指定任务信息。权限要求：`task:update`",
+    response_model=ResponseModel[TaskRead],
+    dependencies=[Depends(require_permissions("task:update"))],
+)
+async def update_task(
+    task_id: PydanticObjectId = Path(
+        ...,
+        description="任务id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    data: TaskUpdate = Body(
+        ...,
+        description="要修改的任务信息",
+    ),
+):
+    try:
+        task = await TaskService.update_task(task_id, data)
+        return ResponseModel.ok(task)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.delete(
+    "/{task_id}",
+    summary="删除任务",
+    description="删除指定任务。权限要求：`task:delete`",
+    response_model=ResponseModel[str],
+)
+async def delete_task(
+    task_id: PydanticObjectId = Path(
+        ...,
+        description="任务id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("task:delete")),
+):
+    try:
+        r = await TaskService.delete_task(task_id)
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("task not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))
