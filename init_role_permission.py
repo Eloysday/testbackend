@@ -1,0 +1,173 @@
+import requests
+import json
+
+BASE_URL = "http://127.0.0.1:8000/api/v1"
+LOGIN_URL = f"{BASE_URL}/auth/login"
+PERMISSION_URL = f"{BASE_URL}/permission/"
+ROLE_URL = f"{BASE_URL}/role/"
+
+LOGIN_DATA = {"username": "lumos@lumosbot.tech", "password": "lumos123"}
+
+# 要创建的权限列表
+PERMISSIONS_LIST = [
+    {"code": "project:add", "name": "创建项目", "description": "创建项目"},
+    {"code": "project:list", "name": "项目列表", "description": "项目列表"},
+    {"code": "project:read", "name": "项目详情", "description": "项目详情"},
+    {"code": "project:update", "name": "项目修改", "description": "项目修改"},
+    {"code": "project:delete", "name": "删除项目", "description": "删除项目"},
+    {"code": "user:add", "name": "创建用户", "description": "创建用户"},
+    {
+        "code": "user:reset_password",
+        "name": "重置用户密码",
+        "description": "重置用户密码",
+    },
+    {
+        "code": "user:assign_roles",
+        "name": "给用户分配角色",
+        "description": "给用户分配角色",
+    },
+    {"code": "user:update", "name": "修改用户信息", "description": "修改用户信息"},
+    {"code": "user:list", "name": "用户列表", "description": "用户列表"},
+    {"code": "workstation:add", "name": "创建工位", "description": "创建工位"},
+    {"code": "workstation:list", "name": "工位列表", "description": "工位列表"},
+    {"code": "workstation:read", "name": "工位详情", "description": "工位详情"},
+    {"code": "workstation:update", "name": "修改工位", "description": "修改工位"},
+    {"code": "workstation:delete", "name": "删除工位", "description": "删除工位"},
+]
+
+# 要创建的角色列表
+ROLES_LIST = [
+    {
+        "code": "manager",
+        "name": "管理员",
+        "description": "数采管理员",
+        "permissions": [
+            "project:add",
+            "project:list",
+            "project:read",
+            "project:update",
+            "user:add",
+            "user:reset_password",
+            "user:assign_roles",
+            "user:update",
+            "user:list",
+            "workstation:add",
+            "workstation:update",
+            "workstation:list",
+            "workstation:read",
+        ],
+    },
+    {"code": "collector", "name": "数采员", "description": "数采员", "permissions": []},
+]
+
+
+def login():
+    """登录并获取访问令牌"""
+    print("正在登录...")
+    try:
+        response = requests.post(LOGIN_URL, data=LOGIN_DATA)
+        response.raise_for_status()  # 如果状态码不是 2xx，抛出异常
+
+        data = response.json()
+        access_token = data.get("data", {}).get("accessToken")
+
+        if not access_token:
+            raise ValueError("登录响应中未找到 accessToken")
+
+        print("登录成功！")
+        return access_token
+
+    except requests.exceptions.HTTPError as http_err:
+        print(f"HTTP 错误: {http_err}")
+        print(f"响应内容: {response.text}")
+        return None
+    except requests.exceptions.RequestException as req_err:
+        print(f"请求错误: {req_err}")
+        return None
+    except ValueError as val_err:
+        print(f"数据解析错误: {val_err}")
+        return None
+
+
+def make_authenticated_request(url, method="GET", json_data=None, token=None):
+    """使用 Bearer Token 发起认证请求"""
+    if not token:
+        print("错误：缺少认证令牌。")
+        return None
+
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    try:
+        if method.upper() == "POST":
+            response = requests.post(url, headers=headers, json=json_data)
+        elif method.upper() == "GET":
+            response = requests.get(url, headers=headers)
+        # 可以根据需要添加 PUT, DELETE 等
+        else:
+            print(f"不支持的请求方法: {method}")
+            return None
+
+        response.raise_for_status()
+        return response
+
+    except requests.exceptions.HTTPError as http_err:
+        print(f"HTTP 错误: {http_err}")
+        print(f"响应内容: {response.text}")
+        return None
+    except requests.exceptions.RequestException as req_err:
+        print(f"请求错误: {req_err}")
+        return None
+
+
+def create_permissions(token):
+    """创建权限"""
+    print("\n开始创建权限...")
+    for perm_data in PERMISSIONS_LIST:
+        print(f"正在创建权限: {perm_data['name']} (Code: {perm_data['code']})")
+        response = make_authenticated_request(
+            PERMISSION_URL, method="POST", json_data=perm_data, token=token
+        )
+        if response:
+            try:
+                resp_json = response.json()
+                print(f"  -> 成功: {resp_json}")
+            except json.JSONDecodeError:
+                print(f"  -> 成功: 服务器返回非 JSON 格式内容 - {response.text}")
+        else:
+            print(f"  -> 失败: 无法创建权限 {perm_data['name']}")
+
+
+def create_roles(token):
+    """创建角色"""
+    print("\n开始创建角色...")
+    for role_data in ROLES_LIST:
+        print(f"正在创建角色: {role_data['name']}")
+        response = make_authenticated_request(
+            ROLE_URL, method="POST", json_data=role_data, token=token
+        )
+        if response:
+            try:
+                resp_json = response.json()
+                print(f"  -> 成功: {resp_json}")
+            except json.JSONDecodeError:
+                print(f"  -> 成功: 服务器返回非 JSON 格式内容 - {response.text}")
+        else:
+            print(f"  -> 失败: 无法创建角色 {role_data['name']}")
+
+
+def main():
+    """主函数"""
+    token = login()
+    if not token:
+        print("登录失败，无法继续执行初始化操作。")
+        return
+
+    # 使用获取到的 token 创建权限和角色
+    create_permissions(token)
+    create_roles(token)
+
+    print("\n初始化完成。")
+
+
+if __name__ == "__main__":
+    main()

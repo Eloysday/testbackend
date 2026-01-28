@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from beanie import PydanticObjectId
 from fastapi_users.schemas import BaseUser, BaseUserCreate, BaseUserUpdate
 
@@ -10,7 +10,6 @@ class UserCreate(BaseUserCreate):
     password: str = Field(..., description="用户密码")
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="手机号")
-    project_id: Optional[PydanticObjectId] = Field(None, description="所属项目")
 
 
 class UserUpdate(BaseUserUpdate):
@@ -33,8 +32,6 @@ class UserRead(BaseUser[PydanticObjectId]):
     phone: Optional[str] = Field(None, description="手机号")
     created_at: datetime = Field(..., description="创建时间")
     roles: List[str] = Field([], description="角色")
-    project_id: Optional[PydanticObjectId] = Field(None, description="项目id")
-    project_name: Optional[str] = Field(None, description="项目名称")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -71,9 +68,7 @@ class AdminUpdateUserRequest(BaseModel):
     phone: Optional[str] = Field(None, description="头像")
     is_active: Optional[bool] = Field(None, description="是否激活")
     is_superuser: Optional[bool] = Field(None, description="是否超级管理员")
-    project_id: Optional[PydanticObjectId] = Field(None, description="归属项目")
 
-    @field_validator("project_id", mode="before")
     @classmethod
     def empty_to_none(cls, v):
         if v == "":
@@ -94,4 +89,3 @@ class AdminUpdateUserResponse(BaseModel):
     phone: Optional[str] = Field(None, description="手机号")
     is_active: bool = Field(..., description="是否激活")
     is_superuser: bool = Field(..., description="是否超级管理员")
-    project_id: Optional[PydanticObjectId] = Field(None, description="归属项目")

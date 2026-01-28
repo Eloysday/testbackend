@@ -15,16 +15,9 @@ class ProjectService:
     async def create_project(data: ProjectCreate) -> Project:
         existing = await Project.find_one(Project.name == data.name)
         if existing:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"项目名称 '{data.name}' 已存在",
-            )
+            raise ValueError("SN already exists")
 
-        p = Project(
-            name=data.name,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
-        )
+        p = Project(**data.model_dump(exclude_none=True))
         await p.insert()
         return p
 
@@ -66,3 +59,11 @@ class ProjectService:
         await project.set(update_data)
         project = await Project.get(project_id)
         return project
+
+    @staticmethod
+    async def delete_project(project_id: PydanticObjectId) -> bool:
+        project = await Project.get(project_id)
+        if not project:
+            return False
+        await project.delete()
+        return True

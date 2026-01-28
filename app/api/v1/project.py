@@ -97,3 +97,26 @@ async def update_project(
         return ResponseModel.err(str(e.detail))
     except Exception as e:
         return ResponseModel.err(str(e))
+
+
+@router.delete(
+    "/{project_id}",
+    summary="删除项目",
+    description="删除指定项目。权限要求：`project:delete`",
+    response_model=ResponseModel[str],
+)
+async def delete_project(
+    project_id: PydanticObjectId = Path(
+        ...,
+        description="项目id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("project:delete")),
+):
+    try:
+        r = await ProjectService.delete_project(project_id)
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("project not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))

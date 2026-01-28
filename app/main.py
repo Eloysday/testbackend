@@ -56,7 +56,7 @@ async def lifespan(app: FastAPI):
     logger.info("Application is shutting down.")
 
 
-limiter = Limiter(key_func=get_ipaddr, default_limits=["2/second"])
+limiter = Limiter(key_func=get_ipaddr, default_limits=["100/second"])
 
 app = FastAPI(
     title=settings.app_name,

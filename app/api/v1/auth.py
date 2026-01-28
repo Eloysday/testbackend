@@ -61,25 +61,9 @@ async def get_user_manager(user_db=Depends(get_user_db)):
     yield UserManager(user_db)
 
 
-# cookie_transport = CookieTransport(
-#     cookie_name="token",
-#     cookie_max_age=settings.jwt_lifetime,
-#     cookie_path="/",
-#     cookie_domain=None,
-#     cookie_secure=True,
-#     cookie_httponly=True,
-#     cookie_samesite="lax",
-# )
-
 jwt_strategy = JWTStrategy(
     secret=settings.jwt_secret, lifetime_seconds=settings.jwt_lifetime
 )
-
-# auth_backend = AuthenticationBackend(
-#     name="cookie",
-#     transport=cookie_transport,
-#     get_strategy=lambda: jwt_strategy,
-# )
 
 bearer_transport = BearerTransport(tokenUrl="auth/bearer/login")
 

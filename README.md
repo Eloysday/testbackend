@@ -2,71 +2,69 @@
 
 ## Getting started
 
-### install dependencies
-
-```
-pip install -r requirements.txt
-```
-
-### install and start mongodb
-
-### install and start emqx
-
-### start app
-```
-cp .env.example .env
-# change JWT_SECRET use shell 'openssl rand -hex 32'
-./start_dev.sh
-```
-
 
 ## docker
 
 ### 开发
+
+- 1.启动服务
 ```
 cp .env.example .env
 # change JWT_SECRET use shell 'openssl rand -hex 32' 
 # 修改其他相关信息
-docker compose -f compose.dev.yaml up -d
+./start_dev_compose.sh
+```
+
+- 2.创建超级账户
+```
+docker compose -f compose.dev.yaml exec web python /code/create_superuser.py
+docker compose -f compose.dev.yaml exec mongo mongosh lumos_fastumi_manager --eval 'db.user.updateOne({ "email": "lumos@lumosbot.tech" }, { $set: { "is_superuser": true } }); print("Update completed for user lumos@lumosbot.tech");'
+```
+
+- 3.初始化权限角色
+```
+docker compose -f compose.dev.yaml exec web python /code/init_role_permission.py
+```
+
+- 4.超级账户
+```
+lumos@lumosbot.tech lumos123
 ```
 
 ### 生产
+
 - 1.部署程序
 ```
 cp .env.example .env
 # change JWT_SECRET use shell 'openssl rand -hex 32'
 # 修改其他相关信息
-docker compose up -d
+./start_compose.sh
 ```
 
-- 2.nginx配置
+- 2.创建超级账户
 ```
-cp lumos_fastumi_manager.conf  /etc/nginx/sites-available/
-sudo ln -s /etc/nginx/sites-available/lumos_fastumi_manager.conf /etc/nginx/sites-enabled/
-cp emqx_stream.conf /etc/nginx/stream.d/
-cp emqx_dashboard.conf /etc/nginx/conf.d/
+docker compose exec web python /code/create_superuser.py
+docker compose exec mongo mongosh lumos_fastumi_manager --eval 'db.user.updateOne({ "email": "lumos@lumosbot.tech" }, { $set: { "is_superuser": true } }); print("Update completed for user lumos@lumosbot.tech");'
 ```
 
-- 3.域名配置
+- 3.初始化权限角色
 ```
-apt install certbot python3-certbot-nginx
-certbot --nginx -d robot.lumosbot.tech
-certbot --nginx -d mqtt.lumosbot.tech
+docker compose exec web python /code/init_role_permission.py
 ```
 
-- 4.重启nginx
+- 4.超级账户
 ```
-nginx -t
-systemctl reload nginx
+lumos@lumosbot.tech lumos123
 ```
+初次登录后请修改密码
 
-- 5.升级
+- 5.后期升级
 ```
 git pull
-docker compose build web
-docker compose up -d --force-recreate web
+docker compose up -d --build
 ```
 
 ## 接口文档
 
 - 开发模式启动后 访问 http://localhost:8000/docs
+
