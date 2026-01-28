@@ -1,17 +1,53 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 from beanie import Document, PydanticObjectId
 from pydantic import Field
+from enum import Enum
+from pydantic.json_schema import GenerateJsonSchema
+
+
+class SceneType(str, Enum):
+    OBJECT = "O"
+    HUMAN = "H"
+    LOCATION = "L"
+    FACILITY = "F"
+    WEATHER = "W"
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, schema: dict, handler: GenerateJsonSchema
+    ) -> dict:
+        json_schema = handler(schema)
+        json_schema.update(
+            description="场景类型",
+            examples=[
+                "O(办公室场景)",
+                "H(家政场景)",
+                "L(实验室场景)",
+                "F(工业场景)",
+                "W(WBCD)",
+            ],
+        )
+        return json_schema
 
 
 class Task(Document):
     project_id: PydanticObjectId = Field(description="归属项目id")
+    scene_type: SceneType = Field(description="场景类型")
     name: str = Field(..., description="任务名称", example="擦杯子")
+    en_name: str = Field(
+        ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
+    )
     remark: Optional[str] = Field(None, description="备注", example="擦杯子")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    time_limit: int = Field(..., description="任务限时(秒)", example="40")
-    count: int = Field(..., description="需要采集的数据条数", example="1000")
+    time_limit: int = Field(..., description="任务数据采集时长(秒)", example="40")
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    priority: int = Field(..., description="优先级", example="0")
+    expected_day_count: int = Field(..., description="预期每日采集数", example="200")
+    status: str = Field(
+        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+    )
 
     class Settings:
         name = "task"
@@ -25,9 +61,11 @@ class SubTask(Document):
     remark: Optional[str] = Field(None, description="备注", example="擦杯子")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    count: int = Field(..., description="需要采集的数据条数", example="400")
+    data_count: int = Field(..., description="需要采集的数据条数", example="400")
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
+    start_date: date = Field(default_factory=date.today)
+    status: str = Field(default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL)")
 
     class Settings:
         name = "sub_task"

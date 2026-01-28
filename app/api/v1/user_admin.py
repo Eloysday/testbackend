@@ -110,9 +110,7 @@ async def list_users(
     user=Depends(require_permissions("user:list")),
 ):
     try:
-        data = await UserService.list(
-            size=size, current=current, kw=kw, org_id=user.project_id
-        )
+        data = await UserService.list(size=size, current=current, kw=kw)
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

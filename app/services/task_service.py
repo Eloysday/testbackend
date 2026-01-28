@@ -53,7 +53,7 @@ class TaskService:
             ]
         if project_id:
             filter_dict["project_id"] = project_id
-
+        filter_dict["status"] = {"$ne": "DELETE"}
         total = await Task.find(filter_dict).count()
         docs = (
             await Task.find(filter_dict)
@@ -95,18 +95,21 @@ class TaskService:
         task = await Task.get(task_id)
         if not task:
             return False
-        await task.delete()
+        await task.set({"status": "DELETE"})
         return True
 
     @staticmethod
     async def create_subtask(task_data: SubTaskCreate) -> SubTask:
+        print(task_data.model_dump(exclude_none=True))
         t = SubTask(**task_data.model_dump(exclude_none=True))
         await t.insert()
         return t
 
     @staticmethod
     async def list_subtasks(task_id: PydanticObjectId) -> list:
-        return await Task.find({"task_id": task_id}).to_list()
+        return await Task.find(
+            {"task_id": task_id, "status": {"$ne": "DELETE"}}
+        ).to_list()
 
     @staticmethod
     async def update_subtask(
@@ -126,5 +129,5 @@ class TaskService:
         task = await SubTask.get(sub_task_id)
         if not task:
             return False
-        await task.delete()
+        await task.set({"status": "DELETE"})
         return True

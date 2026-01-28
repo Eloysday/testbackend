@@ -1,16 +1,18 @@
+from datetime import date, datetime
 from typing import Optional
-from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
+from app.models.task import SceneType
 
 
 # 任务分配
 class SubTaskCreate(BaseModel):
     remark: Optional[str] = Field(None, description="擦杯子")
     task_id: PydanticObjectId = Field(..., description="归属任务id")
-    count: int = Field(..., description="需要采集的数据条数", example="1000")
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
+    start_date: date = Field(..., description="开始时间", example="2026-01-27")
 
 
 class SubTaskRead(BaseModel):
@@ -24,24 +26,39 @@ class SubTaskRead(BaseModel):
     remark: Optional[str] = Field(None, description="擦杯子")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
-    count: int = Field(..., description="需要采集的数据条数", example="1000")
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
+    start_date: date = Field(..., description="开始时间", example="2026-01-27")
+    status: str = Field(
+        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+    )
 
 
 class SubTaskUpdate(BaseModel):
     remark: Optional[str] = Field(None, description="擦杯子")
-    count: Optional[int] = Field(None, description="需要采集的数据条数", example="1000")
-    user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
-    workstation: str = Field(..., description="工位号", example="1")
+    data_count: Optional[int] = Field(
+        None, description="需要采集的数据条数", example="1000"
+    )
+    user: Optional[str] = Field(None, description="数采员邮箱", example="xxx@qq.com")
+    workstation: Optional[str] = Field(None, description="工位号", example="1")
+    start_date: Optional[date] = Field(
+        None, description="开始时间", example="2026-01-27"
+    )
 
 
 class TaskCreate(BaseModel):
     name: str = Field(..., description="任务名称", example="擦杯子")
+    en_name: str = Field(
+        ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
+    )
     remark: Optional[str] = Field(None, description="擦杯子")
     project_id: PydanticObjectId = Field(..., description="所属项目")
     time_limit: int = Field(..., description="任务限时(秒)", example="40")
-    count: int = Field(..., description="需要采集的数据条数", example="1000")
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    priority: int = Field(..., description="优先级", example="0")
+    expected_day_count: int = Field(..., description="预期每日采集数", example="200")
+    scene_type: SceneType = Field(description="场景类型", example="O")
 
 
 class TaskRead(BaseModel):
@@ -53,19 +70,38 @@ class TaskRead(BaseModel):
         ..., description="项目id", example="64b2f9a8d65f9a0012345678"
     )
     name: str = Field(..., description="任务名称", example="擦杯子")
+    en_name: str = Field(
+        ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
+    )
     remark: Optional[str] = Field(None, description="擦杯子")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
     project_id: PydanticObjectId = Field(..., description="所属项目id")
-    project_name: str = Field(..., description="所属项目名称")
+    project_name: Optional[str] = Field(None, description="所属项目名称")
     time_limit: int = Field(..., description="任务限时(秒)", example="40")
-    count: int = Field(..., description="需要采集的数据条数", example="1000")
-    sub_tasks: list[SubTaskRead] = Field([], description="分配信息")
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    sub_tasks: Optional[list[SubTaskRead]] = Field(None, description="分配信息")
+    priority: int = Field(..., description="优先级", example="0")
+    scene_type: SceneType = Field(description="场景类型")
+    status: str = Field(
+        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+    )
+    expected_day_count: int = Field(..., description="预期每日采集数", example="200")
 
 
 class TaskUpdate(BaseModel):
     name: Optional[str] = Field(None, description="任务名称", example="擦杯子")
+    en_name: Optional[str] = Field(
+        None, description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
+    )
     remark: Optional[str] = Field(None, description="擦杯子")
     project_id: Optional[PydanticObjectId] = Field(None, description="所属项目")
     time_limit: Optional[int] = Field(None, description="任务限时(秒)", example="40")
-    count: Optional[int] = Field(None, description="需要采集的数据条数", example="1000")
+    data_count: Optional[int] = Field(
+        None, description="需要采集的数据条数", example="1000"
+    )
+    priority: Optional[int] = Field(None, description="优先级", example="0")
+    scene_type: Optional[SceneType] = Field(None, description="场景类型")
+    expected_day_count: Optional[int] = Field(
+        None, description="预期每日采集数", example="200"
+    )

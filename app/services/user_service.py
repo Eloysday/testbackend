@@ -1,13 +1,9 @@
 from typing import List, Dict
 from app.models.user import User
 from app.models.role import Role
-from app.models.project import Project
-from beanie import PydanticObjectId
 from app.schemas.user_schema import UserCreate, UserRead, AdminUpdateUserRequest
 from fastapi import HTTPException, status, Depends
 from app.api.v1.auth import get_user_manager
-from app.services.project_service import ProjectService
-from beanie.operators import In
 
 
 class UserService:
@@ -60,19 +56,13 @@ class UserService:
         return updated
 
     @staticmethod
-    async def list(
-        size: int = 20, current: int = 1, kw: str = "", org_id: PydanticObjectId = None
-    ) -> Dict:
+    async def list(size: int = 20, current: int = 1, kw: str = "") -> Dict:
         filter_dict: dict = {}
         if kw.strip():
             filter_dict["$or"] = [
                 {"email": {"$regex": kw.strip(), "$options": "i"}},
                 {"nickname": {"$regex": kw.strip(), "$options": "i"}},
             ]
-
-        if org_id:
-            allowed_org_ids = await ProjectService.get_sub_org_ids(org_id)
-            filter_dict["project_id"] = {"$in": allowed_org_ids}
 
         total = await User.find(filter_dict).count()
         docs = (
@@ -82,17 +72,9 @@ class UserService:
             .sort([("created_at", 1)])
             .to_list()
         )
-        org_ids = {doc.project_id for doc in docs if doc.project_id is not None}
-        orgs = {}
-        if org_ids:
-            org_list = await Project.find(In(Project.id, list(org_ids))).to_list()
-            for o in org_list:
-                orgs[o.id] = o.name
 
         items: List[UserRead] = []
         for doc in docs:
             read = UserRead.from_orm(doc)
-            oid = doc.project_id
-            read.project_name = orgs.get(oid) if oid else None
             items.append(read)
         return {"total": total, "current": current, "size": size, "items": items}

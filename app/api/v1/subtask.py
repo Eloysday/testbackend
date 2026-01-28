@@ -21,6 +21,7 @@ router = APIRouter(prefix="/subtask", tags=["任务分配"])
 )
 async def create_subtask(data: SubTaskCreate):
     try:
+        print(data)
         task = await TaskService.create_subtask(data)
         return ResponseModel.ok(task)
     except HTTPException as e:
