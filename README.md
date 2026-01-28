@@ -66,5 +66,5 @@ docker compose up -d --build
 
 ## 接口文档
 
-- 开发模式启动后 访问 http://localhost:8000/docs
+- 开发模式启动后 访问 http://localhost:8001/docs
 

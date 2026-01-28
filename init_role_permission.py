@@ -1,7 +1,7 @@
 import requests
 import json
 
-BASE_URL = "http://127.0.0.1:8000/api/v1"
+BASE_URL = "http://127.0.0.1:8001/api/v1"
 LOGIN_URL = f"{BASE_URL}/auth/login"
 PERMISSION_URL = f"{BASE_URL}/permission/"
 ROLE_URL = f"{BASE_URL}/role/"

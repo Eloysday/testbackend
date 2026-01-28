@@ -2,7 +2,7 @@ import requests
 
 
 def create_user():
-    url = "http://localhost:8000/api/v1/auth/register"
+    url = "http://localhost:8001/api/v1/auth/register"
 
     payload = {
         "email": "lumos@lumosbot.tech",
