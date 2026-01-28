@@ -4,12 +4,14 @@ from app.schemas.task_schema import (
     SubTaskCreate,
     SubTaskRead,
     SubTaskWithDetails,
+    TaskWithDetails,
 )
 from app.schemas.response import ResponseModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from datetime import date
+from app.api.v1.auth import current_active_user
 
 router = APIRouter(prefix="/subtask", tags=["任务分配"])
 
@@ -54,6 +56,22 @@ async def list_sub_tasks(
         data = await TaskService.list_sub_tasks_detail(
             start_date=start_date, project_id=project_id
         )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/today_tasks",
+    summary="今日任务",
+    description="今日任务。",
+    response_model=ResponseModel[list[TaskWithDetails]],
+)
+async def list_today_tasks(
+    user=Depends(current_active_user),
+):
+    try:
+        data = await TaskService.list_today_tasks(user.email)
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

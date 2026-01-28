@@ -48,6 +48,12 @@ class Task(Document):
     status: str = Field(
         default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
     )
+    current_data_count: int = Field(
+        default=0, description="已采集的数据条数", example="1000"
+    )
+    current_pass_data_count: int = Field(
+        default=0, description="已评估通过的数据条数", example="1000"
+    )
 
     class Settings:
         name = "task"
@@ -66,6 +72,12 @@ class SubTask(Document):
     workstation: str = Field(..., description="工位号", example="1")
     start_date: date = Field(default_factory=date.today)
     status: str = Field(default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL)")
+    current_data_count: int = Field(
+        default=0, description="已采集的数据条数", example="1000"
+    )
+    current_pass_data_count: int = Field(
+        default=0, description="已评估通过的数据条数", example="1000"
+    )
 
     class Settings:
         name = "sub_task"

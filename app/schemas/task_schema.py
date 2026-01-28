@@ -35,6 +35,10 @@ class SubTaskRead(BaseModel):
     status: str = Field(
         default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
     )
+    current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
+    current_pass_data_count: int = Field(
+        ..., description="已评估通过的数据条数", example="1000"
+    )
 
 
 class SubTaskUpdate(BaseModel):
@@ -89,6 +93,10 @@ class TaskRead(BaseModel):
         default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
     )
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
+    current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
+    current_pass_data_count: int = Field(
+        ..., description="已评估通过的数据条数", example="1000"
+    )
 
 
 class TaskUpdate(BaseModel):
@@ -114,3 +122,34 @@ class SubTaskWithDetails(BaseModel):
     task: TaskRead
     subtask: SubTaskRead
     user: UserRead
+
+
+# 采集员当日任务
+class TaskWithDetails(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+    task_id: PydanticObjectId = Field(
+        ..., description="任务id", example="64b2f9a8d65f9a0012345678"
+    )
+    name: str = Field(..., description="任务名称", example="擦杯子")
+    en_name: str = Field(
+        ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
+    )
+    remark: Optional[str] = Field(None, description="擦杯子")
+    time_limit: Optional[int] = Field(None, description="任务限时(秒)", example="40")
+    priority: Optional[int] = Field(None, description="优先级", example="0")
+    scene_type: Optional[SceneType] = Field(None, description="场景类型")
+    expected_day_count: Optional[int] = Field(
+        None, description="预期每日采集数", example="200"
+    )
+    sub_task_id: PydanticObjectId = Field(
+        ..., description="子任务id", example="64b2f9a8d65f9a0012345678"
+    )
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    workstation: str = Field(..., description="工位号", example="1")
+    start_date: date = Field(..., description="开始时间", example="2026-01-27")
+    current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
+    current_pass_data_count: int = Field(
+        ..., description="已评估通过的数据条数", example="1000"
+    )

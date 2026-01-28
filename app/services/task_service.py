@@ -14,6 +14,7 @@ from app.schemas.task_schema import (
     SubTaskCreate,
     SubTaskUpdate,
     SubTaskWithDetails,
+    TaskWithDetails,
 )
 from datetime import datetime, date, timezone
 from beanie.operators import In
@@ -116,7 +117,7 @@ class TaskService:
     @staticmethod
     async def list_sub_tasks_detail(
         start_date: date, project_id: PydanticObjectId = None
-    ) -> list:
+    ) -> list[SubTaskWithDetails]:
         pipeline = [
             {
                 "$match": {
@@ -160,6 +161,8 @@ class TaskService:
                         "workstation": "$workstation",
                         "start_date": "$start_date",
                         "status": "$status",
+                        "current_data_count": "$current_data_count",
+                        "current_pass_data_count": "$current_pass_data_count",
                     },
                     "task": {
                         "id": "$task_doc._id",
@@ -175,6 +178,8 @@ class TaskService:
                         "priority": "$task_doc.priority",
                         "expected_day_count": "$task_doc.expected_day_count",
                         "status": "$task_doc.status",
+                        "current_data_count": "$task_doc.current_data_count",
+                        "current_pass_data_count": "$task_doc.current_pass_data_count",
                     },
                     "user": {
                         "id": "$user_doc._id",
@@ -198,6 +203,72 @@ class TaskService:
             item = SubTaskWithDetails(task=task_obj, subtask=subtask_obj, user=user_obj)
             parsed_results.append(item)
         return parsed_results
+
+    # 采集员查询今日任务, 查找今天和之前未完成的排期
+    @staticmethod
+    async def list_today_tasks(email: str) -> list[TaskWithDetails]:
+        pipeline = [
+            {
+                "$match": {
+                    "start_date": {
+                        "$lte": datetime.combine(
+                            date.today(),
+                            datetime.min.time().replace(tzinfo=timezone.utc),
+                        )
+                    },
+                    "current_pass_data_count": {"$lt": "$data_count"},
+                    "user": email,
+                    "status": {"$ne": "DELETE"},
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_doc",
+                }
+            },
+            {"$unwind": "$task_doc"},
+            {
+                "$project": {
+                    "sub_task_id": "$_id",
+                    "data_count": "$data_count",
+                    "workstation": "$workstation",
+                    "start_date": "$start_date",
+                    "task_id": "$task_doc._id",
+                    "project_id": "$task_doc.project_id",
+                    "scene_type": "$task_doc.scene_type",
+                    "name": "$task_doc.name",
+                    "en_name": "$task_doc.en_name",
+                    "remark": "$task_doc.remark",
+                    "time_limit": "$task_doc.time_limit",
+                    "priority": "$task_doc.priority",
+                    "expected_day_count": "$task_doc.expected_day_count",
+                    "current_data_count": "$current_data_count",
+                    "current_pass_data_count": "$current_pass_data_count",
+                    "_id": 0,
+                }
+            },
+        ]
+
+        results = await SubTask.aggregate(pipeline).to_list()
+
+        parsed_results = []
+        for r in results:
+            item = TaskWithDetails(**r)
+            parsed_results.append(item)
+        return parsed_results
+
+    @staticmethod
+    async def data_count_add(
+        task_id: PydanticObjectId, sub_task_id: PydanticObjectId, passed: bool = False
+    ):
+        ud = {"current_data_count": 1}
+        if passed:
+            ud["current_pass_data_count"] = 1
+        await SubTask.find_one(SubTask.id == sub_task_id).update({"$inc": ud})
+        await Task.find_one(Task.id == task_id).update({"$inc": ud})
 
     @staticmethod
     async def update_subtask(
