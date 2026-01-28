@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Body
+from fastapi import APIRouter, Depends, HTTPException, Path, Body, Query
 from app.schemas.task_schema import (
     TaskUpdate,
     SubTaskCreate,
     SubTaskRead,
+    SubTaskWithDetails,
 )
 from app.schemas.response import ResponseModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
+from datetime import date
 
 router = APIRouter(prefix="/subtask", tags=["任务分配"])
 
@@ -21,11 +23,38 @@ router = APIRouter(prefix="/subtask", tags=["任务分配"])
 )
 async def create_subtask(data: SubTaskCreate):
     try:
-        print(data)
         task = await TaskService.create_subtask(data)
         return ResponseModel.ok(task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/",
+    summary="任务排期",
+    description="任务排期。权限要求：`subtask:list`",
+    response_model=ResponseModel[list[SubTaskWithDetails]],
+)
+async def list_sub_tasks(
+    start_date: date = Query(
+        ...,
+        description="日期",
+        example="2026-01-22",
+    ),
+    project_id: PydanticObjectId = Query(
+        None,
+        description="项目id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("subtask:list")),
+):
+    try:
+        data = await TaskService.list_sub_tasks_detail(
+            start_date=start_date, project_id=project_id
+        )
+        return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))
 

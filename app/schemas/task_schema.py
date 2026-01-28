@@ -3,6 +3,7 @@ from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
 from app.models.task import SceneType
+from app.schemas.user_schema import UserRead
 
 
 # 任务分配
@@ -24,6 +25,7 @@ class SubTaskRead(BaseModel):
         ..., description="子任务id", example="64b2f9a8d65f9a0012345678"
     )
     remark: Optional[str] = Field(None, description="擦杯子")
+    task_id: PydanticObjectId = Field(..., description="归属任务id")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
@@ -67,7 +69,7 @@ class TaskRead(BaseModel):
     )
 
     id: PydanticObjectId = Field(
-        ..., description="项目id", example="64b2f9a8d65f9a0012345678"
+        ..., description="任务id", example="64b2f9a8d65f9a0012345678"
     )
     name: str = Field(..., description="任务名称", example="擦杯子")
     en_name: str = Field(
@@ -105,3 +107,10 @@ class TaskUpdate(BaseModel):
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"
     )
+
+
+# 排期
+class SubTaskWithDetails(BaseModel):
+    task: TaskRead
+    subtask: SubTaskRead
+    user: UserRead

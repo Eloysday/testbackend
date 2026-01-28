@@ -5,14 +5,17 @@ from app.models.task import (
     SubTask,
 )
 from app.models.project import Project
+from app.schemas.user_schema import UserRead
 from app.schemas.task_schema import (
     TaskCreate,
     TaskRead,
     TaskUpdate,
+    SubTaskRead,
     SubTaskCreate,
     SubTaskUpdate,
+    SubTaskWithDetails,
 )
-from datetime import datetime
+from datetime import datetime, date, timezone
 from beanie.operators import In
 
 
@@ -31,7 +34,6 @@ class TaskService:
 
         project = await Project.get(task.project_id)
         sub_tasks = await TaskService.list_subtasks(task_id)
-
         return TaskRead(
             **task.model_dump(exclude_none=True),
             project_name=project.name if project else None,
@@ -100,16 +102,102 @@ class TaskService:
 
     @staticmethod
     async def create_subtask(task_data: SubTaskCreate) -> SubTask:
-        print(task_data.model_dump(exclude_none=True))
         t = SubTask(**task_data.model_dump(exclude_none=True))
         await t.insert()
         return t
 
     @staticmethod
     async def list_subtasks(task_id: PydanticObjectId) -> list:
-        return await Task.find(
+        return await SubTask.find(
             {"task_id": task_id, "status": {"$ne": "DELETE"}}
         ).to_list()
+
+    # 更详细
+    @staticmethod
+    async def list_sub_tasks_detail(
+        start_date: date, project_id: PydanticObjectId = None
+    ) -> list:
+        pipeline = [
+            {
+                "$match": {
+                    "start_date": datetime.combine(
+                        start_date, datetime.min.time().replace(tzinfo=timezone.utc)
+                    ),
+                    "status": {"$ne": "DELETE"},
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_doc",
+                }
+            },
+            {"$unwind": "$task_doc"},
+            {"$match": {"task_doc.project_id": project_id}}
+            if project_id
+            else {"$match": {}},
+            {
+                "$lookup": {
+                    "from": "user",
+                    "localField": "user",
+                    "foreignField": "email",
+                    "as": "user_doc",
+                }
+            },
+            {"$unwind": "$user_doc"},
+            {
+                "$project": {
+                    "subtask": {
+                        "id": "$_id",
+                        "task_id": "$task_id",
+                        "remark": "$remark",
+                        "created_at": "$created_at",
+                        "updated_at": "$updated_at",
+                        "data_count": "$data_count",
+                        "user": "$user",
+                        "workstation": "$workstation",
+                        "start_date": "$start_date",
+                        "status": "$status",
+                    },
+                    "task": {
+                        "id": "$task_doc._id",
+                        "project_id": "$task_doc.project_id",
+                        "scene_type": "$task_doc.scene_type",
+                        "name": "$task_doc.name",
+                        "en_name": "$task_doc.en_name",
+                        "remark": "$task_doc.remark",
+                        "created_at": "$task_doc.created_at",
+                        "updated_at": "$task_doc.updated_at",
+                        "time_limit": "$task_doc.time_limit",
+                        "data_count": "$task_doc.data_count",
+                        "priority": "$task_doc.priority",
+                        "expected_day_count": "$task_doc.expected_day_count",
+                        "status": "$task_doc.status",
+                    },
+                    "user": {
+                        "id": "$user_doc._id",
+                        "email": "$user_doc.email",
+                        "nickname": "$user_doc.nickname",
+                        "phone": "$user_doc.phone",
+                        "avatar": "$user_doc.avatar",
+                    },
+                    "_id": 0,
+                }
+            },
+        ]
+
+        results = await SubTask.aggregate(pipeline).to_list()
+
+        parsed_results = []
+        for r in results:
+            task_obj = TaskRead(**r.get("task", {}))
+            subtask_obj = SubTaskRead(**r.get("subtask", {}))
+            user_obj = UserRead(**r.get("user", {}))
+            item = SubTaskWithDetails(task=task_obj, subtask=subtask_obj, user=user_obj)
+            parsed_results.append(item)
+        return parsed_results
 
     @staticmethod
     async def update_subtask(

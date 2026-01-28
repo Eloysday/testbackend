@@ -26,11 +26,11 @@ class UserRead(BaseUser[PydanticObjectId]):
         ..., description="用户id", example="64b2f9a8d65f9a0012345678"
     )
     email: EmailStr = Field(..., description="用户邮箱")
-    is_active: bool = Field(..., description="是否激活")
-    is_superuser: bool = Field(..., description="是否超级管理员")
+    is_active: Optional[bool] = Field(None, description="是否激活")
+    is_superuser: Optional[bool] = Field(None, description="是否超级管理员")
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="手机号")
-    created_at: datetime = Field(..., description="创建时间")
+    created_at: Optional[datetime] = Field(None, description="创建时间")
     roles: List[str] = Field([], description="角色")
 
 
