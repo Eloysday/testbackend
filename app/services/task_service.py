@@ -279,7 +279,7 @@ class TaskService:
             return None
         update_data = data.dict(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
-        await SubTask.set(update_data)
+        await task.set(update_data)
         task = await SubTask.get(task.id)
         return task
 

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Path, Body, Query
 from app.schemas.task_schema import (
-    TaskUpdate,
+    SubTaskUpdate,
     SubTaskCreate,
     SubTaskRead,
     SubTaskWithDetails,
@@ -89,7 +89,7 @@ async def update_task(
         description="子任务id",
         example="64b2f9a8d65f9a0012345678",
     ),
-    data: TaskUpdate = Body(
+    data: SubTaskUpdate = Body(
         ...,
         description="要修改的任务信息",
     ),
