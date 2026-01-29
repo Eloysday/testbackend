@@ -15,7 +15,7 @@ class ArmData(BaseModel):
     overall_status: str = Field(
         default="UNKNOW", description="PASS, FAIL, UNKNOW", example="PASS"
     )
-    skipped_count: int = Field(default=0, description="PASS, FAIL, UNKNOW", example="0")
+    skipped_count: int = Field(default=0, description="PASS, FAIL, UNKNOW", example=0)
     merged_file: Optional[str] = Field(
         None, description="merged_file", example="Merged_Trajectory/merge_stats.txt"
     )
@@ -36,6 +36,7 @@ class Data(Document):
         description="存储路径",
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
     )
+    duration: int = Field(..., description="数据时长(秒)", example=30)
     arms: list[ArmData] = Field(..., description="手臂数据")
     evaluate_status: str = Field(
         default="UNKNOW",
@@ -45,4 +46,4 @@ class Data(Document):
 
     class Settings:
         name = "data"
-        indexes = ["task_id", "sub_task_id", "user"]
+        indexes = ["task_id", "sub_task_id", "user", "created_at"]

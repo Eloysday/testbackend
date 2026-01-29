@@ -46,6 +46,12 @@ PERMISSIONS_LIST = [
     {"code": "data:add", "name": "上传数据", "description": "上传数据"},
     {"code": "data:list", "name": "数据列表", "description": "数据列表"},
     {"code": "data:read", "name": "数据详情", "description": "数据数据详情"},
+    {"code": "statistics:total", "name": "数据总量统计", "description": "数据总量统计"},
+    {
+        "code": "statistics:daily_total",
+        "name": "按天数据总量统计",
+        "description": "按天数据总量统计",
+    },
 ]
 
 # 要创建的角色列表
@@ -79,6 +85,8 @@ ROLES_LIST = [
             "data:add",
             "data:list",
             "data:read",
+            "statistics:total",
+            "statistics:daily_total",
         ],
     },
     {

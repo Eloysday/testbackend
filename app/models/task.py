@@ -57,7 +57,7 @@ class Task(Document):
 
     class Settings:
         name = "task"
-        indexes = ["project_id", "created_at"]
+        indexes = ["project_id", "created_at", "priority"]
 
 
 class SubTask(Document):

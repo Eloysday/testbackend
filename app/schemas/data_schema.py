@@ -13,6 +13,7 @@ class DataCreate(BaseModel):
         description="存储路径",
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
     )
+    duration: int = Field(..., description="数据时长(秒)", example=30)
     arms: list[ArmData] = Field(..., description="手臂数据")
     workstation: str = Field(..., description="工位号")
 
@@ -41,6 +42,7 @@ class DataRead(BaseModel):
         description="存储路径",
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
     )
+    duration: int = Field(..., description="数据时长(秒)", example=30)
     arms: list[ArmData] = Field(..., description="手臂数据")
     evaluate_status: str = Field(
         default="UNKNOW",

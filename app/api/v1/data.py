@@ -1,5 +1,4 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Path
-from typing import Any
 from app.schemas.data_schema import (
     DataCreate,
     DataRead,
@@ -33,7 +32,7 @@ async def create_data(data: DataCreate, user=Depends(require_permissions("data:a
     "/",
     summary="分页查询项目列表",
     description="支持关键字筛选，返回分页结构。权限要求：`data:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[list[DataRead]],
 )
 async def list_data(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),

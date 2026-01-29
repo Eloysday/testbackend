@@ -25,6 +25,7 @@ from app.api.v1 import (
     task,
     subtask,
     data,
+    statistics,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -100,6 +101,7 @@ app.include_router(user_admin.router, prefix="/api/v1")
 app.include_router(task.router, prefix="/api/v1")
 app.include_router(subtask.router, prefix="/api/v1")
 app.include_router(data.router, prefix="/api/v1")
+app.include_router(statistics.router, prefix="/api/v1")
 
 frontend_dir = Path(__file__).parent.parent / "web"
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
