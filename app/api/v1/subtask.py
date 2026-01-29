@@ -11,7 +11,6 @@ from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from datetime import date
-from app.api.v1.auth import current_active_user
 
 router = APIRouter(prefix="/subtask", tags=["任务分配"])
 
@@ -64,11 +63,11 @@ async def list_sub_tasks(
 @router.get(
     "/today_tasks",
     summary="今日任务",
-    description="今日任务。",
+    description="今日任务。权限要求：`subtask:read`",
     response_model=ResponseModel[list[TaskWithDetails]],
 )
 async def list_today_tasks(
-    user=Depends(current_active_user),
+    user=Depends(require_permissions("subtask:read")),
 ):
     try:
         data = await TaskService.list_today_tasks(user.email)

@@ -1,0 +1,85 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Path
+from typing import Any
+from app.schemas.data_schema import (
+    DataCreate,
+    DataRead,
+)
+from app.schemas.response import ResponseModel
+from app.services.data_service import DataService
+from app.core.permissions import require_permissions
+from beanie import PydanticObjectId
+from datetime import date
+
+router = APIRouter(prefix="/data", tags=["数据管理"])
+
+
+@router.post(
+    "/",
+    summary="新增数据",
+    description="新增数据。权限要求：`data:add`",
+    response_model=ResponseModel[DataRead],
+)
+async def create_data(data: DataCreate, user=Depends(require_permissions("data:add"))):
+    try:
+        r = await DataService.create_data(data, user.email)
+        return ResponseModel.ok(r)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/",
+    summary="分页查询项目列表",
+    description="支持关键字筛选，返回分页结构。权限要求：`data:list`",
+    response_model=ResponseModel[Any],
+)
+async def list_data(
+    current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
+    size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
+    task_id: PydanticObjectId = Query(
+        None, description="任务id", example="64b2f9a8d65f9a0012345678"
+    ),
+    sub_task_id: PydanticObjectId = Query(
+        None, description="(子任务)排期id", example="64b2f9a8d65f9a0012345678"
+    ),
+    start_date: date = Query(None, description="日期", example="2026-01-11"),
+    email: str = Query(None, description="采集员邮箱", example="xxx@qq.com"),
+    user=Depends(require_permissions("data:list")),
+):
+    try:
+        r = await DataService.list_data(
+            size=size,
+            current=current,
+            task_id=task_id,
+            sub_task_id=sub_task_id,
+            start_date=start_date,
+            email=email,
+        )
+        return ResponseModel.ok(r)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/{data_id}",
+    summary="数据详情",
+    description="根据指定数据id返回项目所有信息。权限要求：`data:read`",
+    response_model=ResponseModel[DataRead],
+    dependencies=[Depends(require_permissions("data:read"))],
+)
+async def get_data(
+    data_id: PydanticObjectId = Path(
+        ...,
+        description="数据id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+):
+    try:
+        r = await DataService.get_data(data_id)
+        return ResponseModel.ok(r)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))

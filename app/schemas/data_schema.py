@@ -1,0 +1,49 @@
+from typing import Optional
+from datetime import datetime
+from pydantic import BaseModel, Field, ConfigDict
+from beanie import PydanticObjectId
+from app.models.data import ArmData
+
+
+class DataCreate(BaseModel):
+    task_id: PydanticObjectId = Field(..., description="归属任务id")
+    sub_task_id: PydanticObjectId = Field(..., description="归属子任务id")
+    session_path: str = Field(
+        ...,
+        description="存储路径",
+        example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
+    )
+    arms: list[ArmData] = Field(..., description="手臂数据")
+    workstation: str = Field(..., description="工位号")
+
+
+class DataRead(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+
+    id: PydanticObjectId = Field(
+        ..., description="数据id", example="64b2f9a8d65f9a0012345678"
+    )
+    task_id: PydanticObjectId = Field(
+        ..., description="所属任务id", example="64b2f9a8d65f9a0012345678"
+    )
+    task_name: Optional[str] = Field(None, description="任务名字")
+    sub_task_id: PydanticObjectId = Field(
+        ..., description="所属排期id", example="64b2f9a8d65f9a0012345678"
+    )
+    workstation: str = Field(..., description="工位号")
+    user: Optional[str] = Field(None, description="采集员邮箱")
+    user_name: Optional[str] = Field(None, description="采集员名字")
+    created_at: datetime = Field(..., description="创建时间")
+    session_path: str = Field(
+        ...,
+        description="存储路径",
+        example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
+    )
+    arms: list[ArmData] = Field(..., description="手臂数据")
+    evaluate_status: str = Field(
+        default="UNKNOW",
+        description="多臂合并总结果：PASS, FAIL, UNKNOW",
+        example="PASS",
+    )

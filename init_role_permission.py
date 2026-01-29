@@ -33,6 +33,19 @@ PERMISSIONS_LIST = [
     {"code": "workstation:read", "name": "工位详情", "description": "工位详情"},
     {"code": "workstation:update", "name": "修改工位", "description": "修改工位"},
     {"code": "workstation:delete", "name": "删除工位", "description": "删除工位"},
+    {"code": "task:add", "name": "创建任务", "description": "创建任务"},
+    {"code": "task:list", "name": "任务列表", "description": "任务列表"},
+    {"code": "task:read", "name": "任务详情", "description": "任务详情"},
+    {"code": "task:update", "name": "任务更新", "description": "更新任务"},
+    {"code": "task:delete", "name": "删除任务", "description": "删除任务"},
+    {"code": "subtask:add", "name": "创建排期", "description": "创建排期"},
+    {"code": "subtask:list", "name": "排期列表", "description": "排期列表"},
+    {"code": "subtask:read", "name": "排期详情", "description": "排期详情"},
+    {"code": "subtask:update", "name": "排期更新", "description": "更新排期"},
+    {"code": "subtask:delete", "name": "删除排期", "description": "删除排期"},
+    {"code": "data:add", "name": "上传数据", "description": "上传数据"},
+    {"code": "data:list", "name": "数据列表", "description": "数据列表"},
+    {"code": "data:read", "name": "数据详情", "description": "数据数据详情"},
 ]
 
 # 要创建的角色列表
@@ -55,9 +68,25 @@ ROLES_LIST = [
             "workstation:update",
             "workstation:list",
             "workstation:read",
+            "task:add",
+            "task:list",
+            "task:read",
+            "task:update",
+            "subtask:add",
+            "subtask:list",
+            "subtask:read",
+            "subtask:update",
+            "data:add",
+            "data:list",
+            "data:read",
         ],
     },
-    {"code": "collector", "name": "数采员", "description": "数采员", "permissions": []},
+    {
+        "code": "collector",
+        "name": "数采员",
+        "description": "数采员",
+        "permissions": ["subtask:read", "data:add"],
+    },
 ]
 
 

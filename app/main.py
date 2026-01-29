@@ -13,6 +13,7 @@ from app.models.role import Role
 from app.models.permission import Permission
 from app.models.project import Project
 from app.models.task import Task, SubTask
+from app.models.data import Data
 from app.api.v1 import (
     auth,
     workstation,
@@ -23,6 +24,7 @@ from app.api.v1 import (
     user_admin,
     task,
     subtask,
+    data,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -44,7 +46,16 @@ async def lifespan(app: FastAPI):
     database = client.get_database()
     await init_beanie(
         database=database,
-        document_models=[User, Workstation, Role, Permission, Project, Task, SubTask],
+        document_models=[
+            User,
+            Workstation,
+            Role,
+            Permission,
+            Project,
+            Task,
+            SubTask,
+            Data,
+        ],
     )
     logger.info("Database initialized.")
 
@@ -68,20 +79,16 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 
-if settings.debug:
-    logger.info("debug mode, open CORS")
-    origins = [
-        "http://localhost:8001",
-        "http://127.0.0.1:8001",
-    ]
+logger.info("open CORS")
+origins = ["*"]
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(workstation.router, prefix="/api/v1")
@@ -92,6 +99,7 @@ app.include_router(project.router, prefix="/api/v1")
 app.include_router(user_admin.router, prefix="/api/v1")
 app.include_router(task.router, prefix="/api/v1")
 app.include_router(subtask.router, prefix="/api/v1")
+app.include_router(data.router, prefix="/api/v1")
 
 frontend_dir = Path(__file__).parent.parent / "web"
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")

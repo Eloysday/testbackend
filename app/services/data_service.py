@@ -1,0 +1,168 @@
+from typing import List
+from beanie import PydanticObjectId
+from app.models.data import (
+    Data,
+)
+from app.models.task import Task
+from app.models.user import User
+from app.schemas.data_schema import (
+    DataCreate,
+    DataRead,
+)
+from app.services.task_service import TaskService
+from datetime import datetime, date, timezone, timedelta
+from app.core.logging_config import logger
+import asyncio
+from fastapi import HTTPException, status
+
+
+class DataService:
+    @staticmethod
+    def check_evaluate_status(data_list):
+        status_set = {item.get("evaluate_status") for item in data_list}
+        all_pass_set = {"PASS"}
+        all_unknow_or_absent_set = {"UNKNOW", None}
+        if status_set.issubset(all_pass_set):
+            return "PASS"
+        elif status_set.issubset(all_unknow_or_absent_set):
+            return "UNKNOW"
+        else:
+            return "FAIL"
+
+    @staticmethod
+    async def create_data(data: DataCreate, email: str) -> DataRead:
+        d = data.model_dump(exclude_none=True)
+        d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
+        d["user"] = email
+        datadoc = Data(**d)
+        await datadoc.insert()
+        await TaskService.data_count_add(
+            d["task_id"], d["sub_task_id"], d["evaluate_status"] == "PASS"
+        )
+        return datadoc
+
+    @staticmethod
+    async def get_data(data_id: PydanticObjectId) -> DataRead:
+        d = await Data.get(data_id)
+        if not d:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
+            )
+        try:
+            task_future = Task.get(d.task_id)
+            user_future = User.find_one({"email": d.user})
+            task_doc, user_doc = await asyncio.gather(
+                task_future, user_future, return_exceptions=True
+            )
+            if isinstance(task_doc, Exception):
+                logger.warning(f"Error fetching task {d.task_id}: {task_doc}")
+                task_name = None
+            else:
+                task_name = getattr(task_doc, "name", None)
+            if isinstance(user_doc, Exception):
+                logger.warning(f"Error fetching user {d.user}: {user_doc}")
+                user_name = None
+            else:
+                user_name = getattr(user_doc, "nickname", None)
+        except Exception as e:
+            logger.warning(f"Error during concurrent fetch for task/user: {e}")
+            task_name = None
+            user_name = None
+
+        return DataRead(
+            id=data_id,
+            task_id=d.task_id,
+            task_name=task_name,
+            sub_task_id=d.sub_task_id,
+            workstation=d.workstation,
+            user=d.user,
+            user_name=user_name,
+            created_at=d.created_at,
+            session_path=d.session_path,
+            arms=d.arms,
+            evaluate_status=d.evaluate_status,
+        )
+
+    @staticmethod
+    async def list_data(
+        size: int = 20,
+        current: int = 1,
+        task_id: PydanticObjectId = None,
+        sub_task_id: PydanticObjectId = None,
+        start_date: date = None,
+        email: str = None,
+    ) -> dict:
+        filter_dict: dict = {}
+        if task_id:
+            filter_dict["task_id"] = task_id
+        if sub_task_id:
+            filter_dict["sub_task_id"] = sub_task_id
+        if start_date:
+            start_of_day = datetime.combine(
+                start_date, datetime.min.time().replace(tzinfo=timezone.utc)
+            )
+            next_day_start = datetime.combine(
+                start_date + timedelta(days=1),
+                datetime.min.time().replace(tzinfo=timezone.utc),
+            )
+            filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
+        if email:
+            filter_dict["user"] = email
+
+        pipeline = [
+            {"$match": filter_dict},
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_info",
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "user",
+                    "localField": "user",
+                    "foreignField": "email",
+                    "as": "user_info",
+                }
+            },
+            {"$unwind": "$task_info"},
+            {"$unwind": "$user_info"},
+            {
+                "$project": {
+                    "id": "$_id",
+                    "task_id": 1,
+                    "task_name": "$task_info.name",
+                    "sub_task_id": 1,
+                    "workstation": 1,
+                    "user": 1,
+                    "user_name": "$user_info.nickname",
+                    "created_at": 1,
+                    "session_path": 1,
+                    "arms": 1,
+                    "evaluate_status": 1,
+                    "_id": 0,
+                }
+            },
+            {
+                "$facet": {
+                    "paginated_results": [
+                        {"$sort": {"created_at": -1}},
+                        {"$skip": size * (current - 1)},
+                        {"$limit": size},
+                    ],
+                    "total_count": [{"$count": "count"}],
+                }
+            },
+        ]
+
+        aggregation_result = await Data.aggregate(pipeline).to_list()
+
+        paginated_docs = aggregation_result[0]["paginated_results"]
+        total_count_list = aggregation_result[0]["total_count"]
+        total = total_count_list[0]["count"] if total_count_list else 0
+
+        items: List[DataRead] = [DataRead.model_validate(doc) for doc in paginated_docs]
+
+        return {"total": total, "current": current, "size": size, "items": items}
