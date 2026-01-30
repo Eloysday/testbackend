@@ -114,7 +114,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     logger.warning(f"HTTPException for request {request.url} : {exc.detail}")
     return JSONResponse(
         status_code=exc.status_code,
-        content=ResponseModel.err(str(exc.detail), code=exc.status_code).dict(),
+        content=ResponseModel.err(str(exc.detail), code=exc.status_code),
     )
 
 
@@ -127,7 +127,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         f"Validation error for request {request.url} body={body} errors={exc.errors()}"
     )
     return JSONResponse(
-        status_code=422, content=ResponseModel.err("请求参数验证失败", code=400).dict()
+        status_code=422, content=ResponseModel.err("请求参数验证失败", code=422)
     )
 
 
@@ -138,5 +138,5 @@ async def global_exception_handler(request: Request, exc: Exception):
     tb_str = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
     logger.error(f"Unhandled error for request {request.url}\n{tb_str}")
     return JSONResponse(
-        status_code=500, content=ResponseModel.err("服务器内部错误", code=500).dict()
+        status_code=500, content=ResponseModel.err("服务器内部错误", code=500)
     )

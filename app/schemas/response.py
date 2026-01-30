@@ -1,11 +1,10 @@
 from typing import Generic, TypeVar, Optional
-from pydantic.generics import GenericModel
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 T = TypeVar("T")
 
 
-class ResponseModel(GenericModel, Generic[T]):
+class ResponseModel(BaseModel, Generic[T]):
     code: int = Field(0, description="业务状态码，0=成功")
     data: Optional[T] = Field(None, description="业务数据")
     msg: str = Field("success", description="提示信息")

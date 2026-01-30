@@ -11,6 +11,7 @@ from app.schemas.workstation_schema import (
 )
 from datetime import datetime
 from app.core.logging_config import logger
+from fastapi import HTTPException, status
 
 
 class WorkstationService:
@@ -18,7 +19,10 @@ class WorkstationService:
     async def create_workstation(workstation_data: WorkstationCreate) -> Workstation:
         exist = await Workstation.find_one(Workstation.sn == workstation_data.sn)
         if exist:
-            raise ValueError("SN already exists")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"工位号 '{workstation_data.sn}' 已存在",
+            )
 
         workstation = Workstation(**workstation_data.model_dump(exclude_none=True))
 
@@ -32,11 +36,10 @@ class WorkstationService:
     ) -> Optional[WorkstationRead]:
         workstation = await Workstation.get(workstation_id)
         if not workstation:
-            return None
-
-        return WorkstationRead(
-            **workstation.model_dump(exclude_none=True),
-        )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="工位未找到"
+            )
+        return WorkstationRead.model_validate(workstation)
 
     @staticmethod
     async def get_workstation_by_sn(sn: str) -> Optional[Workstation]:
@@ -63,7 +66,9 @@ class WorkstationService:
             .sort([("created_at", -1)])
             .to_list()
         )
-        items: List[WorkstationRead] = [WorkstationRead.from_orm(doc) for doc in docs]
+        items: List[WorkstationRead] = [
+            WorkstationRead.model_validate(doc) for doc in docs
+        ]
         return {"total": total, "current": current, "size": size, "items": items}
 
     @staticmethod
@@ -89,7 +94,7 @@ class WorkstationService:
             .to_list()
         )
         items: List[WorkstationTinyOut] = [
-            WorkstationTinyOut.from_orm(doc) for doc in docs
+            WorkstationTinyOut.model_validate(doc) for doc in docs
         ]
         return {"total": total, "current": current, "size": size, "items": items}
 
@@ -99,17 +104,20 @@ class WorkstationService:
     ) -> Optional[Workstation]:
         workstation = await Workstation.get(workstation_id)
         if not workstation:
-            return None
-        update_data = data.dict(exclude_unset=True)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="工位未找到"
+            )
+        update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await workstation.set(update_data)
-        workstation = await Workstation.get(workstation.id)
         return workstation
 
     @staticmethod
     async def delete_workstation(workstation_id: PydanticObjectId) -> bool:
         workstation = await Workstation.get(workstation_id)
         if not workstation:
-            return False
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="工位未找到"
+            )
         await workstation.delete()
         return True

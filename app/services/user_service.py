@@ -2,8 +2,8 @@ from typing import List, Dict
 from app.models.user import User
 from app.models.role import Role
 from app.schemas.user_schema import UserCreate, UserRead, AdminUpdateUserRequest
-from fastapi import HTTPException, status, Depends
-from app.api.v1.auth import get_user_manager
+from fastapi import HTTPException, status
+from app.api.v1.auth import UserManager
 
 
 class UserService:
@@ -14,7 +14,6 @@ class UserService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在"
             )
-        # 验证角色是否存在
         for role_code in roles:
             role = await Role.find_one(Role.code == role_code)
             if not role:
@@ -24,17 +23,16 @@ class UserService:
                 )
 
         await user.set({"roles": roles})
-        user = await User.get(user_id)
         return user
 
     @staticmethod
-    async def admin_create_user(
-        data: UserCreate, user_manager=Depends(get_user_manager)
-    ) -> User:
+    async def admin_create_user(data: UserCreate, user_manager: UserManager) -> User:
         try:
             user = await User.find_one(User.email == data.email)
             if user:
-                raise ValueError("用户已存在")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail="用户已存在"
+                )
             user = await user_manager.create(data, safe=False)
             return user
         except Exception as e:
@@ -44,13 +42,13 @@ class UserService:
     async def admin_update_user(
         user_id: str,
         data: AdminUpdateUserRequest,
-        user_manager=Depends(get_user_manager),
+        user_manager: UserManager,
     ) -> User:
         user = await user_manager.user_db.get(user_id)
         if not user:
             raise HTTPException(status_code=404, detail="用户未找到")
 
-        update_fields = data.dict(exclude_unset=True)
+        update_fields = data.model_dump(exclude_unset=True)
         await user_manager.user_db.update(user, update_fields)
         updated = await user_manager.user_db.get(user_id)
         return updated
@@ -75,6 +73,6 @@ class UserService:
 
         items: List[UserRead] = []
         for doc in docs:
-            read = UserRead.from_orm(doc)
+            read = UserRead.model_validate(doc)
             items.append(read)
         return {"total": total, "current": current, "size": size, "items": items}

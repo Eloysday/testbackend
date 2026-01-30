@@ -15,8 +15,10 @@ class ProjectService:
     async def create_project(data: ProjectCreate) -> Project:
         existing = await Project.find_one(Project.name == data.name)
         if existing:
-            raise ValueError("SN already exists")
-
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,  # 或 400
+                detail=f"项目名称 '{data.name}' 已存在",
+            )
         p = Project(**data.model_dump(exclude_none=True))
         await p.insert()
         return p
@@ -46,7 +48,7 @@ class ProjectService:
             .sort([("created_at", 1)])
             .to_list()
         )
-        items: List[ProjectRead] = [ProjectRead.from_orm(doc) for doc in docs]
+        items: List[ProjectRead] = [ProjectRead.model_validate(doc) for doc in docs]
         return {"total": total, "current": current, "size": size, "items": items}
 
     @staticmethod
@@ -54,16 +56,21 @@ class ProjectService:
         project_id: PydanticObjectId, data: ProjectUpdate
     ) -> Project:
         project = await Project.get(project_id)
-        update_data = data.dict(exclude_unset=True)
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
+            )
+        update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await project.set(update_data)
-        project = await Project.get(project_id)
         return project
 
     @staticmethod
     async def delete_project(project_id: PydanticObjectId) -> bool:
         project = await Project.get(project_id)
         if not project:
-            return False
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
+            )
         await project.delete()
         return True

@@ -89,6 +89,7 @@ class StatisticsService:
             total_passed_data_duration=total_pass_duration,
         )
 
+    @staticmethod
     async def get_daily_statistics(
         start_date: date, end_date: date
     ) -> List[DailyStatisticsInfo]:
@@ -152,11 +153,11 @@ class StatisticsService:
                     "total_passed_data_duration": 1,
                 }
             },
-            {"$sort": {"date": 1}},
+            {"$sort": {"statistic_date": 1}},
         ]
 
         results = await Data.aggregate(pipeline).to_list()
 
-        daily_stats_list = [DailyStatisticsInfo(**doc) for doc in results]
+        daily_stats_list = [DailyStatisticsInfo.model_validate(doc) for doc in results]
 
         return daily_stats_list

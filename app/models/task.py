@@ -7,11 +7,12 @@ from pydantic.json_schema import GenerateJsonSchema
 
 
 class SceneType(str, Enum):
-    OBJECT = "O"
-    HUMAN = "H"
-    LOCATION = "L"
-    FACILITY = "F"
-    WEATHER = "W"
+    OFFICE = "O"
+    HOUSEKEEPING = "H"
+    LABORATORY = "L"
+    FACTORY = "F"
+    WBCD = "W"
+    KITCHEN = "K"
 
     @classmethod
     def __get_pydantic_json_schema__(
@@ -26,6 +27,7 @@ class SceneType(str, Enum):
                 "L(实验室场景)",
                 "F(工业场景)",
                 "W(WBCD)",
+                "K(厨房)",
             ],
         )
         return json_schema

@@ -74,7 +74,7 @@ class TaskService:
 
         items: List[TaskRead] = []
         for doc in docs:
-            read = TaskRead.from_orm(doc)
+            read = TaskRead.model_validate(doc)
             oid = doc.project_id
             read.project_name = projects.get(oid) if oid else None
             items.append(read)
@@ -87,7 +87,7 @@ class TaskService:
         task = await Task.get(task_id)
         if not task:
             return None
-        update_data = data.dict(exclude_unset=True)
+        update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await Task.get(task.id)
@@ -109,9 +109,26 @@ class TaskService:
 
     @staticmethod
     async def list_subtasks(task_id: PydanticObjectId) -> list:
-        return await SubTask.find(
-            {"task_id": task_id, "status": {"$ne": "DELETE"}}
-        ).to_list()
+        pipeline = [
+            {"$match": {"task_id": task_id, "status": {"$ne": "DELETE"}}},
+            {
+                "$lookup": {
+                    "from": "user",
+                    "localField": "user",
+                    "foreignField": "email",
+                    "as": "user_info",
+                }
+            },
+            {"$unwind": "$user_info"},
+            {
+                "$addFields": {
+                    "id": "$_id",
+                    "user_name": "$user_info.nickname",
+                }
+            },
+            {"$project": {"_id": 0}},
+        ]
+        return await SubTask.aggregate(pipeline).to_list()
 
     # 更详细
     @staticmethod
@@ -197,9 +214,9 @@ class TaskService:
 
         parsed_results = []
         for r in results:
-            task_obj = TaskRead(**r.get("task", {}))
-            subtask_obj = SubTaskRead(**r.get("subtask", {}))
-            user_obj = UserRead(**r.get("user", {}))
+            task_obj = TaskRead.model_validate(r.get("task", {}))
+            subtask_obj = SubTaskRead.model_validate(r.get("subtask", {}))
+            user_obj = UserRead.model_validate(r.get("user", {}))
             item = SubTaskWithDetails(task=task_obj, subtask=subtask_obj, user=user_obj)
             parsed_results.append(item)
         return parsed_results
@@ -256,7 +273,7 @@ class TaskService:
 
         parsed_results = []
         for r in results:
-            item = TaskWithDetails(**r)
+            item = TaskWithDetails.model_validate(r)
             parsed_results.append(item)
         return parsed_results
 
@@ -277,7 +294,7 @@ class TaskService:
         task = await SubTask.get(sub_task_id)
         if not task:
             return None
-        update_data = data.dict(exclude_unset=True)
+        update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await SubTask.get(task.id)

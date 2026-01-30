@@ -25,8 +25,9 @@ router = APIRouter(prefix="/admin/user", tags=["管理员账户管理"])
     dependencies=[Depends(require_permissions("user:add"))],
 )
 async def admin_create_user(
-    data: UserCreate, user=Depends(UserService.admin_create_user)
+    data: UserCreate, user_manager: UserManager = Depends(get_user_manager)
 ):
+    user = await UserService.admin_create_user(data, user_manager)
     return ResponseModel.ok(user)
 
 
@@ -92,8 +93,9 @@ async def admin_update_user(
         ...,
         description="要修改的账户信息",
     ),
-    user=Depends(UserService.admin_update_user),
+    user_manager: UserManager = Depends(get_user_manager),
 ):
+    user = await UserService.admin_update_user(user_id, data, user_manager)
     return ResponseModel.ok(user)
 
 

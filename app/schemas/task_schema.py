@@ -30,6 +30,7 @@ class SubTaskRead(BaseModel):
     updated_at: datetime = Field(..., description="修改时间")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
+    user_name: Optional[str] = Field(None, description="数采员名字", example="张三")
     workstation: str = Field(..., description="工位号", example="1")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
     status: str = Field(

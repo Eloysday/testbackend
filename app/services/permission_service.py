@@ -22,8 +22,6 @@ class PermissionService:
             code=data.code,
             name=data.name,
             description=data.description,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
         )
         await permission.insert()
         return permission
@@ -49,7 +47,9 @@ class PermissionService:
             .to_list()
         )
 
-        items: List[PermissionRead] = [PermissionRead.from_orm(doc) for doc in docs]
+        items: List[PermissionRead] = [
+            PermissionRead.model_validate(doc) for doc in docs
+        ]
         return {"total": total, "current": current, "size": size, "items": items}
 
     @staticmethod
@@ -58,17 +58,20 @@ class PermissionService:
     ) -> Optional[Permission]:
         perm = await Permission.find_one(Permission.code == code)
         if not perm:
-            return None
-        update_data = data.dict(exclude_unset=True)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="权限未找到"
+            )
+        update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await perm.set(update_data)
-        perm = await Permission.find_one(Permission.code == code)
         return perm
 
     @staticmethod
     async def delete_permission(code: str) -> bool:
         perm = await Permission.find_one(Permission.code == code)
         if not perm:
-            return False
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="权限未找到"
+            )
         await perm.delete()
         return True

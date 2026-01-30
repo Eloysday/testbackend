@@ -36,10 +36,15 @@ class DataService:
         d["user"] = email
         datadoc = Data(**d)
         await datadoc.insert()
-        await TaskService.data_count_add(
-            d["task_id"], d["sub_task_id"], d["evaluate_status"] == "PASS"
-        )
-        return datadoc
+        try:
+            await TaskService.data_count_add(
+                d["task_id"], d["sub_task_id"], d["evaluate_status"] == "PASS"
+            )
+        except Exception as e:
+            logger.error(
+                f"Failed to update data count after creating data {datadoc.id}: {e}"
+            )
+        return DataRead.model_validate(datadoc)
 
     @staticmethod
     async def get_data(data_id: PydanticObjectId) -> DataRead:

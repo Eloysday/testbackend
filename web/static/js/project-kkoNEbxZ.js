@@ -1,0 +1,1 @@
+import{aA as t,aB as o}from"./index-C9IBCZY3.js";const a=(e=void 0)=>t.request("get",o("v1/project/"),{params:e}),c=e=>t.request("post",o("v1/project/"),{data:e}),p=(e,r)=>t.request("put",o("v1/project/"+e),{data:r}),j=e=>t.request("delete",o("v1/project/"+e));export{c as a,j as d,a as g,p as u};

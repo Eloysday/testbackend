@@ -19,8 +19,6 @@ class RoleService:
             name=data.name,
             description=data.description,
             permissions=data.permissions,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
         )
         await role.insert()
         return role
@@ -46,24 +44,27 @@ class RoleService:
             .to_list()
         )
 
-        items: List[RoleRead] = [RoleRead.from_orm(doc) for doc in docs]
+        items: List[RoleRead] = [RoleRead.model_validate(doc) for doc in docs]
         return {"total": total, "current": current, "size": size, "items": items}
 
     @staticmethod
     async def update_role(code: str, data: RoleUpdate) -> Optional[Role]:
         role = await Role.find_one(Role.code == code)
         if not role:
-            return None
-        update_data = data.dict(exclude_unset=True)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="角色未找到"
+            )
+        update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await role.set(update_data)
-        role = await Role.find_one(Role.code == code)
         return role
 
     @staticmethod
     async def delete_role(code: str) -> bool:
         role = await Role.find_one(Role.code == code)
         if not role:
-            return False
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="角色未找到"
+            )
         await role.delete()
         return True
