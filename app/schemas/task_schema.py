@@ -33,9 +33,9 @@ class SubTaskRead(BaseModel):
     user_name: Optional[str] = Field(None, description="数采员名字", example="张三")
     workstation: str = Field(..., description="工位号", example="1")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
-    status: str = Field(
-        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
-    )
+    # status: str = Field(
+    #     default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+    # )
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
@@ -90,9 +90,9 @@ class TaskRead(BaseModel):
     sub_tasks: Optional[list[SubTaskRead]] = Field(None, description="分配信息")
     priority: int = Field(..., description="优先级", example="0")
     scene_type: SceneType = Field(description="场景类型")
-    status: str = Field(
-        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
-    )
+    # status: str = Field(
+    #     default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+    # )
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(

@@ -221,19 +221,22 @@ class TaskService:
             parsed_results.append(item)
         return parsed_results
 
-    # 采集员查询今日任务, 查找今天和之前未完成的排期
+    # 采集员查询今日任务, 只查找今天的排期
     @staticmethod
     async def list_today_tasks(email: str) -> list[TaskWithDetails]:
         pipeline = [
             {
                 "$match": {
-                    "start_date": {
-                        "$lte": datetime.combine(
-                            date.today(),
-                            datetime.min.time().replace(tzinfo=timezone.utc),
-                        )
-                    },
-                    "current_pass_data_count": {"$lt": "$data_count"},
+                    "start_date": datetime.combine(
+                        date.today(), datetime.min.time().replace(tzinfo=timezone.utc)
+                    ),
+                    # "start_date": {
+                    #     "$lte": datetime.combine(
+                    #         date.today(),
+                    #         datetime.min.time().replace(tzinfo=timezone.utc),
+                    #     )
+                    # },
+                    # "current_pass_data_count": {"$lt": "$data_count"},
                     "user": email,
                     "status": {"$ne": "DELETE"},
                 }
