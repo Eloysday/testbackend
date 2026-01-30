@@ -1,1 +1,0 @@
-import{aB as o,aC as s}from"./index-VLq5Rg_Y.js";const r=(t=void 0)=>o.request("get",s("v1/workstation/"),{params:t}),n=t=>o.request("post",s("v1/workstation/"),{data:t}),i=(t,a)=>o.request("put",s("v1/workstation/"+t),{data:a}),k=t=>o.request("delete",s("v1/workstation/"+t));export{n as a,k as d,r as g,i as u};
