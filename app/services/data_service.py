@@ -85,6 +85,7 @@ class DataService:
             created_at=d.created_at,
             session_path=d.session_path,
             arms=d.arms,
+            duration=d.duration,
             evaluate_status=d.evaluate_status,
         )
 
@@ -146,6 +147,7 @@ class DataService:
                     "created_at": 1,
                     "session_path": 1,
                     "arms": 1,
+                    "duration": 1,
                     "evaluate_status": 1,
                     "_id": 0,
                 }
