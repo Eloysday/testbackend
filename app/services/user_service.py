@@ -54,8 +54,12 @@ class UserService:
         return updated
 
     @staticmethod
-    async def list(size: int = 20, current: int = 1, kw: str = "") -> Dict:
+    async def list(
+        size: int = 20, current: int = 1, kw: str = "", is_superuser: bool = False
+    ) -> Dict:
         filter_dict: dict = {}
+        if not is_superuser:
+            filter_dict["is_superuser"] = False
         if kw.strip():
             filter_dict["$or"] = [
                 {"email": {"$regex": kw.strip(), "$options": "i"}},
