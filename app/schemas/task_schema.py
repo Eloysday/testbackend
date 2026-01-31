@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
-from app.models.task import SceneType
+from app.models.task import SceneType, Bg
 from app.schemas.user_schema import UserRead
 
 
@@ -14,6 +14,7 @@ class SubTaskCreate(BaseModel):
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
+    bgs: Optional[list[Bg]] = Field(None, description="背景列表")
 
 
 class SubTaskRead(BaseModel):
@@ -36,6 +37,7 @@ class SubTaskRead(BaseModel):
     # status: str = Field(
     #     default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
     # )
+    bgs: Optional[list[Bg]] = Field(None, description="背景列表")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
@@ -52,6 +54,7 @@ class SubTaskUpdate(BaseModel):
     start_date: Optional[date] = Field(
         None, description="开始时间", example="2026-01-27"
     )
+    bgs: Optional[list[Bg]] = Field(None, description="背景列表")
 
 
 class TaskCreate(BaseModel):
@@ -150,6 +153,7 @@ class TaskWithDetails(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     workstation: str = Field(..., description="工位号", example="1")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
+    bgs: Optional[list[Bg]] = Field(None, description="背景列表")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"

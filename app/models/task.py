@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from typing import Optional
 from beanie import Document, PydanticObjectId
-from pydantic import Field
+from pydantic import Field, BaseModel
 from enum import Enum
 from pydantic.json_schema import GenerateJsonSchema
 
@@ -62,6 +62,11 @@ class Task(Document):
         indexes = ["project_id", "created_at", "priority"]
 
 
+class Bg(BaseModel):
+    bg: str = Field(..., description="背景", example="background_01")
+    bg_count: str = Field(..., description="采集数", example=50)
+
+
 class SubTask(Document):
     task_id: PydanticObjectId = Field(description="归属任务id")
     remark: Optional[str] = Field(None, description="备注", example="擦杯子")
@@ -71,6 +76,9 @@ class SubTask(Document):
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
     start_date: date = Field(default_factory=date.today)
+    bgs: list[Bg] = Field(
+        default_factory=lambda: [Bg(bg="default", bg_count=50)], description="背景列表"
+    )
     status: str = Field(default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL)")
     current_data_count: int = Field(
         default=0, description="已采集的数据条数", example="1000"
