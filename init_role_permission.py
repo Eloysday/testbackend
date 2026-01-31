@@ -10,6 +10,7 @@ LOGIN_DATA = {"username": "lumos@lumosbot.tech", "password": "lumos123"}
 
 # 要创建的权限列表
 PERMISSIONS_LIST = [
+    {"code": "role:list", "name": "角色列表", "description": "角色列表"},
     {"code": "project:add", "name": "创建项目", "description": "创建项目"},
     {"code": "project:list", "name": "项目列表", "description": "项目列表"},
     {"code": "project:read", "name": "项目详情", "description": "项目详情"},
@@ -87,6 +88,7 @@ ROLES_LIST = [
             "data:read",
             "statistics:total",
             "statistics:daily_total",
+            "role:list",
         ],
     },
     {

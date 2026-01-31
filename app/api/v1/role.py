@@ -4,6 +4,7 @@ from app.schemas.role_schema import RoleCreate, RoleRead, RoleUpdate
 from app.schemas.response import ResponseModel
 from app.services.role_service import RoleService
 from app.core.permissions import require_superuser
+from app.core.permissions import require_permissions
 
 router = APIRouter(prefix="/role", tags=["角色管理"])
 
@@ -26,9 +27,9 @@ async def create_role(data: RoleCreate):
 @router.get(
     "/",
     summary="分页查询角色列表",
-    description="支持关键字筛选，返回分页结构。权限要求：`superuser`",
+    description="支持关键字筛选，返回分页结构。权限要求：`role:list`",
     response_model=ResponseModel[Any],
-    dependencies=[Depends(require_superuser)],
+    dependencies=[Depends(require_permissions("role:list"))],
 )
 async def list_roles(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
