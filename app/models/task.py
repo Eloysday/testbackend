@@ -64,7 +64,7 @@ class Task(Document):
 
 class Bg(BaseModel):
     bg: str = Field(..., description="背景", example="background_01")
-    bg_count: str = Field(..., description="采集数", example=50)
+    bg_count: int = Field(..., description="采集数", example=50)
 
 
 class SubTask(Document):
