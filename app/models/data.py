@@ -36,7 +36,7 @@ class Data(Document):
         description="存储路径",
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
     )
-    bg: str = Field(..., description="背景", example="background_01")
+    bg: str = Field(default="default", description="背景", example="background_01")
     duration: int = Field(..., description="数据时长(秒)", example=30)
     arms: list[ArmData] = Field(..., description="手臂数据")
     evaluate_status: str = Field(
