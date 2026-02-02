@@ -19,6 +19,8 @@ from fastapi import HTTPException, status
 class DataService:
     @staticmethod
     def check_evaluate_status(data_list):
+        if not data_list:
+            return "UNKNOW"
         status_set = {item.get("evaluate_status") for item in data_list}
         all_pass_set = {"PASS"}
         all_unknow_or_absent_set = {"UNKNOW", None}
