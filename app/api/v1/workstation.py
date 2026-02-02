@@ -32,14 +32,13 @@ async def create_workstation(
 @router.get(
     "/",
     summary="分页查询工位列表",
-    description="支持关键字筛选，返回分页结构。权限要求：`workstation:list`",
+    description="支持关键字筛选，返回分页结构",
     response_model=ResponseModel[Any],
 )
 async def list_workstations(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
-    user=Depends(require_permissions("workstation:list")),
 ):
     try:
         data = await WorkstationService.list_workstations(
