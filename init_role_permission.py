@@ -95,7 +95,7 @@ ROLES_LIST = [
         "code": "collector",
         "name": "数采员",
         "description": "数采员",
-        "permissions": ["subtask:read", "data:add"],
+        "permissions": ["subtask:read", "data:add", "workstation:list"],
     },
 ]
 
