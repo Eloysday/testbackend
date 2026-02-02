@@ -6,7 +6,7 @@ def create_user():
 
     payload = {
         "email": "lumos@lumosbot.tech",
-        "password": "lumos123lumos",
+        "password": "lumos123",
         "nickname": "超管",
     }
 
