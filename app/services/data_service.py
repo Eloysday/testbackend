@@ -147,6 +147,7 @@ class DataService:
                     "created_at": 1,
                     "session_path": 1,
                     "arms": 1,
+                    "bg": 1,
                     "duration": 1,
                     "evaluate_status": 1,
                     "_id": 0,
