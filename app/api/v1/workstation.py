@@ -54,14 +54,13 @@ async def list_workstations(
 @router.get(
     "/filter",
     summary="快速筛选工位",
-    description="支持关键字筛选，返回分页结构。权限要求：`workstation:list`",
+    description="支持关键字筛选，返回分页结构。",
     response_model=ResponseModel[Any],
 )
 async def filter_workstations(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配 SN/名称等"),
-    user=Depends(require_permissions("workstation:list")),  # 复用权限
 ):
     """
     根据关键词筛选工位，仅返回 SN 与名称
