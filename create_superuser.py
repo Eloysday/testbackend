@@ -6,8 +6,8 @@ def create_user():
 
     payload = {
         "email": "lumos@lumosbot.tech",
-        "password": "lumos123",
-        "nickname": "lumos",
+        "password": "lumos123lumos",
+        "nickname": "超管",
     }
 
     headers = {"Content-Type": "application/json"}
