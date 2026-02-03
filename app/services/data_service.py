@@ -176,3 +176,102 @@ class DataService:
         items: List[DataRead] = [DataRead.model_validate(doc) for doc in paginated_docs]
 
         return {"total": total, "current": current, "size": size, "items": items}
+
+    @staticmethod
+    async def export(
+        target_date: date,
+        workstation: str,
+    ) -> dict:
+        start_of_day = datetime.combine(
+            target_date, datetime.min.time().replace(tzinfo=timezone.utc)
+        )
+        next_day_start = datetime.combine(
+            target_date + timedelta(days=1),
+            datetime.min.time().replace(tzinfo=timezone.utc),
+        )
+        filter_dict: dict = {
+            "created_at": {"$gte": start_of_day, "$lt": next_day_start},
+            "workstation": workstation,
+        }
+        pipeline = [
+            {"$match": filter_dict},
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_info",
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "user",
+                    "localField": "user",
+                    "foreignField": "email",
+                    "as": "user_info",
+                }
+            },
+            {"$unwind": "$task_info"},
+            {"$unwind": "$user_info"},
+            {
+                "$project": {
+                    "id": "$_id",
+                    "task_id": 1,
+                    "task_name": "$task_info.name",
+                    "workstation": 1,
+                    "user_name": "$user_info.nickname",
+                    "created_at": 1,
+                    "session_path": 1,
+                    "arms": 1,
+                    "bg": 1,
+                    "duration": 1,
+                    "evaluate_status": 1,
+                    "_id": 0,
+                }
+            },
+        ]
+
+        documents = await Data.aggregate(pipeline).to_list()
+        rows = []
+        for doc in documents:
+            base_row = {
+                "task_id": str(doc["task_id"]),
+                "created_at": doc["created_at"],
+                "task_name": doc["task_name"],
+                "user_name": doc["user_name"],
+                "workstation": doc["workstation"],
+                "session_path": doc["session_path"],
+                "bg": doc.get("bg", "default"),
+                "duration": doc["duration"],
+            }
+
+            if not doc["arms"]:
+                row = base_row.copy()
+                row.update(
+                    {
+                        "arm": None,
+                        "merge_status": None,
+                        "data_status": None,
+                        "overall_status": None,
+                        "skipped_count": None,
+                        "merged_file": None,
+                        "evaluate_status": None,
+                    }
+                )
+                rows.append(row)
+            else:
+                for arm_data in doc["arms"]:
+                    row = base_row.copy()
+                    row.update(
+                        {
+                            "arm": arm_data["arm"],
+                            "merge_status": arm_data["merge_status"],
+                            "data_status": arm_data["data_status"],
+                            "overall_status": arm_data["overall_status"],
+                            "skipped_count": arm_data["skipped_count"],
+                            "merged_file": arm_data["merged_file"],
+                            "evaluate_status": arm_data["evaluate_status"],
+                        }
+                    )
+                    rows.append(row)
+        return rows

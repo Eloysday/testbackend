@@ -9,6 +9,9 @@ from app.services.data_service import DataService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from datetime import date
+from fastapi.responses import StreamingResponse
+import pandas as pd
+import io
 
 router = APIRouter(prefix="/data", tags=["数据管理"])
 
@@ -58,6 +61,41 @@ async def list_data(
             email=email,
         )
         return ResponseModel.ok(r)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/export",
+    summary="数据导出",
+    description="根据日期和工位导出。权限要求：`data:list`",
+    response_model=None,
+)
+async def export_data(
+    target_date: date = Query(..., description="日期", example="2026-01-11"),
+    workstation: str = Query(..., description="工位号", example="1"),
+    user=Depends(require_permissions("data:list")),
+):
+    try:
+        rows = await DataService.export(
+            target_date=target_date,
+            workstation=workstation,
+        )
+        df = pd.DataFrame(rows)
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="Data Export")
+        processed_data = output.getvalue()
+        filename = f"data_export_{target_date}_{workstation}.xlsx"
+
+        return StreamingResponse(
+            io.BytesIO(processed_data),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            },
+        )
     except Exception as e:
         return ResponseModel.err(str(e))
 
