@@ -11,21 +11,13 @@ services:
       - app-net
 
   mongo:
-    image: mongo:8.2.2
+    image: docker.1ms.run/mongo:8.2.2
     restart: unless-stopped
     volumes:
-      - mongo-data:/data/db
+      - /opt/data/mongo:/data/db
     networks:
       - app-net
 
 networks:
   app-net:
     driver: bridge
-
-volumes:
-  mongo-data:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      workstation: /opt/data/mongo
