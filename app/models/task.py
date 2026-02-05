@@ -56,6 +56,12 @@ class Task(Document):
     current_pass_data_count: int = Field(
         default=0, description="已评估通过的数据条数", example="1000"
     )
+    current_data_duration: int = Field(
+        default=0, description="已采集的数据时长(秒)", example="1000"
+    )
+    current_pass_data_duration: int = Field(
+        default=0, description="已评估通过的数据时长(秒)", example="1000"
+    )
 
     class Settings:
         name = "task"
@@ -69,7 +75,7 @@ class Bg(BaseModel):
 
 class SubTask(Document):
     task_id: PydanticObjectId = Field(description="归属任务id")
-    remark: Optional[str] = Field(None, description="备注", example="擦杯子")
+    remark: Optional[str] = Field(None, description="问题记录", example="问题记录")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     data_count: int = Field(..., description="需要采集的数据条数", example="400")
@@ -85,6 +91,12 @@ class SubTask(Document):
     )
     current_pass_data_count: int = Field(
         default=0, description="已评估通过的数据条数", example="1000"
+    )
+    current_data_duration: int = Field(
+        default=0, description="已采集的数据时长(秒)", example="1000"
+    )
+    current_pass_data_duration: int = Field(
+        default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
 
     class Settings:

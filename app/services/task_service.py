@@ -181,6 +181,8 @@ class TaskService:
                         "bgs": "$bgs",
                         "current_data_count": "$current_data_count",
                         "current_pass_data_count": "$current_pass_data_count",
+                        "current_data_duration": "$current_data_duration",
+                        "current_pass_data_duration": "$current_pass_data_duration",
                     },
                     "task": {
                         "id": "$task_doc._id",
@@ -198,6 +200,8 @@ class TaskService:
                         "status": "$task_doc.status",
                         "current_data_count": "$task_doc.current_data_count",
                         "current_pass_data_count": "$task_doc.current_pass_data_count",
+                        "current_data_duration": "$task_doc.current_data_duration",
+                        "current_pass_data_duration": "$task_doc.current_pass_data_duration",
                     },
                     "user": {
                         "id": "$user_doc._id",
@@ -269,6 +273,8 @@ class TaskService:
                     "expected_day_count": "$task_doc.expected_day_count",
                     "current_data_count": "$current_data_count",
                     "current_pass_data_count": "$current_pass_data_count",
+                    "current_data_duration": "$current_data_duration",
+                    "current_pass_data_duration": "$current_pass_data_duration",
                     "_id": 0,
                 }
             },
@@ -289,6 +295,19 @@ class TaskService:
         ud = {"current_data_count": 1}
         if passed:
             ud["current_pass_data_count"] = 1
+        await SubTask.find_one(SubTask.id == sub_task_id).update({"$inc": ud})
+        await Task.find_one(Task.id == task_id).update({"$inc": ud})
+
+    @staticmethod
+    async def data_duration_add(
+        task_id: PydanticObjectId,
+        sub_task_id: PydanticObjectId,
+        duration: int,
+        passed: bool = False,
+    ):
+        ud = {"current_data_duration": duration}
+        if passed:
+            ud["current_pass_data_duration"] = duration
         await SubTask.find_one(SubTask.id == sub_task_id).update({"$inc": ud})
         await Task.find_one(Task.id == task_id).update({"$inc": ud})
 

@@ -38,10 +38,22 @@ class DataService:
         d["user"] = email
         datadoc = Data(**d)
         await datadoc.insert()
+        tasks_to_run = []
         try:
-            await TaskService.data_count_add(
-                d["task_id"], d["sub_task_id"], d["evaluate_status"] == "PASS"
+            tasks_to_run.append(
+                TaskService.data_count_add(
+                    d["task_id"], d["sub_task_id"], d["evaluate_status"] == "PASS"
+                )
             )
+            tasks_to_run.append(
+                TaskService.data_duration_add(
+                    d["task_id"],
+                    d["sub_task_id"],
+                    d["duration"],
+                    d["evaluate_status"] == "PASS",
+                )
+            )
+            await asyncio.gather(*tasks_to_run)
         except Exception as e:
             logger.error(
                 f"Failed to update data count after creating data {datadoc.id}: {e}"

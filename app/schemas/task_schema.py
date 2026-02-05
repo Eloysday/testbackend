@@ -8,7 +8,7 @@ from app.schemas.user_schema import UserRead
 
 # 任务分配
 class SubTaskCreate(BaseModel):
-    remark: Optional[str] = Field(None, description="擦杯子")
+    remark: Optional[str] = Field(None, description="问题记录")
     task_id: PydanticObjectId = Field(..., description="归属任务id")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
@@ -25,7 +25,7 @@ class SubTaskRead(BaseModel):
     id: PydanticObjectId = Field(
         ..., description="子任务id", example="64b2f9a8d65f9a0012345678"
     )
-    remark: Optional[str] = Field(None, description="擦杯子")
+    remark: Optional[str] = Field(None, description="问题记录")
     task_id: PydanticObjectId = Field(..., description="归属任务id")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
@@ -42,10 +42,16 @@ class SubTaskRead(BaseModel):
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
     )
+    current_data_duration: int = Field(
+        default=0, description="已采集的数据时长(秒)", example="1000"
+    )
+    current_pass_data_duration: int = Field(
+        default=0, description="已评估通过的数据时长(秒)", example="1000"
+    )
 
 
 class SubTaskUpdate(BaseModel):
-    remark: Optional[str] = Field(None, description="擦杯子")
+    remark: Optional[str] = Field(None, description="问题记录")
     data_count: Optional[int] = Field(
         None, description="需要采集的数据条数", example="1000"
     )
@@ -100,6 +106,12 @@ class TaskRead(BaseModel):
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
+    )
+    current_data_duration: int = Field(
+        default=0, description="已采集的数据时长(秒)", example="1000"
+    )
+    current_pass_data_duration: int = Field(
+        default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
 
 
@@ -157,4 +169,10 @@ class TaskWithDetails(BaseModel):
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
+    )
+    current_data_duration: int = Field(
+        default=0, description="已采集的数据时长(秒)", example="1000"
+    )
+    current_pass_data_duration: int = Field(
+        default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
