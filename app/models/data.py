@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 class ArmData(BaseModel):
     arm: str = Field(..., description="手臂: single, left, right")
-    merge_status: str = Field(
+    merged_status: str = Field(
         default="UNKNOW", description="PASS, FAIL, UNKNOW", example="PASS"
     )
     data_status: str = Field(

@@ -262,7 +262,7 @@ class DataService:
                 row.update(
                     {
                         "arm": None,
-                        "merge_status": None,
+                        "merged_status": None,
                         "data_status": None,
                         "overall_status": None,
                         "skipped_count": None,
@@ -277,7 +277,7 @@ class DataService:
                     row.update(
                         {
                             "arm": arm_data["arm"],
-                            "merge_status": arm_data["merge_status"],
+                            "merged_status": arm_data["merged_status"],
                             "data_status": arm_data["data_status"],
                             "overall_status": arm_data["overall_status"],
                             "skipped_count": arm_data["skipped_count"],
