@@ -3,6 +3,7 @@ from app.schemas.data_schema import (
     DataCreate,
     DataRead,
 )
+from app.models.task import SceneType
 from typing import Any
 from app.schemas.response import ResponseModel
 from app.services.data_service import DataService
@@ -18,8 +19,8 @@ router = APIRouter(prefix="/data", tags=["数据管理"])
 
 @router.post(
     "/",
-    summary="新增数据",
-    description="新增数据。权限要求：`data:add`",
+    summary="上传数据",
+    description="上传数据（采集端）。权限要求：`data:add`",
     response_model=ResponseModel[DataRead],
 )
 async def create_data(data: DataCreate, user=Depends(require_permissions("data:add"))):
@@ -49,6 +50,7 @@ async def list_data(
     ),
     start_date: date = Query(None, description="日期", example="2026-01-11"),
     email: str = Query(None, description="采集员邮箱", example="xxx@qq.com"),
+    scene_type: SceneType = Query(None, description="场景", example="O"),
     user=Depends(require_permissions("data:list")),
 ):
     try:
@@ -59,6 +61,7 @@ async def list_data(
             sub_task_id=sub_task_id,
             start_date=start_date,
             email=email,
+            scene_type=scene_type,
         )
         return ResponseModel.ok(r)
     except Exception as e:

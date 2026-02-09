@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
-from app.models.task import SceneType, Bg
+from app.models.task import SceneType, Bg, DeviceType
 from app.schemas.user_schema import UserRead
 
 
@@ -13,6 +13,7 @@ class SubTaskCreate(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
+    computer_sn: str = Field(..., description="主机号", example="s01")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
 
@@ -33,10 +34,8 @@ class SubTaskRead(BaseModel):
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     user_name: Optional[str] = Field(None, description="数采员名字", example="张三")
     workstation: str = Field(..., description="工位号", example="1")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
-    # status: str = Field(
-    #     default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
-    # )
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
@@ -57,6 +56,7 @@ class SubTaskUpdate(BaseModel):
     )
     user: Optional[str] = Field(None, description="数采员邮箱", example="xxx@qq.com")
     workstation: Optional[str] = Field(None, description="工位号", example="1")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     start_date: Optional[date] = Field(
         None, description="开始时间", example="2026-01-27"
     )
@@ -75,6 +75,7 @@ class TaskCreate(BaseModel):
     priority: int = Field(..., description="优先级", example="0")
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
     scene_type: SceneType = Field(description="场景类型", example="O")
+    device_type: DeviceType = Field(description="设备类型", example="Portable")
 
 
 class TaskRead(BaseModel):
@@ -86,6 +87,9 @@ class TaskRead(BaseModel):
         ..., description="任务id", example="64b2f9a8d65f9a0012345678"
     )
     name: str = Field(..., description="任务名称", example="擦杯子")
+    out_task_id: Optional[str] = Field(
+        None, description="外部任务id", example="20251221W001"
+    )
     en_name: str = Field(
         ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
     )
@@ -97,11 +101,11 @@ class TaskRead(BaseModel):
     time_limit: int = Field(..., description="任务限时(秒)", example="40")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     sub_tasks: Optional[list[SubTaskRead]] = Field(None, description="分配信息")
-    priority: int = Field(..., description="优先级", example="0")
+    priority: int = Field(..., description="优先级", example=0)
     scene_type: SceneType = Field(description="场景类型")
-    # status: str = Field(
-    #     default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
-    # )
+    device_type: Optional[DeviceType] = Field(
+        None, description="设备类型", example="Portable"
+    )
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
@@ -112,6 +116,11 @@ class TaskRead(BaseModel):
     )
     current_pass_data_duration: int = Field(
         default=0, description="已评估通过的数据时长(秒)", example="1000"
+    )
+    video_id: Optional[str] = Field(
+        None,
+        description="示例视频, 最终访问地址：http://<ip:port>/videos/<video_id>",
+        example="video_d1fb8529-b138-4335-b5ad-7b68d872fe88.mp4",
     )
 
 
@@ -128,6 +137,9 @@ class TaskUpdate(BaseModel):
     )
     priority: Optional[int] = Field(None, description="优先级", example="0")
     scene_type: Optional[SceneType] = Field(None, description="场景类型")
+    device_type: Optional[DeviceType] = Field(
+        None, description="设备类型", example="Portable"
+    )
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"
     )
@@ -148,6 +160,9 @@ class TaskWithDetails(BaseModel):
     task_id: PydanticObjectId = Field(
         ..., description="任务id", example="64b2f9a8d65f9a0012345678"
     )
+    out_task_id: Optional[str] = Field(
+        None, description="外部任务id", example="20251221W001"
+    )
     name: str = Field(..., description="任务名称", example="擦杯子")
     en_name: str = Field(
         ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
@@ -156,6 +171,9 @@ class TaskWithDetails(BaseModel):
     time_limit: Optional[int] = Field(None, description="任务限时(秒)", example="40")
     priority: Optional[int] = Field(None, description="优先级", example="0")
     scene_type: Optional[SceneType] = Field(None, description="场景类型")
+    device_type: Optional[DeviceType] = Field(
+        None, description="设备类型", example="Portable"
+    )
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"
     )
@@ -164,6 +182,7 @@ class TaskWithDetails(BaseModel):
     )
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     workstation: str = Field(..., description="工位号", example="1")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
@@ -176,3 +195,4 @@ class TaskWithDetails(BaseModel):
     current_pass_data_duration: int = Field(
         default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
+    video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")

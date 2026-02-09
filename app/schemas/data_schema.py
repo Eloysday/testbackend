@@ -16,6 +16,7 @@ class DataCreate(BaseModel):
     duration: int = Field(..., description="数据时长(秒)", example=30)
     arms: list[ArmData] = Field(..., description="手臂数据")
     workstation: str = Field(..., description="工位号")
+    computer_sn: Optional[str] = Field(None, description="主机号")
     bg: Optional[str] = Field(default="default", description="背景")
 
 
@@ -35,6 +36,7 @@ class DataRead(BaseModel):
         ..., description="所属排期id", example="64b2f9a8d65f9a0012345678"
     )
     workstation: str = Field(..., description="工位号")
+    computer_sn: Optional[str] = Field(None, description="主机号")
     user: Optional[str] = Field(None, description="采集员邮箱")
     user_name: Optional[str] = Field(None, description="采集员名字")
     created_at: datetime = Field(..., description="创建时间")

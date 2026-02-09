@@ -14,6 +14,7 @@ from app.models.permission import Permission
 from app.models.project import Project
 from app.models.task import Task, SubTask
 from app.models.data import Data
+from app.models.counter import TaskCounter
 from app.api.v1 import (
     auth,
     workstation,
@@ -56,6 +57,7 @@ async def lifespan(app: FastAPI):
             Task,
             SubTask,
             Data,
+            TaskCounter,
         ],
     )
     logger.info("Database initialized.")
@@ -102,6 +104,9 @@ app.include_router(task.router, prefix="/api/v1")
 app.include_router(subtask.router, prefix="/api/v1")
 app.include_router(data.router, prefix="/api/v1")
 app.include_router(statistics.router, prefix="/api/v1")
+
+video_dir = Path(__file__).parent.parent / "uploaded_videos"
+app.mount("/videos", StaticFiles(directory=video_dir), name="videos")
 
 frontend_dir = Path(__file__).parent.parent / "web"
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")

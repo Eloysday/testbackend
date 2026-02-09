@@ -63,7 +63,7 @@ class WorkstationService:
             await Workstation.find(filter_dict)
             .skip(size * (current - 1))
             .limit(size)
-            .sort([("created_at", -1)])
+            .sort([("sn", 1)])
             .to_list()
         )
         items: List[WorkstationRead] = [

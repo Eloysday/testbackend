@@ -16,14 +16,18 @@ from app.schemas.task_schema import (
     SubTaskWithDetails,
     TaskWithDetails,
 )
+from app.services.counter_service import CounterService
 from datetime import datetime, date, timezone
-from beanie.operators import In
+from app.core.logging_config import logger
 
 
 class TaskService:
     @staticmethod
     async def create_task(task_data: TaskCreate) -> Task:
-        t = Task(**task_data.model_dump(exclude_none=True))
+        out_task_id = await CounterService.get_next_out_task_id(task_data.scene_type)
+        task_dict = task_data.model_dump(exclude_none=True)
+        task_dict["out_task_id"] = out_task_id
+        t = Task(**task_dict)
         await t.insert()
         return t
 
@@ -46,38 +50,79 @@ class TaskService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
-        project_id: PydanticObjectId = None,
+        project_id: Optional[PydanticObjectId] = None,
+        priority: Optional[int] = None,
+        complete: Optional[bool] = None,
     ) -> dict:
-        filter_dict: dict = {}
+        match_conditions = {}
+
         if kw.strip():
-            filter_dict["$or"] = [
+            match_conditions["$or"] = [
                 {"name": {"$regex": kw.strip(), "$options": "i"}},
+                {"en_name": {"$regex": kw.strip(), "$options": "i"}},
                 {"remark": {"$regex": kw.strip(), "$options": "i"}},
             ]
         if project_id:
-            filter_dict["project_id"] = project_id
-        filter_dict["status"] = {"$ne": "DELETE"}
-        total = await Task.find(filter_dict).count()
-        docs = (
-            await Task.find(filter_dict)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("created_at", -1)])
-            .to_list()
-        )
-        project_ids = {doc.project_id for doc in docs if doc.project_id is not None}
-        projects = {}
-        if project_ids:
-            org_list = await Project.find(In(Project.id, list(project_ids))).to_list()
-            for o in org_list:
-                projects[o.id] = o.name
+            match_conditions["project_id"] = project_id
+        if priority is not None:
+            match_conditions["priority"] = priority
 
-        items: List[TaskRead] = []
-        for doc in docs:
-            read = TaskRead.model_validate(doc)
-            oid = doc.project_id
-            read.project_name = projects.get(oid) if oid else None
-            items.append(read)
+        if complete is True:
+            expr_condition = {"$gte": ["$current_pass_data_count", "$data_count"]}
+            if "$expr" in match_conditions:
+                existing_expr = match_conditions["$expr"]
+                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
+            else:
+                match_conditions["$expr"] = expr_condition
+        elif complete is False:
+            expr_condition = {"$lt": ["$current_pass_data_count", "$data_count"]}
+            if "$expr" in match_conditions:
+                existing_expr = match_conditions["$expr"]
+                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
+            else:
+                match_conditions["$expr"] = expr_condition
+
+        match_conditions["status"] = {"$ne": "DELETE"}
+
+        logger.info(match_conditions)
+
+        pipeline = [
+            {"$match": match_conditions},
+            {
+                "$lookup": {
+                    "from": "project",
+                    "localField": "project_id",
+                    "foreignField": "_id",
+                    "as": "project_info",
+                }
+            },
+            {
+                "$addFields": {
+                    "project_name": {
+                        "$ifNull": [{"$arrayElemAt": ["$project_info.name", 0]}, None]
+                    }
+                }
+            },
+            {"$set": {"id": "$_id"}},
+            {"$unset": ["project_info", "_id"]},
+            {
+                "$facet": {
+                    "paginated_results": [
+                        {"$sort": {"created_at": -1}},
+                        {"$skip": size * (current - 1)},
+                        {"$limit": size},
+                    ],
+                    "total_count": [{"$count": "count"}],
+                }
+            },
+        ]
+        aggregation_result = await Task.aggregate(pipeline).to_list()
+        paginated_docs_data = aggregation_result[0]["paginated_results"]
+        total_count_list = aggregation_result[0]["total_count"]
+        total = total_count_list[0]["count"] if total_count_list else 0
+        items: List[TaskRead] = [
+            TaskRead.model_validate(doc) for doc in paginated_docs_data
+        ]
         return {"total": total, "current": current, "size": size, "items": items}
 
     @staticmethod
@@ -89,6 +134,18 @@ class TaskService:
             return None
         update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
+        await task.set(update_data)
+        task = await Task.get(task.id)
+        return task
+
+    @staticmethod
+    async def associate_video_with_task(
+        task_id: PydanticObjectId, generated_file_id: str
+    ) -> Optional[Task]:
+        task = await Task.get(task_id)
+        if not task:
+            return None
+        update_data = {"video_id": generated_file_id, "updated_at": datetime.utcnow()}
         await task.set(update_data)
         task = await Task.get(task.id)
         return task
@@ -176,6 +233,7 @@ class TaskService:
                         "data_count": "$data_count",
                         "user": "$user",
                         "workstation": "$workstation",
+                        "computer_sn": "$computer_sn",
                         "start_date": "$start_date",
                         "status": "$status",
                         "bgs": "$bgs",
@@ -188,9 +246,12 @@ class TaskService:
                         "id": "$task_doc._id",
                         "project_id": "$task_doc.project_id",
                         "scene_type": "$task_doc.scene_type",
+                        "device_type": "$task_doc.device_type",
+                        "out_task_id": "$task_doc.out_task_id",
                         "name": "$task_doc.name",
                         "en_name": "$task_doc.en_name",
                         "remark": "$task_doc.remark",
+                        "video_id": "$task_doc.video_id",
                         "created_at": "$task_doc.created_at",
                         "updated_at": "$task_doc.updated_at",
                         "time_limit": "$task_doc.time_limit",
@@ -213,6 +274,7 @@ class TaskService:
                     "_id": 0,
                 }
             },
+            {"$sort": {"subtask.workstation": 1}},
         ]
 
         results = await SubTask.aggregate(pipeline).to_list()
@@ -260,14 +322,18 @@ class TaskService:
                     "sub_task_id": "$_id",
                     "data_count": "$data_count",
                     "workstation": "$workstation",
+                    "computer_sn": "$computer_sn",
                     "start_date": "$start_date",
                     "bgs": "$bgs",
                     "task_id": "$task_doc._id",
                     "project_id": "$task_doc.project_id",
                     "scene_type": "$task_doc.scene_type",
+                    "device_type": "$task_doc.device_type",
+                    "out_task_id": "$task_doc.out_task_id",
                     "name": "$task_doc.name",
                     "en_name": "$task_doc.en_name",
                     "remark": "$task_doc.remark",
+                    "video_id": "$task_doc.video_id",
                     "time_limit": "$task_doc.time_limit",
                     "priority": "$task_doc.priority",
                     "expected_day_count": "$task_doc.expected_day_count",

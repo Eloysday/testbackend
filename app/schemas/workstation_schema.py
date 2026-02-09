@@ -8,12 +8,14 @@ from beanie import PydanticObjectId
 class WorkstationCreate(BaseModel):
     sn: str = Field(..., description="工位号", example="1")
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
+    computer_sn: str = Field(..., description="主机号", example="s01")
     remark: Optional[str] = Field(None, description="工位备注")
 
 
 # 更新工位信息
 class WorkstationUpdate(BaseModel):
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     remark: Optional[str] = Field(None, description="工位备注")
 
 
@@ -28,6 +30,7 @@ class WorkstationRead(BaseModel):
     )
     sn: str = Field(..., description="工位SN", example="nix_111")
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     created_at: datetime = Field(..., description="创建时间")
     remark: Optional[str] = Field(None, description="工位备注")
 
@@ -39,3 +42,4 @@ class WorkstationTinyOut(BaseModel):
     id: PydanticObjectId = Field(..., description="id")
     sn: str = Field(..., description="工位SN", example="nix_111")
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")

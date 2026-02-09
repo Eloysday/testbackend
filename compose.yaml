@@ -9,6 +9,8 @@ services:
       - mongo
     networks:
       - app-net
+    volumes:
+      - /opt/data/lumos_uploaded_videos:/code/uploaded_videos
 
   mongo:
     image: docker.1ms.run/mongo:8.2.2

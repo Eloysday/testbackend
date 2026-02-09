@@ -1,5 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Path,
+    Body,
+    UploadFile,
+    File,
+)
 from typing import Any
+from app.models.task import Task
 from app.schemas.task_schema import (
     TaskCreate,
     TaskRead,
@@ -8,9 +18,34 @@ from app.schemas.task_schema import (
 from app.schemas.response import ResponseModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
+from app.core.file_util import save_file_to_storage
 from beanie import PydanticObjectId
+from app.core.logging_config import logger
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
+
+
+@router.post(
+    "/{task_id}/upload_video",
+    summary="上传任务视频",
+    description="为指定任务上传视频文件。权限要求：`task:update`",
+    response_model=ResponseModel[Task],
+    dependencies=[Depends(require_permissions("task:update"))],
+)
+async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = File(...)):
+    try:
+        logger.info(file.content_type)
+        if not file.content_type.startswith("video/"):
+            raise HTTPException(status_code=400, detail="Uploaded file is not a video")
+        generated_file_id = await save_file_to_storage(file)
+        updated_task = await TaskService.associate_video_with_task(
+            task_id, generated_file_id
+        )
+        return ResponseModel.ok(updated_task)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
 
 
 @router.post(
@@ -21,13 +56,8 @@ router = APIRouter(prefix="/task", tags=["任务管理"])
     dependencies=[Depends(require_permissions("task:add"))],
 )
 async def create_task(data: TaskCreate):
-    try:
-        task = await TaskService.create_task(data)
-        return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    task = await TaskService.create_task(data)
+    return ResponseModel.ok(task)
 
 
 @router.get(
@@ -45,11 +75,18 @@ async def list_tasks(
         description="项目id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    priority: int = Query(None, description="优先级", example=0),
+    complete: bool = Query(None, description="是否已完成", example=True),
     user=Depends(require_permissions("task:list")),
 ):
     try:
         data = await TaskService.list_tasks(
-            size=size, current=current, kw=kw, project_id=project_id
+            size=size,
+            current=current,
+            kw=kw,
+            project_id=project_id,
+            priority=priority,
+            complete=complete,
         )
         return ResponseModel.ok(data)
     except Exception as e:

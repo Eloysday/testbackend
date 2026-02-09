@@ -33,9 +33,34 @@ class SceneType(str, Enum):
         return json_schema
 
 
+class DeviceType(str, Enum):
+    NON_TRANSLATION_PORTABLE = "Portable"
+    NON_TRANSLATION_FULL_FUNCTION = "FullFunction"
+    TRANSLATION_PORTABLE = "PortableTranslation"
+    TRANSLATION_FULL_FUNCTION = "FullFunctionTranslation"
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, schema: dict, handler: GenerateJsonSchema
+    ) -> dict:
+        json_schema = handler(schema)
+        json_schema.update(
+            description="设备类型",
+            examples=[
+                "Portable(非平动便携版)",
+                "FullFunction(非平动全功能版)",
+                "PortableTranslation(平动便携版)",
+                "FullFunctionTranslation(平动全功能版)",
+            ],
+        )
+        return json_schema
+
+
 class Task(Document):
     project_id: PydanticObjectId = Field(description="归属项目id")
     scene_type: SceneType = Field(description="场景类型")
+    device_type: DeviceType = Field(description="设备类型")
+    out_task_id: str = Field(..., description="外部任务id", example="20251221W001")
     name: str = Field(..., description="任务名称", example="擦杯子")
     en_name: str = Field(
         ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
@@ -62,6 +87,7 @@ class Task(Document):
     current_pass_data_duration: int = Field(
         default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
+    video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
 
     class Settings:
         name = "task"
@@ -81,6 +107,7 @@ class SubTask(Document):
     data_count: int = Field(..., description="需要采集的数据条数", example="400")
     user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     start_date: date = Field(default_factory=date.today)
     bgs: list[Bg] = Field(
         default_factory=lambda: [Bg(bg="default", bg_count=50)], description="背景列表"

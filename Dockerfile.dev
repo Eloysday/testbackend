@@ -1,4 +1,7 @@
 FROM docker.1ms.run/python:3.10-slim
+RUN apt-get update && \
+    apt-get install -y ffmpeg && \
+    rm -rf /var/lib/apt/lists/*
 WORKDIR /code
 COPY requirements.txt .
 RUN pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt

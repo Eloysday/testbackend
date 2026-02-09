@@ -1,9 +1,9 @@
-from typing import List
+from typing import List, Optional
 from beanie import PydanticObjectId
 from app.models.data import (
     Data,
 )
-from app.models.task import Task
+from app.models.task import Task, SceneType
 from app.models.user import User
 from app.schemas.data_schema import (
     DataCreate,
@@ -94,6 +94,7 @@ class DataService:
             task_name=task_name,
             sub_task_id=d.sub_task_id,
             workstation=d.workstation,
+            computer_sn=d.computer_sn,
             user=d.user,
             user_name=user_name,
             created_at=d.created_at,
@@ -111,6 +112,7 @@ class DataService:
         sub_task_id: PydanticObjectId = None,
         start_date: date = None,
         email: str = None,
+        scene_type: Optional[SceneType] = None,
     ) -> dict:
         filter_dict: dict = {}
         if task_id:
@@ -149,6 +151,11 @@ class DataService:
             },
             {"$unwind": "$task_info"},
             {"$unwind": "$user_info"},
+            *(
+                [{"$match": {"task_info.scene_type": scene_type.value}}]
+                if scene_type is not None
+                else []
+            ),
             {
                 "$project": {
                     "id": "$_id",
@@ -156,6 +163,7 @@ class DataService:
                     "task_name": "$task_info.name",
                     "sub_task_id": 1,
                     "workstation": 1,
+                    "computer_sn": 1,
                     "user": 1,
                     "user_name": "$user_info.nickname",
                     "created_at": 1,
@@ -231,6 +239,7 @@ class DataService:
                     "task_id": 1,
                     "task_name": "$task_info.name",
                     "workstation": 1,
+                    "computer_sn": 1,
                     "user_name": "$user_info.nickname",
                     "created_at": 1,
                     "session_path": 1,
@@ -252,6 +261,7 @@ class DataService:
                 "task_name": doc["task_name"],
                 "user_name": doc["user_name"],
                 "workstation": doc["workstation"],
+                "computer_sn": doc["computer_sn"],
                 "session_path": doc["session_path"],
                 "bg": doc.get("bg", "default"),
                 "duration": doc["duration"],

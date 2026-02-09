@@ -12,13 +12,13 @@ from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from datetime import date
 
-router = APIRouter(prefix="/subtask", tags=["任务分配"])
+router = APIRouter(prefix="/subtask", tags=["任务排期"])
 
 
 @router.post(
     "/",
-    summary="新增分配任务",
-    description="新增分配任务。权限要求：`subtask:add`",
+    summary="新增排期",
+    description="新增排期。权限要求：`subtask:add`",
     response_model=ResponseModel[SubTaskRead],
     dependencies=[Depends(require_permissions("subtask:add"))],
 )
@@ -63,7 +63,7 @@ async def list_sub_tasks(
 @router.get(
     "/today_tasks",
     summary="今日任务",
-    description="今日任务。权限要求：`subtask:read`",
+    description="采集员查询今日任务（采集端）。权限要求：`subtask:read`",
     response_model=ResponseModel[list[TaskWithDetails]],
 )
 async def list_today_tasks(
