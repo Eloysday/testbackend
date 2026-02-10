@@ -5,4 +5,4 @@ __pycache__
 logs
 uvicorn.pid
 sync.sh
-uploaded_videos
+uploaded_videos/*.mp4
