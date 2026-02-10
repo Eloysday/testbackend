@@ -128,7 +128,7 @@ class TaskService:
     @staticmethod
     async def update_task(
         task_id: PydanticObjectId, data: TaskUpdate
-    ) -> Optional[Task]:
+    ) -> Optional[TaskRead]:
         task = await Task.get(task_id)
         if not task:
             return None
@@ -136,19 +136,19 @@ class TaskService:
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await Task.get(task.id)
-        return task
+        return TaskRead(**task.model_dump(exclude_none=True))
 
     @staticmethod
     async def associate_video_with_task(
         task_id: PydanticObjectId, generated_file_id: str
-    ) -> Optional[Task]:
+    ) -> Optional[TaskRead]:
         task = await Task.get(task_id)
         if not task:
             return None
         update_data = {"video_id": generated_file_id, "updated_at": datetime.utcnow()}
         await task.set(update_data)
         task = await Task.get(task.id)
-        return task
+        return TaskRead(**task.model_dump(exclude_none=True))
 
     @staticmethod
     async def delete_task(task_id: PydanticObjectId) -> bool:

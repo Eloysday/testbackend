@@ -9,7 +9,6 @@ from fastapi import (
     File,
 )
 from typing import Any
-from app.models.task import Task
 from app.schemas.task_schema import (
     TaskCreate,
     TaskRead,
@@ -29,7 +28,7 @@ router = APIRouter(prefix="/task", tags=["任务管理"])
     "/{task_id}/upload_video",
     summary="上传任务视频",
     description="为指定任务上传视频文件。权限要求：`task:update`",
-    response_model=ResponseModel[Task],
+    response_model=ResponseModel[TaskRead],
     dependencies=[Depends(require_permissions("task:update"))],
 )
 async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = File(...)):
