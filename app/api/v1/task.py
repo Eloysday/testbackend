@@ -23,6 +23,8 @@ from app.core.logging_config import logger
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
+MAX_FILE_SIZE = 100 * 1024 * 1024  # 字节
+
 
 @router.post(
     "/{task_id}/upload_video",
@@ -33,7 +35,14 @@ router = APIRouter(prefix="/task", tags=["任务管理"])
 )
 async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = File(...)):
     try:
-        logger.info(file.content_type)
+        logger.info(
+            f"Uploading file: {file.filename}, Size: {file.size} bytes, Type: {file.content_type}"
+        )
+        if file.size and file.size > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File size exceeds maximum allowed size of 100MB ({MAX_FILE_SIZE} bytes). Actual size: {file.size} bytes.",
+            )
         if not file.content_type.startswith("video/"):
             raise HTTPException(status_code=400, detail="Uploaded file is not a video")
         generated_file_id = await save_file_to_storage(file)
