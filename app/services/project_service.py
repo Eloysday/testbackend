@@ -39,6 +39,7 @@ class ProjectService:
             filter_dict["$or"] = [
                 {"name": {"$regex": kw.strip(), "$options": "i"}},
             ]
+        filter_dict["status"] = {"$ne": "DELETE"}
 
         total = await Project.find(filter_dict).count()
         docs = (
@@ -72,5 +73,5 @@ class ProjectService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
             )
-        await project.delete()
+        await project.set({"status": "DELETE"})
         return True

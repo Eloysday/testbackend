@@ -9,6 +9,9 @@ class Project(Document):
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    status: Optional[str] = Field(
+        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+    )
 
     class Settings:
         name = "project"
