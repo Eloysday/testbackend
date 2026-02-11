@@ -199,5 +199,5 @@ class TaskWithDetails(BaseModel):
 
 
 class CopyDateRangeRequest(BaseModel):
-    from_date: date
-    to_date: date
+    from_date: date = Field(..., description="拷贝原日期", example="2026-01-27")
+    to_date: date = Field(..., description="拷贝目标日期", example="2026-01-28")

@@ -71,23 +71,23 @@ class Task(Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     time_limit: int = Field(..., description="任务数据采集时长(秒)", example="40")
-    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    data_count: int = Field(..., description="需要采集的数据条数", example=1000)
     priority: int = Field(..., description="优先级", example="0")
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
     status: str = Field(
         default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
     )
     current_data_count: int = Field(
-        default=0, description="已采集的数据条数", example="1000"
+        default=0, description="已采集的数据条数", example=1000
     )
     current_pass_data_count: int = Field(
-        default=0, description="已评估通过的数据条数", example="1000"
+        default=0, description="已评估通过的数据条数", example=1000
     )
     current_data_duration: int = Field(
-        default=0, description="已采集的数据时长(秒)", example="1000"
+        default=0, description="已采集的数据时长(秒)", example=1000
     )
     current_pass_data_duration: int = Field(
-        default=0, description="已评估通过的数据时长(秒)", example="1000"
+        default=0, description="已评估通过的数据时长(秒)", example=1000
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
 
@@ -116,16 +116,16 @@ class SubTask(Document):
     )
     status: str = Field(default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL)")
     current_data_count: int = Field(
-        default=0, description="已采集的数据条数", example="1000"
+        default=0, description="已采集的数据条数", example=1000
     )
     current_pass_data_count: int = Field(
-        default=0, description="已评估通过的数据条数", example="1000"
+        default=0, description="已评估通过的数据条数", example=1000
     )
     current_data_duration: int = Field(
-        default=0, description="已采集的数据时长(秒)", example="1000"
+        default=0, description="已采集的数据时长(秒)", example=1000
     )
     current_pass_data_duration: int = Field(
-        default=0, description="已评估通过的数据时长(秒)", example="1000"
+        default=0, description="已评估通过的数据时长(秒)", example=1000
     )
 
     class Settings:

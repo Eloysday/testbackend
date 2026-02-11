@@ -1,0 +1,1 @@
+import{h as t,b as o}from"./index-BZhXumtd.js";const c=(e=void 0)=>t.request("get",o("v1/project/"),{params:e}),p=e=>t.request("post",o("v1/project/"),{data:e}),a=(e,r)=>t.request("put",o("v1/project/"+e),{data:r}),j=e=>t.request("delete",o("v1/project/"+e));export{p as a,j as d,c as g,a as u};
