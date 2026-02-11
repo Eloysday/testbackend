@@ -18,7 +18,6 @@ from app.schemas.task_schema import (
 )
 from app.services.counter_service import CounterService
 from datetime import datetime, date, timezone
-from app.core.logging_config import logger
 
 
 class TaskService:
@@ -83,8 +82,6 @@ class TaskService:
                 match_conditions["$expr"] = expr_condition
 
         match_conditions["status"] = {"$ne": "DELETE"}
-
-        logger.info(match_conditions)
 
         pipeline = [
             {"$match": match_conditions},
