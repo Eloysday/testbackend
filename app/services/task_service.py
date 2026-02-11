@@ -187,17 +187,34 @@ class TaskService:
     # 更详细
     @staticmethod
     async def list_sub_tasks_detail(
-        start_date: date, project_id: PydanticObjectId = None
+        start_date: date,
+        project_id: Optional[PydanticObjectId] = None,
+        priority: Optional[int] = None,
+        complete: Optional[bool] = None,
     ) -> list[SubTaskWithDetails]:
+        match_conditions = {
+            "start_date": datetime.combine(
+                start_date, datetime.min.time().replace(tzinfo=timezone.utc)
+            ),
+            "status": {"$ne": "DELETE"},
+        }
+        if complete is True:
+            expr_condition = {"$gte": ["$current_pass_data_count", "$data_count"]}
+            if "$expr" in match_conditions:
+                existing_expr = match_conditions["$expr"]
+                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
+            else:
+                match_conditions["$expr"] = expr_condition
+        elif complete is False:
+            expr_condition = {"$lt": ["$current_pass_data_count", "$data_count"]}
+            if "$expr" in match_conditions:
+                existing_expr = match_conditions["$expr"]
+                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
+            else:
+                match_conditions["$expr"] = expr_condition
+
         pipeline = [
-            {
-                "$match": {
-                    "start_date": datetime.combine(
-                        start_date, datetime.min.time().replace(tzinfo=timezone.utc)
-                    ),
-                    "status": {"$ne": "DELETE"},
-                }
-            },
+            {"$match": match_conditions},
             {
                 "$lookup": {
                     "from": "task",
@@ -210,6 +227,7 @@ class TaskService:
             {"$match": {"task_doc.project_id": project_id}}
             if project_id
             else {"$match": {}},
+            {"$match": {"task_doc.priority": priority}} if priority else {"$match": {}},
             {
                 "$lookup": {
                     "from": "user",
@@ -394,3 +412,44 @@ class TaskService:
             return False
         await task.set({"status": "DELETE"})
         return True
+
+    @staticmethod
+    async def batch_copy_sub_tasks_by_date(
+        from_date: date,
+        to_date: date,
+    ) -> dict:
+        match_conditions = {
+            "start_date": datetime.combine(
+                from_date, datetime.min.time().replace(tzinfo=timezone.utc)
+            ),
+            "status": {"$ne": "DELETE"},
+        }
+        pipeline = [
+            {"$match": match_conditions},
+            {
+                "$project": {
+                    "_id": 0,
+                    "task_id": 1,
+                    "remark": 1,
+                    "data_count": 1,
+                    "user": 1,
+                    "workstation": 1,
+                    "computer_sn": 1,
+                    "bgs": 1,
+                }
+            },
+        ]
+        start_date = datetime.combine(
+            to_date, datetime.min.time().replace(tzinfo=timezone.utc)
+        )
+        new_sub_tasks_to_insert = []
+        origin_subtasks = await SubTask.aggregate(pipeline).to_list()
+        for o in origin_subtasks:
+            n = o.copy()
+            n["start_date"] = start_date
+            subtask_instance = SubTask(**n)
+            new_sub_tasks_to_insert.append(subtask_instance)
+        if new_sub_tasks_to_insert:
+            result = await SubTask.insert_many(new_sub_tasks_to_insert, ordered=False)
+            copied_count = len(result.inserted_ids)
+        return {"copied_count": copied_count}

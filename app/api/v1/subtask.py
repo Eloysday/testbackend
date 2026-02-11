@@ -5,6 +5,7 @@ from app.schemas.task_schema import (
     SubTaskRead,
     SubTaskWithDetails,
     TaskWithDetails,
+    CopyDateRangeRequest,
 )
 from app.schemas.response import ResponseModel
 from app.services.task_service import TaskService
@@ -49,15 +50,37 @@ async def list_sub_tasks(
         description="项目id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    priority: int = Query(None, description="优先级", example=0),
+    complete: bool = Query(None, description="是否已完成", example=True),
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
         data = await TaskService.list_sub_tasks_detail(
-            start_date=start_date, project_id=project_id
+            start_date=start_date,
+            project_id=project_id,
+            priority=priority,
+            complete=complete,
         )
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/batch_copy",
+    summary="批量拷贝排期",
+    description="按指定日期批量复制排期。权限要求：`subtask:add`",
+    response_model=ResponseModel[dict],
+)
+async def batch_copy_sub_tasks_by_date(
+    request: CopyDateRangeRequest = Body(...),
+    user=Depends(require_permissions("subtask:add")),
+):
+    r = await TaskService.batch_copy_sub_tasks_by_date(
+        from_date=request.from_date,
+        to_date=request.to_date,
+    )
+    return ResponseModel.ok(r)
 
 
 @router.get(

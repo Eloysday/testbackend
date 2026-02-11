@@ -196,3 +196,8 @@ class TaskWithDetails(BaseModel):
         default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
+
+
+class CopyDateRangeRequest(BaseModel):
+    from_date: date
+    to_date: date
