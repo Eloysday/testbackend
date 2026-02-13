@@ -452,4 +452,6 @@ class TaskService:
         if new_sub_tasks_to_insert:
             result = await SubTask.insert_many(new_sub_tasks_to_insert, ordered=False)
             copied_count = len(result.inserted_ids)
+        else:
+            copied_count = 0
         return {"copied_count": copied_count}
