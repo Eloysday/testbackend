@@ -50,3 +50,19 @@ async def daily_total(
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/task_progress",
+    summary="任务完成度",
+    description="权限要求：`statistics:total`",
+    response_model=ResponseModel[dict],
+)
+async def task_progress(
+    user=Depends(require_permissions("statistics:daily_total")),
+):
+    try:
+        data = await StatisticsService.get_task_progress()
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))

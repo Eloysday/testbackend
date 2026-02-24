@@ -2,6 +2,7 @@ from typing import List, Optional
 from app.models.data import (
     Data,
 )
+from app.models.task import Task
 from app.schemas.statistics_schema import (
     StatisticsInfo,
     DailyStatisticsInfo,
@@ -161,3 +162,11 @@ class StatisticsService:
         daily_stats_list = [DailyStatisticsInfo.model_validate(doc) for doc in results]
 
         return daily_stats_list
+
+    @staticmethod
+    async def get_task_progress() -> dict:
+        total = await Task.find({"status": "NORMAL"}).count()
+        completed = await Task.find(
+            {"status": "NORMAL", "current_pass_data_count": {"$gte": "$data_count"}}
+        ).count()
+        return {"total": total, "completed": completed}
