@@ -63,6 +63,7 @@ class Task(Document):
         default=0, description="已评估通过的数据时长(秒)", example=1000
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
+    arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
 
     class Settings:
         name = "task"

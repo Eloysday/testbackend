@@ -472,6 +472,15 @@ class TaskService:
         return True
 
     @staticmethod
+    async def batch_delete_subtasks(sub_task_ids: List[PydanticObjectId]) -> bool:
+        if not sub_task_ids:
+            return True
+        result = await SubTask.find({"_id": {"$in": sub_task_ids}}).update(
+            {"$set": {"status": "DELETE"}}
+        )
+        return result.modified_count > 0
+
+    @staticmethod
     async def batch_copy_sub_tasks_by_date(
         from_date: date,
         to_date: date,

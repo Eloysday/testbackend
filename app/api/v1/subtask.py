@@ -7,7 +7,7 @@ from app.schemas.task_schema import (
     TaskWithDetails,
     CopyDateRangeRequest,
 )
-from typing import Optional, Any
+from typing import Optional, Any, List
 from app.schemas.response import ResponseModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
@@ -169,5 +169,27 @@ async def delete_task(
         if r:
             return ResponseModel.ok()
         return ResponseModel.err("subtask not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/batch_delete",
+    summary="批量删除排期",
+    description="根据ID列表批量删除排期。权限要求：`subtask:delete`",
+    response_model=ResponseModel[dict],
+)
+async def batch_delete_tasks(
+    ids: List[PydanticObjectId] = Body(..., embed=True),
+    user=Depends(require_permissions("subtask:delete")),
+):
+    try:
+        success = await TaskService.batch_delete_subtasks(ids)
+        if success:
+            return ResponseModel.ok()
+        else:
+            return ResponseModel.err(
+                f"No subtasks were found or updated for the provided IDs: {ids}"
+            )
     except Exception as e:
         return ResponseModel.err(str(e))
