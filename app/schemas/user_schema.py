@@ -10,11 +10,13 @@ class UserCreate(BaseUserCreate):
     password: str = Field(..., description="用户密码")
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="手机号")
+    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
 
 
 class UserUpdate(BaseUserUpdate):
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="手机号")
+    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
 
 
 class UserRead(BaseUser[PydanticObjectId]):
@@ -32,6 +34,8 @@ class UserRead(BaseUser[PydanticObjectId]):
     phone: Optional[str] = Field(None, description="手机号")
     created_at: Optional[datetime] = Field(None, description="创建时间")
     roles: List[str] = Field([], description="角色")
+    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司id")
+    company_name: Optional[str] = Field(None, description="所属外包公司名称")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -61,6 +65,7 @@ class UserProfile(BaseModel):
     created_at: datetime = Field(..., description="创建时间")
     is_active: bool = Field(..., description="是否激活")
     is_superuser: bool = Field(..., description="是否超级管理员")
+    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
 
 
 class AdminUpdateUserRequest(BaseModel):
@@ -68,6 +73,7 @@ class AdminUpdateUserRequest(BaseModel):
     phone: Optional[str] = Field(None, description="头像")
     is_active: Optional[bool] = Field(None, description="是否激活")
     is_superuser: Optional[bool] = Field(None, description="是否超级管理员")
+    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
 
     @classmethod
     def empty_to_none(cls, v):
@@ -89,3 +95,4 @@ class AdminUpdateUserResponse(BaseModel):
     phone: Optional[str] = Field(None, description="手机号")
     is_active: bool = Field(..., description="是否激活")
     is_superuser: bool = Field(..., description="是否超级管理员")
+    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")

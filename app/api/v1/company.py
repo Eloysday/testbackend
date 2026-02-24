@@ -1,0 +1,122 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
+from typing import Any
+from app.schemas.company_schema import (
+    CompanyCreate,
+    CompanyRead,
+    CompanyUpdate,
+)
+from app.schemas.response import ResponseModel
+from app.services.company_service import CompanyService
+from app.core.permissions import require_permissions
+from beanie import PydanticObjectId
+
+router = APIRouter(prefix="/company", tags=["外包公司管理"])
+
+
+@router.post(
+    "/",
+    summary="新增外包公司",
+    description="新增外包公司。权限要求：`company:add`",
+    response_model=ResponseModel[CompanyRead],
+    dependencies=[Depends(require_permissions("company:add"))],
+)
+async def create_company(data: CompanyCreate):
+    try:
+        company = await CompanyService.create_company(data)
+        return ResponseModel.ok(company)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/",
+    summary="分页查询外包公司列表",
+    description="支持关键字筛选，返回分页结构。权限要求：`company:list`",
+    response_model=ResponseModel[Any],
+)
+async def list_companys(
+    current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
+    size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
+    kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
+    user=Depends(require_permissions("company:list")),
+):
+    try:
+        data = await CompanyService.list_companys(size=size, current=current, kw=kw)
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/{company_id}",
+    summary="外包公司详情",
+    description="根据指定外包公司id返回外包公司所有信息。权限要求：`company:read`",
+    response_model=ResponseModel[CompanyRead],
+    dependencies=[Depends(require_permissions("company:read"))],
+)
+async def get_company(
+    company_id: PydanticObjectId = Path(
+        ...,
+        description="外包公司id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+):
+    try:
+        company = await CompanyService.get_company(company_id)
+        return ResponseModel.ok(company)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/{company_id}",
+    summary="修改外包公司信息",
+    description="修改指定外包公司信息。权限要求：`company:update`",
+    response_model=ResponseModel[CompanyRead],
+    dependencies=[Depends(require_permissions("company:update"))],
+)
+async def update_company(
+    company_id: PydanticObjectId = Path(
+        ...,
+        description="外包公司id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    data: CompanyUpdate = Body(
+        ...,
+        description="要修改的外包公司信息",
+    ),
+):
+    try:
+        company = await CompanyService.update_company(company_id, data)
+        return ResponseModel.ok(company)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.delete(
+    "/{company_id}",
+    summary="删除外包公司",
+    description="删除指定外包公司。权限要求：`company:delete`",
+    response_model=ResponseModel[str],
+)
+async def delete_company(
+    company_id: PydanticObjectId = Path(
+        ...,
+        description="外包公司id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("company:delete")),
+):
+    try:
+        r = await CompanyService.delete_company(company_id)
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("company not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))

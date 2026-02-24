@@ -58,6 +58,11 @@ PERMISSIONS_LIST = [
     {"code": "scene:read", "name": "场景详情", "description": "场景详情"},
     {"code": "scene:update", "name": "修改场景", "description": "修改场景"},
     {"code": "scene:delete", "name": "删除场景", "description": "删除场景"},
+    {"code": "company:add", "name": "创建外包公司", "description": "创建外包公司"},
+    {"code": "company:list", "name": "外包公司列表", "description": "外包公司列表"},
+    {"code": "company:read", "name": "外包公司详情", "description": "外包公司详情"},
+    {"code": "company:update", "name": "修改外包公司", "description": "修改外包公司"},
+    {"code": "company:delete", "name": "删除外包公司", "description": "删除外包公司"},
 ]
 
 # 要创建的角色列表
@@ -100,6 +105,10 @@ ROLES_LIST = [
             "scene:list",
             "scene:read",
             "scene:update",
+            "company:add",
+            "company:list",
+            "company:read",
+            "company:update",
         ],
     },
     {

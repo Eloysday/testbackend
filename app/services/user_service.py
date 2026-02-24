@@ -57,26 +57,50 @@ class UserService:
     async def list(
         size: int = 20, current: int = 1, kw: str = "", is_superuser: bool = False
     ) -> Dict:
-        filter_dict: dict = {}
+        match_conditions: dict = {}
         if not is_superuser:
-            filter_dict["is_superuser"] = False
+            match_conditions["is_superuser"] = False
         if kw.strip():
-            filter_dict["$or"] = [
+            match_conditions["$or"] = [
                 {"email": {"$regex": kw.strip(), "$options": "i"}},
                 {"nickname": {"$regex": kw.strip(), "$options": "i"}},
             ]
 
-        total = await User.find(filter_dict).count()
-        docs = (
-            await User.find(filter_dict)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("created_at", 1)])
-            .to_list()
-        )
-
-        items: List[UserRead] = []
-        for doc in docs:
-            read = UserRead.model_validate(doc)
-            items.append(read)
+        pipeline = [
+            {"$match": match_conditions},
+            {
+                "$lookup": {
+                    "from": "company",
+                    "localField": "company_id",
+                    "foreignField": "_id",
+                    "as": "company_info",
+                }
+            },
+            {
+                "$addFields": {
+                    "company_name": {
+                        "$ifNull": [{"$arrayElemAt": ["$company_info.name", 0]}, None]
+                    }
+                }
+            },
+            {"$set": {"id": "$_id"}},
+            {"$unset": ["company_info", "_id"]},
+            {
+                "$facet": {
+                    "paginated_results": [
+                        {"$sort": {"created_at": -1}},
+                        {"$skip": size * (current - 1)},
+                        {"$limit": size},
+                    ],
+                    "total_count": [{"$count": "count"}],
+                }
+            },
+        ]
+        aggregation_result = await User.aggregate(pipeline).to_list()
+        paginated_docs_data = aggregation_result[0]["paginated_results"]
+        total_count_list = aggregation_result[0]["total_count"]
+        total = total_count_list[0]["count"] if total_count_list else 0
+        items: List[UserRead] = [
+            UserRead.model_validate(doc) for doc in paginated_docs_data
+        ]
         return {"total": total, "current": current, "size": size, "items": items}
