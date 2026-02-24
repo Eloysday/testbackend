@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     jwt_secret: str = "CHANGE_ME"
     jwt_lifetime: int = 3600 * 16
     jwt_algorithm: str = "HS256"
+    baidu_key: str = ""
+    baidu_appid: str = ""
 
     class Config:
         env_file = ".env"

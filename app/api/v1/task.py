@@ -14,12 +14,14 @@ from app.schemas.task_schema import (
     TaskRead,
     TaskUpdate,
 )
+import asyncio
 from app.schemas.response import ResponseModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from app.core.file_util import save_file_to_storage
 from beanie import PydanticObjectId
 from app.core.logging_config import logger
+from app.core.translate import translate_text
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
@@ -54,6 +56,18 @@ async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = Fil
         return ResponseModel.err(str(e.detail))
     except Exception as e:
         return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/translate",
+    summary="中译英",
+    description="权限要求：`task:add`",
+    response_model=ResponseModel[str],
+    dependencies=[Depends(require_permissions("task:add"))],
+)
+async def translate(query: str = Body(..., embed=True)):
+    r = await asyncio.to_thread(translate_text, query)
+    return ResponseModel.ok(r)
 
 
 @router.post(
