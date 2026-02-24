@@ -30,7 +30,7 @@ class Data(Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     user: str = Field(..., description="采集员邮箱")
     workstation: str = Field(..., description="工位号")
-    computer_sn: Optional[str] = Field(None, description="主机号")
+    computer_sn: Optional[str] = Field(None, description="")
 
     session_path: str = Field(
         ...,

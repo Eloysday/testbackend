@@ -3,7 +3,7 @@ from beanie import PydanticObjectId
 from app.models.data import (
     Data,
 )
-from app.models.task import Task, SceneType
+from app.models.task import Task
 from app.models.user import User
 from app.schemas.data_schema import (
     DataCreate,
@@ -112,7 +112,7 @@ class DataService:
         sub_task_id: PydanticObjectId = None,
         start_date: date = None,
         email: str = None,
-        scene_type: Optional[SceneType] = None,
+        scene_type: Optional[str] = None,
     ) -> dict:
         filter_dict: dict = {}
         if task_id:

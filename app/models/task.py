@@ -6,33 +6,6 @@ from enum import Enum
 from pydantic.json_schema import GenerateJsonSchema
 
 
-class SceneType(str, Enum):
-    OFFICE = "O"
-    HOUSEKEEPING = "H"
-    LABORATORY = "L"
-    FACTORY = "F"
-    WBCD = "W"
-    KITCHEN = "K"
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, schema: dict, handler: GenerateJsonSchema
-    ) -> dict:
-        json_schema = handler(schema)
-        json_schema.update(
-            description="场景类型",
-            examples=[
-                "O(办公室场景)",
-                "H(家政场景)",
-                "L(实验室场景)",
-                "F(工业场景)",
-                "W(WBCD)",
-                "K(厨房)",
-            ],
-        )
-        return json_schema
-
-
 class DeviceType(str, Enum):
     NON_TRANSLATION_PORTABLE = "Portable"
     NON_TRANSLATION_FULL_FUNCTION = "FullFunction"
@@ -58,7 +31,7 @@ class DeviceType(str, Enum):
 
 class Task(Document):
     project_id: PydanticObjectId = Field(description="归属项目id")
-    scene_type: SceneType = Field(description="场景类型")
+    scene_type: str = Field(..., description="场景代号")
     device_type: Optional[DeviceType] = Field(None, description="设备类型")
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001"

@@ -3,7 +3,6 @@ from app.schemas.data_schema import (
     DataCreate,
     DataRead,
 )
-from app.models.task import SceneType
 from typing import Any
 from app.schemas.response import ResponseModel
 from app.services.data_service import DataService
@@ -50,7 +49,7 @@ async def list_data(
     ),
     start_date: date = Query(None, description="日期", example="2026-01-11"),
     email: str = Query(None, description="采集员邮箱", example="xxx@qq.com"),
-    scene_type: SceneType = Query(None, description="场景", example="O"),
+    scene_type: str = Query(None, description="场景", example="O"),
     user=Depends(require_permissions("data:list")),
 ):
     try:

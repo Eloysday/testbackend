@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
-from app.models.task import SceneType, Bg, DeviceType
+from app.models.task import Bg, DeviceType
 from app.schemas.user_schema import UserRead
 
 
@@ -74,7 +74,7 @@ class TaskCreate(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     priority: int = Field(..., description="优先级", example="0")
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
-    scene_type: SceneType = Field(description="场景类型", example="O")
+    scene_type: str = Field(description="场景类型", example="O")
     device_type: DeviceType = Field(description="设备类型", example="Portable")
 
 
@@ -102,7 +102,7 @@ class TaskRead(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     sub_tasks: Optional[list[SubTaskRead]] = Field(None, description="分配信息")
     priority: int = Field(..., description="优先级", example=0)
-    scene_type: SceneType = Field(description="场景类型")
+    scene_type: str = Field(description="场景类型")
     device_type: Optional[DeviceType] = Field(
         None, description="设备类型", example="Portable"
     )
@@ -136,7 +136,7 @@ class TaskUpdate(BaseModel):
         None, description="需要采集的数据条数", example="1000"
     )
     priority: Optional[int] = Field(None, description="优先级", example="0")
-    scene_type: Optional[SceneType] = Field(None, description="场景类型")
+    scene_type: Optional[str] = Field(None, description="场景类型")
     device_type: Optional[DeviceType] = Field(
         None, description="设备类型", example="Portable"
     )
@@ -170,7 +170,7 @@ class TaskWithDetails(BaseModel):
     remark: Optional[str] = Field(None, description="擦杯子")
     time_limit: Optional[int] = Field(None, description="任务限时(秒)", example="40")
     priority: Optional[int] = Field(None, description="优先级", example="0")
-    scene_type: Optional[SceneType] = Field(None, description="场景类型")
+    scene_type: Optional[str] = Field(None, description="场景类型")
     device_type: Optional[DeviceType] = Field(
         None, description="设备类型", example="Portable"
     )

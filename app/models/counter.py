@@ -6,7 +6,7 @@ class TaskCounterId(BaseModel):
     """复合主键，用于标识计数器"""
 
     date_str: str  # YYYYMMDD 格式的日期字符串
-    scene_type: str  # SceneType 的 value，例如 'W', 'B', 'C', 'D'
+    scene_type: str  # 例如 'W', 'B', 'C', 'D'
 
 
 class TaskCounter(Document):

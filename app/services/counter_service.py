@@ -1,11 +1,10 @@
 from datetime import datetime
 from app.models.counter import TaskCounter, TaskCounterId
-from app.models.task import SceneType
 
 
 class CounterService:
     @staticmethod
-    async def get_next_out_task_id(scene_type: SceneType) -> str:
+    async def get_next_out_task_id(scene_type: str) -> str:
         """
         获取下一个 out_task_id。
         规则: YYYYMMDD + scene_type.value + 三位数字序列 (例如: 20260101W001)
