@@ -280,6 +280,8 @@ class TaskService:
                         "start_date": "$start_date",
                         "status": "$status",
                         "bgs": "$bgs",
+                        "manual_performance_level": "$manual_performance_level",
+                        "performance_base": "$performance_base",
                         "current_data_count": "$current_data_count",
                         "current_pass_data_count": "$current_pass_data_count",
                         "current_data_duration": "$current_data_duration",
@@ -369,6 +371,8 @@ class TaskService:
                     "computer_sn": "$computer_sn",
                     "start_date": "$start_date",
                     "bgs": "$bgs",
+                    "manual_performance_level": "$manual_performance_level",
+                    "performance_base": "$performance_base",
                     "task_id": "$task_doc._id",
                     "project_id": "$task_doc.project_id",
                     "scene_type": "$task_doc.scene_type",
@@ -503,6 +507,8 @@ class TaskService:
                     "workstation": 1,
                     "computer_sn": 1,
                     "bgs": 1,
+                    "manual_performance_level": 1,
+                    "performance_base": 1,
                 }
             },
         ]

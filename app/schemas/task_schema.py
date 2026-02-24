@@ -16,6 +16,12 @@ class SubTaskCreate(BaseModel):
     computer_sn: str = Field(..., description="主机号", example="s01")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
+    manual_performance_level: Optional[str] = Field(
+        None, description="手动评级", example="B"
+    )
+    performance_base: Optional[int] = Field(
+        None, description="绩效基数0-100", example=70
+    )
 
 
 class SubTaskRead(BaseModel):
@@ -47,6 +53,12 @@ class SubTaskRead(BaseModel):
     current_pass_data_duration: int = Field(
         default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
+    manual_performance_level: Optional[str] = Field(
+        None, description="手动评级", example="B"
+    )
+    performance_base: Optional[int] = Field(
+        None, description="绩效基数0-100", example=70
+    )
 
 
 class SubTaskUpdate(BaseModel):
@@ -61,6 +73,12 @@ class SubTaskUpdate(BaseModel):
         None, description="开始时间", example="2026-01-27"
     )
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
+    manual_performance_level: Optional[str] = Field(
+        None, description="手动评级", example="B"
+    )
+    performance_base: Optional[int] = Field(
+        None, description="绩效基数0-100", example=70
+    )
 
 
 class TaskCreate(BaseModel):
