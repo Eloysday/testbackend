@@ -76,6 +76,7 @@ class TaskCreate(BaseModel):
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
     scene_type: str = Field(description="场景类型", example="O")
     device_type: DeviceType = Field(description="设备类型", example="Portable")
+    arm_count: Optional[int] = Field(default=2, description="手臂数量", example=2)
 
 
 class TaskRead(BaseModel):
@@ -94,6 +95,7 @@ class TaskRead(BaseModel):
         ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
     )
     remark: Optional[str] = Field(None, description="擦杯子")
+    arm_count: Optional[int] = Field(None, description="手臂数量")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
     project_id: PydanticObjectId = Field(..., description="所属项目id")
@@ -148,6 +150,7 @@ class TaskUpdate(BaseModel):
         None, description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
     )
     remark: Optional[str] = Field(None, description="擦杯子")
+    arm_count: Optional[int] = Field(None, description="手臂数量")
     project_id: Optional[PydanticObjectId] = Field(None, description="所属项目")
     time_limit: Optional[int] = Field(None, description="任务限时(秒)", example="40")
     data_count: Optional[int] = Field(
@@ -186,6 +189,7 @@ class TaskWithDetails(BaseModel):
         ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
     )
     remark: Optional[str] = Field(None, description="擦杯子")
+    arm_count: Optional[int] = Field(None, description="手臂数量")
     time_limit: Optional[int] = Field(None, description="任务限时(秒)", example="40")
     priority: Optional[int] = Field(None, description="优先级", example="0")
     scene_type: Optional[str] = Field(None, description="场景类型")
