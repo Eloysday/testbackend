@@ -124,6 +124,24 @@ class TaskRead(BaseModel):
     )
 
 
+class TaskTinyOut(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+    id: PydanticObjectId = Field(..., description="id")
+    name: Optional[str] = Field(None, description="任务名称", example="擦杯子")
+    en_name: Optional[str] = Field(
+        None, description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
+    )
+    out_task_id: Optional[str] = Field(
+        None, description="外部任务id", example="20251221W001"
+    )
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    current_pass_data_count: int = Field(
+        ..., description="已评估通过的数据条数", example="1000"
+    )
+
+
 class TaskUpdate(BaseModel):
     name: Optional[str] = Field(None, description="任务名称", example="擦杯子")
     en_name: Optional[str] = Field(
@@ -196,6 +214,22 @@ class TaskWithDetails(BaseModel):
         default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
+
+
+class SubTaskTinyOut(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+    id: PydanticObjectId = Field(..., description="id")
+    task_id: PydanticObjectId = Field(..., description="归属任务id")
+    user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
+    workstation: str = Field(..., description="工位号", example="1")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
+    start_date: date = Field(default_factory=date.today)
+    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    current_pass_data_count: int = Field(
+        ..., description="已评估通过的数据条数", example="1000"
+    )
 
 
 class CopyDateRangeRequest(BaseModel):

@@ -8,7 +8,7 @@ from fastapi import (
     UploadFile,
     File,
 )
-from typing import Any
+from typing import Any, Optional
 from app.schemas.task_schema import (
     TaskCreate,
     TaskRead,
@@ -109,6 +109,29 @@ async def list_tasks(
             project_id=project_id,
             priority=priority,
             complete=complete,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选任务",
+    description="支持关键字筛选，返回分页结构。权限要求：`task:list`",
+    response_model=ResponseModel[Any],
+)
+async def filter_task(
+    current: int = Query(1, ge=1, description="第几页"),
+    size: int = Query(20, ge=1, le=200, description="每页条数"),
+    kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    user=Depends(require_permissions("task:list")),
+):
+    try:
+        data = await TaskService.filter_task(
+            current=current,
+            size=size,
+            kw=kw,
         )
         return ResponseModel.ok(data)
     except Exception as e:

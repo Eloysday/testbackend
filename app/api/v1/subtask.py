@@ -7,6 +7,7 @@ from app.schemas.task_schema import (
     TaskWithDetails,
     CopyDateRangeRequest,
 )
+from typing import Optional, Any
 from app.schemas.response import ResponseModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
@@ -60,6 +61,29 @@ async def list_sub_tasks(
             project_id=project_id,
             priority=priority,
             complete=complete,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选排期",
+    description="支持关键字筛选，返回分页结构。权限要求：`subtask:list`",
+    response_model=ResponseModel[Any],
+)
+async def filter_subtask(
+    current: int = Query(1, ge=1, description="第几页"),
+    size: int = Query(20, ge=1, le=200, description="每页条数"),
+    kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    user=Depends(require_permissions("subtask:list")),
+):
+    try:
+        data = await TaskService.filter_subtask(
+            current=current,
+            size=size,
+            kw=kw,
         )
         return ResponseModel.ok(data)
     except Exception as e:

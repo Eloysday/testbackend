@@ -15,6 +15,8 @@ from app.schemas.task_schema import (
     SubTaskUpdate,
     SubTaskWithDetails,
     TaskWithDetails,
+    TaskTinyOut,
+    SubTaskTinyOut,
 )
 from app.services.counter_service import CounterService
 from datetime import datetime, date, timezone
@@ -120,6 +122,32 @@ class TaskService:
         items: List[TaskRead] = [
             TaskRead.model_validate(doc) for doc in paginated_docs_data
         ]
+        return {"total": total, "current": current, "size": size, "items": items}
+
+    @staticmethod
+    async def filter_task(
+        size: int = 20,
+        current: int = 1,
+        kw: str = "",
+    ) -> dict:
+        filter_dict: dict = {}
+
+        if kw.strip():
+            filter_dict["$or"] = [
+                {"name": {"$regex": kw.strip(), "$options": "i"}},
+                {"en_name": {"$regex": kw.strip(), "$options": "i"}},
+                {"remark": {"$regex": kw.strip(), "$options": "i"}},
+            ]
+
+        total = await Task.find(filter_dict).count()
+        docs = (
+            await Task.find(filter_dict)
+            .skip(size * (current - 1))
+            .limit(size)
+            .sort([("created_at", -1)])
+            .to_list()
+        )
+        items: List[TaskTinyOut] = [TaskTinyOut.model_validate(doc) for doc in docs]
         return {"total": total, "current": current, "size": size, "items": items}
 
     @staticmethod
@@ -368,6 +396,34 @@ class TaskService:
             item = TaskWithDetails.model_validate(r)
             parsed_results.append(item)
         return parsed_results
+
+    @staticmethod
+    async def filter_subtask(
+        size: int = 20,
+        current: int = 1,
+        kw: str = "",
+    ) -> dict:
+        filter_dict: dict = {}
+
+        if kw.strip():
+            filter_dict["$or"] = [
+                {"workstation": {"$regex": kw.strip(), "$options": "i"}},
+                {"computer_sn": {"$regex": kw.strip(), "$options": "i"}},
+                {"start_date": {"$regex": kw.strip(), "$options": "i"}},
+            ]
+
+        total = await SubTask.find(filter_dict).count()
+        docs = (
+            await SubTask.find(filter_dict)
+            .skip(size * (current - 1))
+            .limit(size)
+            .sort([("created_at", -1)])
+            .to_list()
+        )
+        items: List[SubTaskTinyOut] = [
+            SubTaskTinyOut.model_validate(doc) for doc in docs
+        ]
+        return {"total": total, "current": current, "size": size, "items": items}
 
     @staticmethod
     async def data_count_add(
