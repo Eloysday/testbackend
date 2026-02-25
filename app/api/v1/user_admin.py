@@ -10,8 +10,8 @@ from app.schemas.user_schema import (
 from app.services.user_service import UserService
 from app.core.permissions import require_permissions
 from app.api.v1.auth import get_user_manager, UserManager
-from app.schemas.response import ResponseModel
-from typing import List, Any
+from app.schemas.response import ResponseModel, PaginationModel
+from typing import List
 from beanie import PydanticObjectId
 
 router = APIRouter(prefix="/admin/user", tags=["管理员账户管理"])
@@ -103,7 +103,7 @@ async def admin_update_user(
     "/",
     summary="分页查询账户列表",
     description="支持关键字筛选，返回分页结构。权限要求：`user:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[UserRead]],
 )
 async def list_users(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),

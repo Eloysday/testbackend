@@ -1,9 +1,10 @@
-from typing import List, Dict
+from typing import List
 from app.models.user import User
 from app.models.role import Role
 from app.schemas.user_schema import UserCreate, UserRead, AdminUpdateUserRequest
 from fastapi import HTTPException, status
 from app.api.v1.auth import UserManager
+from app.schemas.response import PaginationModel
 
 
 class UserService:
@@ -56,7 +57,7 @@ class UserService:
     @staticmethod
     async def list(
         size: int = 20, current: int = 1, kw: str = "", is_superuser: bool = False
-    ) -> Dict:
+    ) -> PaginationModel[UserRead]:
         match_conditions: dict = {}
         if not is_superuser:
             match_conditions["is_superuser"] = False
@@ -103,4 +104,4 @@ class UserService:
         items: List[UserRead] = [
             UserRead.model_validate(doc) for doc in paginated_docs_data
         ]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)

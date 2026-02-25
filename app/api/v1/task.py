@@ -8,14 +8,15 @@ from fastapi import (
     UploadFile,
     File,
 )
-from typing import Any, Optional
+from typing import Optional
 from app.schemas.task_schema import (
     TaskCreate,
     TaskRead,
     TaskUpdate,
+    TaskTinyOut,
 )
 import asyncio
-from app.schemas.response import ResponseModel
+from app.schemas.response import ResponseModel, PaginationModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from app.core.file_util import save_file_to_storage
@@ -86,7 +87,7 @@ async def create_task(data: TaskCreate):
     "/",
     summary="分页查询任务列表",
     description="支持关键字筛选，返回分页结构。权限要求：`task:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[TaskRead]],
 )
 async def list_tasks(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
@@ -119,7 +120,7 @@ async def list_tasks(
     "/filter",
     summary="快速筛选任务",
     description="支持关键字筛选，返回分页结构。权限要求：`task:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[TaskTinyOut]],
 )
 async def filter_task(
     current: int = Query(1, ge=1, description="第几页"),

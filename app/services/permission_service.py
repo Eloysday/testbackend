@@ -6,6 +6,7 @@ from app.schemas.permission_schema import (
     PermissionUpdate,
     PermissionRead,
 )
+from app.schemas.response import PaginationModel
 from fastapi import HTTPException, status
 
 
@@ -31,7 +32,9 @@ class PermissionService:
         return await Permission.find_one(Permission.code == code)
 
     @staticmethod
-    async def list_permissions(size: int = 20, current: int = 1, kw: str = "") -> dict:
+    async def list_permissions(
+        size: int = 20, current: int = 1, kw: str = ""
+    ) -> PaginationModel[PermissionRead]:
         filter_dict: dict = {}
         if kw.strip():
             filter_dict["$or"] = [
@@ -50,7 +53,7 @@ class PermissionService:
         items: List[PermissionRead] = [
             PermissionRead.model_validate(doc) for doc in docs
         ]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_permission(

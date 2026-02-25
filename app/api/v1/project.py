@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
-from typing import Any
 from app.schemas.project_schema import (
     ProjectCreate,
     ProjectRead,
     ProjectUpdate,
 )
-from app.schemas.response import ResponseModel
+from app.schemas.response import ResponseModel, PaginationModel
 from app.services.project_service import ProjectService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
@@ -34,7 +33,7 @@ async def create_project(data: ProjectCreate):
     "/",
     summary="分页查询项目列表",
     description="支持关键字筛选，返回分页结构。权限要求：`project:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[ProjectRead]],
 )
 async def list_projects(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),

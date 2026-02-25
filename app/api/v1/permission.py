@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, Query, Path, Body
-from typing import Any
 from app.schemas.permission_schema import (
     PermissionCreate,
     PermissionRead,
     PermissionUpdate,
 )
-from app.schemas.response import ResponseModel
+from app.schemas.response import ResponseModel, PaginationModel
 from app.services.permission_service import PermissionService
 from app.core.permissions import require_superuser
 
@@ -31,7 +30,7 @@ async def create_permission(data: PermissionCreate):
     "/",
     summary="分页查询权限列表",
     description="支持关键字筛选，返回分页结构。权限要求：`superuser`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[PermissionRead]],
     dependencies=[Depends(require_superuser)],
 )
 async def list_permissions(
@@ -98,22 +97,24 @@ async def update_permission(
         return ResponseModel.err(str(e))
 
 
-# @router.delete(
-#     "/{code}",
-#     summary="删除权限",
-#     description="删除指定权限。权限要求：`superuser`",
-#     response_model=ResponseModel[dict],
-#     dependencies=[Depends(require_superuser)],
-# )
-# async def delete_permission(code: str = Path(
-#         ...,
-#         description="权限代号",
-#         example="workstation:update",
-#     )):
-#     try:
-#         ok = await PermissionService.delete_permission(code)
-#         if not ok:
-#             return ResponseModel.err("权限未找到")
-#         return ResponseModel.ok({"deleted": True})
-#     except Exception as e:
-#         return ResponseModel.err(str(e))
+@router.delete(
+    "/{code}",
+    summary="删除权限",
+    description="删除指定权限。权限要求：`superuser`",
+    response_model=ResponseModel[dict],
+    dependencies=[Depends(require_superuser)],
+)
+async def delete_permission(
+    code: str = Path(
+        ...,
+        description="权限代号",
+        example="workstation:update",
+    ),
+):
+    try:
+        ok = await PermissionService.delete_permission(code)
+        if not ok:
+            return ResponseModel.err("权限未找到")
+        return ResponseModel.ok({"deleted": True})
+    except Exception as e:
+        return ResponseModel.err(str(e))

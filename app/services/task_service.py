@@ -5,6 +5,7 @@ from app.models.task import (
     SubTask,
 )
 from app.models.project import Project
+from app.schemas.response import PaginationModel
 from app.schemas.user_schema import UserRead
 from app.schemas.task_schema import (
     TaskCreate,
@@ -54,7 +55,7 @@ class TaskService:
         project_id: Optional[PydanticObjectId] = None,
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
-    ) -> dict:
+    ) -> PaginationModel[TaskRead]:
         match_conditions = {}
 
         if kw.strip():
@@ -122,14 +123,14 @@ class TaskService:
         items: List[TaskRead] = [
             TaskRead.model_validate(doc) for doc in paginated_docs_data
         ]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def filter_task(
         size: int = 20,
         current: int = 1,
         kw: str = "",
-    ) -> dict:
+    ) -> PaginationModel[TaskTinyOut]:
         filter_dict: dict = {}
 
         if kw.strip():
@@ -148,7 +149,7 @@ class TaskService:
             .to_list()
         )
         items: List[TaskTinyOut] = [TaskTinyOut.model_validate(doc) for doc in docs]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_task(
@@ -408,7 +409,7 @@ class TaskService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
-    ) -> dict:
+    ) -> PaginationModel[SubTaskTinyOut]:
         filter_dict: dict = {}
 
         if kw.strip():
@@ -429,7 +430,7 @@ class TaskService:
         items: List[SubTaskTinyOut] = [
             SubTaskTinyOut.model_validate(doc) for doc in docs
         ]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def data_count_add(
@@ -530,7 +531,7 @@ class TaskService:
         return {"copied_count": copied_count}
 
     @staticmethod
-    async def export_subtask(target_date: date) -> dict:
+    async def export_subtask(target_date: date) -> list:
         subtasks = await TaskService.list_sub_tasks_detail(start_date=target_date)
         rows = []
         for t in subtasks:

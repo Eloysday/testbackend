@@ -6,9 +6,10 @@ from app.schemas.task_schema import (
     SubTaskWithDetails,
     TaskWithDetails,
     CopyDateRangeRequest,
+    SubTaskTinyOut,
 )
-from typing import Optional, Any, List
-from app.schemas.response import ResponseModel
+from typing import Optional, List
+from app.schemas.response import ResponseModel, PaginationModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
@@ -74,7 +75,7 @@ async def list_sub_tasks(
     "/filter",
     summary="快速筛选排期",
     description="支持关键字筛选，返回分页结构。权限要求：`subtask:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[SubTaskTinyOut]],
 )
 async def filter_subtask(
     current: int = Query(1, ge=1, description="第几页"),

@@ -3,6 +3,7 @@ from datetime import datetime
 from app.models.role import Role
 from app.schemas.role_schema import RoleCreate, RoleUpdate, RoleRead
 from fastapi import HTTPException, status
+from app.schemas.response import PaginationModel
 
 
 class RoleService:
@@ -28,7 +29,9 @@ class RoleService:
         return await Role.find_one(Role.code == code)
 
     @staticmethod
-    async def list_roles(size: int = 20, current: int = 1, kw: str = "") -> dict:
+    async def list_roles(
+        size: int = 20, current: int = 1, kw: str = ""
+    ) -> PaginationModel[RoleRead]:
         filter_dict: dict = {}
         if kw.strip():
             filter_dict["$or"] = [
@@ -45,7 +48,7 @@ class RoleService:
         )
 
         items: List[RoleRead] = [RoleRead.model_validate(doc) for doc in docs]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_role(code: str, data: RoleUpdate) -> Optional[Role]:

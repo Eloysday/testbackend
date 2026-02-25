@@ -9,6 +9,7 @@ from app.schemas.workstation_schema import (
     WorkstationRead,
     WorkstationTinyOut,
 )
+from app.schemas.response import PaginationModel
 from datetime import datetime
 from app.core.logging_config import logger
 from fastapi import HTTPException, status
@@ -50,7 +51,7 @@ class WorkstationService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
-    ) -> dict:
+    ) -> PaginationModel[WorkstationRead]:
         filter_dict: dict = {}
         if kw.strip():
             filter_dict["$or"] = [
@@ -69,14 +70,14 @@ class WorkstationService:
         items: List[WorkstationRead] = [
             WorkstationRead.model_validate(doc) for doc in docs
         ]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def filter_workstations(
         size: int = 20,
         current: int = 1,
         kw: str = "",
-    ) -> dict:
+    ) -> PaginationModel[WorkstationTinyOut]:
         filter_dict: dict = {}
 
         if kw.strip():
@@ -96,7 +97,7 @@ class WorkstationService:
         items: List[WorkstationTinyOut] = [
             WorkstationTinyOut.model_validate(doc) for doc in docs
         ]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_workstation(

@@ -5,6 +5,7 @@ from app.models.data import (
 )
 from app.models.task import Task
 from app.models.user import User
+from app.schemas.response import PaginationModel
 from app.schemas.data_schema import (
     DataCreate,
     DataRead,
@@ -113,7 +114,7 @@ class DataService:
         start_date: date = None,
         email: str = None,
         scene_type: Optional[str] = None,
-    ) -> dict:
+    ) -> PaginationModel[DataRead]:
         filter_dict: dict = {}
         if task_id:
             filter_dict["task_id"] = task_id
@@ -194,8 +195,7 @@ class DataService:
         total = total_count_list[0]["count"] if total_count_list else 0
 
         items: List[DataRead] = [DataRead.model_validate(doc) for doc in paginated_docs]
-
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def export(

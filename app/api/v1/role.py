@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, Query, Path, Body
-from typing import Any
 from app.schemas.role_schema import RoleCreate, RoleRead, RoleUpdate
-from app.schemas.response import ResponseModel
+from app.schemas.response import ResponseModel, PaginationModel
 from app.services.role_service import RoleService
 from app.core.permissions import require_superuser
 from app.core.permissions import require_permissions
@@ -28,7 +27,7 @@ async def create_role(data: RoleCreate):
     "/",
     summary="分页查询角色列表",
     description="支持关键字筛选，返回分页结构。权限要求：`role:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[RoleRead]],
     dependencies=[Depends(require_permissions("role:list"))],
 )
 async def list_roles(
@@ -93,22 +92,24 @@ async def update_role(
         return ResponseModel.err(str(e))
 
 
-# @router.delete(
-#     "/{role_code}",
-#     summary="删除角色",
-#     description="删除指定角色。权限要求：`superuser`",
-#     response_model=ResponseModel[dict],
-#     dependencies=[Depends(require_superuser)],
-# )
-# async def delete_role(role_code: str = Path(
-#         ...,
-#         description="角色代号",
-#         example="manager",
-#     )):
-#     try:
-#         ok = await RoleService.delete_role(role_code)
-#         if not ok:
-#             return ResponseModel.err("角色未找到")
-#         return ResponseModel.ok({"deleted": True})
-#     except Exception as e:
-#         return ResponseModel.err(str(e))
+@router.delete(
+    "/{role_code}",
+    summary="删除角色",
+    description="删除指定角色。权限要求：`superuser`",
+    response_model=ResponseModel[dict],
+    dependencies=[Depends(require_superuser)],
+)
+async def delete_role(
+    role_code: str = Path(
+        ...,
+        description="角色代号",
+        example="manager",
+    ),
+):
+    try:
+        ok = await RoleService.delete_role(role_code)
+        if not ok:
+            return ResponseModel.err("角色未找到")
+        return ResponseModel.ok({"deleted": True})
+    except Exception as e:
+        return ResponseModel.err(str(e))

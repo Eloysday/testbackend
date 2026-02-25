@@ -1,4 +1,4 @@
-from typing import List, Dict
+from typing import List
 from datetime import datetime
 from fastapi import HTTPException, status
 from beanie import PydanticObjectId
@@ -8,6 +8,7 @@ from app.schemas.project_schema import (
     ProjectUpdate,
     ProjectRead,
 )
+from app.schemas.response import PaginationModel
 
 
 class ProjectService:
@@ -33,7 +34,9 @@ class ProjectService:
         return project
 
     @staticmethod
-    async def list_projects(size: int = 20, current: int = 1, kw: str = "") -> Dict:
+    async def list_projects(
+        size: int = 20, current: int = 1, kw: str = ""
+    ) -> PaginationModel[ProjectRead]:
         filter_dict: dict = {}
         if kw.strip():
             filter_dict["$or"] = [
@@ -50,7 +53,7 @@ class ProjectService:
             .to_list()
         )
         items: List[ProjectRead] = [ProjectRead.model_validate(doc) for doc in docs]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_project(

@@ -11,7 +11,7 @@
 ```
 cp .env.example .env
 # change JWT_SECRET use shell 'openssl rand -hex 32' 
-# 修改其他相关信息
+# 修改其他相关信息， 开发模式建议debug=true
 ./start_dev_compose.sh
 ```
 

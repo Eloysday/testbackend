@@ -1,13 +1,14 @@
-from typing import Any, Optional
+from typing import Optional
 from fastapi import APIRouter, Depends, Query, Path, Body
 from app.schemas.workstation_schema import (
     WorkstationCreate,
     WorkstationUpdate,
     WorkstationRead,
+    WorkstationTinyOut,
 )
 from app.services.workstation_service import WorkstationService
 from beanie import PydanticObjectId
-from app.schemas.response import ResponseModel
+from app.schemas.response import ResponseModel, PaginationModel
 from app.core.permissions import require_permissions
 
 router = APIRouter(prefix="/workstation", tags=["工位管理"])
@@ -33,7 +34,7 @@ async def create_workstation(
     "/",
     summary="分页查询工位列表",
     description="支持关键字筛选，返回分页结构",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[WorkstationRead]],
 )
 async def list_workstations(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
@@ -55,7 +56,7 @@ async def list_workstations(
     "/filter",
     summary="快速筛选工位",
     description="支持关键字筛选，返回分页结构。",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[WorkstationTinyOut]],
 )
 async def filter_workstations(
     current: int = Query(1, ge=1, description="第几页"),

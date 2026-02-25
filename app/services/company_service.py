@@ -1,8 +1,9 @@
-from typing import List, Dict
+from typing import List
 from datetime import datetime
 from fastapi import HTTPException, status
 from beanie import PydanticObjectId
 from app.models.company import Company
+from app.schemas.response import PaginationModel
 from app.schemas.company_schema import (
     CompanyCreate,
     CompanyUpdate,
@@ -33,7 +34,9 @@ class CompanyService:
         return company
 
     @staticmethod
-    async def list_companys(size: int = 20, current: int = 1, kw: str = "") -> Dict:
+    async def list_companys(
+        size: int = 20, current: int = 1, kw: str = ""
+    ) -> PaginationModel[CompanyRead]:
         filter_dict: dict = {}
         if kw.strip():
             filter_dict["$or"] = [
@@ -50,7 +53,7 @@ class CompanyService:
             .to_list()
         )
         items: List[CompanyRead] = [CompanyRead.model_validate(doc) for doc in docs]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_company(

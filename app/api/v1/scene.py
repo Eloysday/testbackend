@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, Query, Path, Body
-from typing import Any
 from app.schemas.scene_schema import (
     SceneCreate,
     SceneRead,
     SceneUpdate,
 )
-from app.schemas.response import ResponseModel
+from app.schemas.response import ResponseModel, PaginationModel
 from app.services.scene_service import SceneService
 from app.core.permissions import require_permissions
 
@@ -31,7 +30,7 @@ async def create_scene(data: SceneCreate):
     "/",
     summary="分页查询场景列表",
     description="支持关键字筛选，返回分页结构。场景要求：`scene:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[SceneRead]],
     dependencies=[Depends(require_permissions("scene:list"))],
 )
 async def list_scenes(

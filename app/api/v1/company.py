@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
-from typing import Any
 from app.schemas.company_schema import (
     CompanyCreate,
     CompanyRead,
     CompanyUpdate,
 )
-from app.schemas.response import ResponseModel
+from app.schemas.response import ResponseModel, PaginationModel
 from app.services.company_service import CompanyService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
@@ -34,7 +33,7 @@ async def create_company(data: CompanyCreate):
     "/",
     summary="分页查询外包公司列表",
     description="支持关键字筛选，返回分页结构。权限要求：`company:list`",
-    response_model=ResponseModel[Any],
+    response_model=ResponseModel[PaginationModel[CompanyRead]],
 )
 async def list_companys(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),

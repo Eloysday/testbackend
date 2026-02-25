@@ -7,6 +7,7 @@ from app.schemas.scene_schema import (
     SceneRead,
 )
 from fastapi import HTTPException, status
+from app.schemas.response import PaginationModel
 
 
 class SceneService:
@@ -30,7 +31,9 @@ class SceneService:
         return await Scene.find_one(Scene.code == code)
 
     @staticmethod
-    async def list_scenes(size: int = 20, current: int = 1, kw: str = "") -> dict:
+    async def list_scenes(
+        size: int = 20, current: int = 1, kw: str = ""
+    ) -> PaginationModel[SceneRead]:
         filter_dict: dict = {}
         if kw.strip():
             filter_dict["$or"] = [
@@ -47,7 +50,7 @@ class SceneService:
         )
 
         items: List[SceneRead] = [SceneRead.model_validate(doc) for doc in docs]
-        return {"total": total, "current": current, "size": size, "items": items}
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_scene(code: str, data: SceneUpdate) -> Optional[Scene]:
