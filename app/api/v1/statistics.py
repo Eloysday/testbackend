@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from app.schemas.statistics_schema import (
     StatisticsInfo,
     DailyStatisticsInfo,
+    TaskProgressInfo,
 )
 from app.schemas.response import ResponseModel
 from app.services.statistics_service import StatisticsService
@@ -56,7 +57,7 @@ async def daily_total(
     "/task_progress",
     summary="任务完成度",
     description="权限要求：`statistics:total`",
-    response_model=ResponseModel[dict],
+    response_model=ResponseModel[TaskProgressInfo],
 )
 async def task_progress(
     user=Depends(require_permissions("statistics:daily_total")),

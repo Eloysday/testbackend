@@ -13,6 +13,9 @@ from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from datetime import date
+from fastapi.responses import StreamingResponse
+import pandas as pd
+import io
 
 router = APIRouter(prefix="/subtask", tags=["任务排期"])
 
@@ -105,6 +108,39 @@ async def batch_copy_sub_tasks_by_date(
         to_date=request.to_date,
     )
     return ResponseModel.ok(r)
+
+
+@router.get(
+    "/export",
+    summary="排期导出",
+    description="根据日期。权限要求：`subtask:list`",
+    response_model=None,
+)
+async def export_data(
+    target_date: date = Query(..., description="日期", example="2026-01-11"),
+    user=Depends(require_permissions("subtask:list")),
+):
+    try:
+        rows = await TaskService.export_subtask(
+            target_date=target_date,
+        )
+        df = pd.DataFrame(rows)
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="subtask Export")
+        processed_data = output.getvalue()
+        filename = f"subtask_export_{target_date}.xlsx"
+
+        return StreamingResponse(
+            io.BytesIO(processed_data),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            },
+        )
+    except Exception as e:
+        return ResponseModel.err(str(e))
 
 
 @router.get(

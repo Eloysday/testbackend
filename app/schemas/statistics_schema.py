@@ -17,3 +17,8 @@ class StatisticsInfo(BaseModel):
 
 class DailyStatisticsInfo(StatisticsInfo):
     statistic_date: date = Field(..., description="日期")
+
+
+class TaskProgressInfo(BaseModel):
+    total: int = Field(..., description="总任务数", example=100)
+    completed: int = Field(..., description="已完成任务数", example=10)

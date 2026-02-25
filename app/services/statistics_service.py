@@ -6,6 +6,7 @@ from app.models.task import Task
 from app.schemas.statistics_schema import (
     StatisticsInfo,
     DailyStatisticsInfo,
+    TaskProgressInfo,
 )
 from datetime import datetime, date, timezone, timedelta
 
@@ -164,9 +165,9 @@ class StatisticsService:
         return daily_stats_list
 
     @staticmethod
-    async def get_task_progress() -> dict:
+    async def get_task_progress() -> TaskProgressInfo:
         total = await Task.find({"status": "NORMAL"}).count()
         completed = await Task.find(
             {"status": "NORMAL", "current_pass_data_count": {"$gte": "$data_count"}}
         ).count()
-        return {"total": total, "completed": completed}
+        return TaskProgressInfo.model_validate({"total": total, "completed": completed})

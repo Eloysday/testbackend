@@ -528,3 +528,26 @@ class TaskService:
         else:
             copied_count = 0
         return {"copied_count": copied_count}
+
+    @staticmethod
+    async def export_subtask(target_date: date) -> dict:
+        subtasks = await TaskService.list_sub_tasks_detail(start_date=target_date)
+        rows = []
+        for t in subtasks:
+            row = {
+                "采集员": t.user.nickname,
+                "工位": t.subtask.workstation,
+                "主机": t.subtask.computer_sn,
+                "任务ID": t.task.out_task_id,
+                "场景": t.task.scene_type,
+                "任务名": t.task.name,
+                "手臂数量": t.task.arm_count,
+                "采集时长": t.task.time_limit,
+                "优先级": t.task.priority,
+                "手动评级": t.subtask.manual_performance_level,
+                "绩效基数": t.subtask.performance_base,
+                "目标采集数": t.subtask.data_count,
+                "已通过": t.subtask.current_pass_data_count,
+            }
+            rows.append(row)
+        return rows

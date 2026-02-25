@@ -100,18 +100,18 @@ app.add_middleware(
 )
 
 app.include_router(auth.router, prefix="/api/v1")
-app.include_router(workstation.router, prefix="/api/v1")
 app.include_router(user.router, prefix="/api/v1")
 app.include_router(role.router, prefix="/api/v1")
 app.include_router(permission.router, prefix="/api/v1")
-app.include_router(project.router, prefix="/api/v1")
 app.include_router(user_admin.router, prefix="/api/v1")
+app.include_router(project.router, prefix="/api/v1")
+app.include_router(workstation.router, prefix="/api/v1")
+app.include_router(scene.router, prefix="/api/v1")
+app.include_router(company.router, prefix="/api/v1")
 app.include_router(task.router, prefix="/api/v1")
 app.include_router(subtask.router, prefix="/api/v1")
 app.include_router(data.router, prefix="/api/v1")
 app.include_router(statistics.router, prefix="/api/v1")
-app.include_router(scene.router, prefix="/api/v1")
-app.include_router(company.router, prefix="/api/v1")
 
 video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")
