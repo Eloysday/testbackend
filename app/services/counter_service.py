@@ -7,10 +7,10 @@ class CounterService:
     async def get_next_out_task_id(scene_type: str) -> str:
         """
         获取下一个 out_task_id。
-        规则: YYYYMMDD + scene_type.value + 三位数字序列 (例如: 20260101W001)
+        规则: YYYYMMDD + scene_type + 三位数字序列 (例如: 20260101W001)
         """
         today_str = datetime.now().strftime("%Y%m%d")
-        counter_id = TaskCounterId(date_str=today_str, scene_type=scene_type.value)
+        counter_id = TaskCounterId(date_str=today_str, scene_type=scene_type)
 
         # 获取底层的 Motor 集合
         collection = TaskCounter.get_motor_collection()
@@ -34,7 +34,7 @@ class CounterService:
         if raw_result is None:
             # 理论上 upsert=True 会确保返回一个文档
             raise RuntimeError(
-                f"Failed to find or create counter for {today_str}-{scene_type.value}"
+                f"Failed to find or create counter for {today_str}-{scene_type}"
             )
 
         # 将原始结果转换回 Pydantic 模型实例
@@ -45,6 +45,6 @@ class CounterService:
         formatted_sequence = f"{counter_doc.sequence_number:03d}"
 
         # 组合生成 out_task_id
-        out_task_id = f"{today_str}{scene_type.value}{formatted_sequence}"
+        out_task_id = f"{today_str}{scene_type}{formatted_sequence}"
 
         return out_task_id
