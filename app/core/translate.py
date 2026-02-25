@@ -15,5 +15,5 @@ def translate_text(query):
         response = requests.post(url, headers=headers, data=json.dumps(data))
         return response.json()["trans_result"][0]["dst"]
     except Exception as e:
-        logger.err(f"translate_text error: {e}")
+        logger.error(f"translate_text error: {e}")
     return ""
