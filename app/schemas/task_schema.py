@@ -128,7 +128,10 @@ class TaskRead(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     sub_tasks: Optional[list[SubTaskRead]] = Field(None, description="分配信息")
     priority: int = Field(..., description="优先级", example=0)
-    scene_type: str = Field(description="场景类型")
+    scene_type: str = Field(..., description="场景类型", example="W")
+    scene_name: Optional[str] = Field(
+        None, description="场景类型", example="办公室场景"
+    )
     device_type: Optional[DeviceType] = Field(
         None, description="设备类型", example="Portable"
     )

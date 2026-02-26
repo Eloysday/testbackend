@@ -119,8 +119,23 @@ class TaskService:
                     }
                 }
             },
+            {
+                "$lookup": {
+                    "from": "scene",
+                    "localField": "scene_type",
+                    "foreignField": "code",
+                    "as": "scene_info",
+                }
+            },
+            {
+                "$addFields": {
+                    "scene_name": {
+                        "$ifNull": [{"$arrayElemAt": ["$scene_info.name", 0]}, None]
+                    }
+                }
+            },
             {"$set": {"id": "$_id"}},
-            {"$unset": ["project_info", "_id"]},
+            {"$unset": ["project_info", "scene_info", "_id"]},
             {
                 "$facet": {
                     "paginated_results": [
