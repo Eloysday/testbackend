@@ -37,6 +37,9 @@ class DataService:
         d = data.model_dump(exclude_none=True)
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
+        p = await TaskService.get_task_ks(d["task_id"], ["project_id"])
+        if p:
+            d["project_id"] = p.get("project_id")
         datadoc = Data(**d)
         await datadoc.insert()
         tasks_to_run = []
@@ -103,6 +106,7 @@ class DataService:
             arms=d.arms,
             duration=d.duration,
             evaluate_status=d.evaluate_status,
+            project_id=d.project_id,
         )
 
     @staticmethod
@@ -111,6 +115,7 @@ class DataService:
         current: int = 1,
         task_id: PydanticObjectId = None,
         sub_task_id: PydanticObjectId = None,
+        project_id: PydanticObjectId = None,
         start_date: date = None,
         email: str = None,
         scene_type: Optional[str] = None,
@@ -120,6 +125,8 @@ class DataService:
             filter_dict["task_id"] = task_id
         if sub_task_id:
             filter_dict["sub_task_id"] = sub_task_id
+        if project_id:
+            filter_dict["project_id"] = project_id
         if start_date:
             start_of_day = datetime.combine(
                 start_date, datetime.min.time().replace(tzinfo=timezone.utc)
@@ -161,6 +168,7 @@ class DataService:
                 "$project": {
                     "id": "$_id",
                     "task_id": 1,
+                    "project_id": 1,
                     "task_name": "$task_info.name",
                     "sub_task_id": 1,
                     "workstation": 1,

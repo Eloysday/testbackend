@@ -45,6 +45,7 @@ class Data(Document):
         description="多臂合并总结果：PASS, FAIL, UNKNOW",
         example="PASS",
     )
+    project_id: Optional[PydanticObjectId] = Field(None, description="归属项目id")
 
     class Settings:
         name = "data"

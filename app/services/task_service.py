@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Any
 from fastapi import HTTPException, status
 from beanie import PydanticObjectId
 from app.models.task import (
@@ -62,6 +62,19 @@ class TaskService:
             project_name=project.name if project else None,
             sub_tasks=sub_tasks,
         )
+
+    @staticmethod
+    async def get_task_ks(
+        task_id: PydanticObjectId, ks: List[str]
+    ) -> Optional[dict[str, Any]]:
+        try:
+            task = await Task.find_one(Task.id == task_id)
+            if not task:
+                return None
+            return {k: getattr(task, k) for k in ks if hasattr(task, k)}
+        except Exception as e:
+            logger.error(f"获取任务字段失败: {e}")
+            return None
 
     @staticmethod
     async def list_tasks(
