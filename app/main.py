@@ -14,7 +14,6 @@ from app.models.permission import Permission
 from app.models.project import Project
 from app.models.task import Task, SubTask
 from app.models.data import Data
-from app.models.counter import TaskCounter
 from app.models.scene import Scene
 from app.models.company import Company
 from app.api.v1 import (
@@ -61,7 +60,6 @@ async def lifespan(app: FastAPI):
             Task,
             SubTask,
             Data,
-            TaskCounter,
             Scene,
             Company,
         ],
@@ -134,11 +132,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 # 请求验证错误
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    # 打日志，加 input/body 信息
-    body = await request.body()
-    logger.error(
-        f"Validation error for request {request.url} body={body} errors={exc.errors()}"
-    )
+    logger.error(f"Validation error for request {request.url} errors={exc.errors()}")
     return JSONResponse(
         status_code=422,
         content=ResponseModel.err("请求参数验证失败", code=422).model_dump(),

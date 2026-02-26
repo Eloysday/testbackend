@@ -1,4 +1,5 @@
 from typing import List, Optional
+from fastapi import HTTPException, status
 from beanie import PydanticObjectId
 from app.models.task import (
     Task,
@@ -19,16 +20,31 @@ from app.schemas.task_schema import (
     TaskTinyOut,
     SubTaskTinyOut,
 )
-from app.services.counter_service import CounterService
 from datetime import datetime, date, timezone
+from app.core.logging_config import logger
 
 
 class TaskService:
     @staticmethod
+    async def out_task_id_is_exist(out_task_id: str) -> bool:
+        if out_task_id:
+            existing_task = await Task.find_one({"out_task_id": out_task_id})
+            return existing_task is not None
+        else:
+            return False
+
+    @staticmethod
     async def create_task(task_data: TaskCreate) -> Task:
-        out_task_id = await CounterService.get_next_out_task_id(task_data.scene_type)
+        if task_data.out_task_id:
+            if await TaskService.out_task_id_is_exist(task_data.out_task_id):
+                logger.error(f"任务ID '{task_data.out_task_id}' 已存在")
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,  # 或 400
+                    detail=f"任务ID '{task_data.out_task_id}' 已存在",
+                )
         task_dict = task_data.model_dump(exclude_none=True)
-        task_dict["out_task_id"] = out_task_id
+        if task_data.out_task_id:
+            task_dict["group_id"] = task_data.out_task_id[:12]
         t = Task(**task_dict)
         await t.insert()
         return t
@@ -108,7 +124,7 @@ class TaskService:
             {
                 "$facet": {
                     "paginated_results": [
-                        {"$sort": {"created_at": -1}},
+                        {"$sort": {"group_id": 1, "created_at": -1}},
                         {"$skip": size * (current - 1)},
                         {"$limit": size},
                     ],
@@ -145,7 +161,7 @@ class TaskService:
             await Task.find(filter_dict)
             .skip(size * (current - 1))
             .limit(size)
-            .sort([("created_at", -1)])
+            .sort([("group_id", 1), ("created_at", -1)])
             .to_list()
         )
         items: List[TaskTinyOut] = [TaskTinyOut.model_validate(doc) for doc in docs]

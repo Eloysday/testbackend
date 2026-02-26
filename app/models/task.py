@@ -34,7 +34,10 @@ class Task(Document):
     scene_type: str = Field(..., description="场景代号")
     device_type: Optional[DeviceType] = Field(None, description="设备类型")
     out_task_id: Optional[str] = Field(
-        None, description="外部任务id", example="20251221W001"
+        None, description="外部任务id", example="20251221W001A"
+    )
+    group_id: Optional[str] = Field(
+        None, description="外部任务组id", example="20251221W001"
     )
     name: str = Field(..., description="任务名称", example="擦杯子")
     en_name: str = Field(

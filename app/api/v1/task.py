@@ -71,6 +71,23 @@ async def translate(query: str = Body(..., embed=True)):
     return ResponseModel.ok(r)
 
 
+@router.get(
+    "/check_out_task_id",
+    summary="检查taskid是否可用",
+    description="权限要求：`task:add`",
+    response_model=ResponseModel[bool],
+    dependencies=[Depends(require_permissions("task:add"))],
+)
+async def check_out_task_id(
+    out_task_id: str = Query(..., description="任务id", example="20260202W001"),
+):
+    exist = await TaskService.out_task_id_is_exist(out_task_id)
+    if exist:
+        return ResponseModel.err("exist")
+    else:
+        return ResponseModel.ok(True)
+
+
 @router.post(
     "/",
     summary="新增任务",

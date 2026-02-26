@@ -95,6 +95,9 @@ class TaskCreate(BaseModel):
     scene_type: str = Field(description="场景类型", example="O")
     device_type: DeviceType = Field(description="设备类型", example="Portable")
     arm_count: Optional[int] = Field(default=2, description="手臂数量", example=2)
+    out_task_id: Optional[str] = Field(
+        None, description="外部任务id", example="20251221W001"
+    )
 
 
 class TaskRead(BaseModel):
@@ -107,7 +110,10 @@ class TaskRead(BaseModel):
     )
     name: str = Field(..., description="任务名称", example="擦杯子")
     out_task_id: Optional[str] = Field(
-        None, description="外部任务id", example="20251221W001"
+        None, description="外部任务id", example="20251221W001A"
+    )
+    group_id: Optional[str] = Field(
+        None, description="外部任务组id", example="20251221W001"
     )
     en_name: str = Field(
         ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
@@ -154,7 +160,10 @@ class TaskTinyOut(BaseModel):
         None, description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
     )
     out_task_id: Optional[str] = Field(
-        None, description="外部任务id", example="20251221W001"
+        None, description="外部任务id", example="20251221W001A"
+    )
+    group_id: Optional[str] = Field(
+        None, description="外部任务组id", example="20251221W001"
     )
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
@@ -200,7 +209,10 @@ class TaskWithDetails(BaseModel):
         ..., description="任务id", example="64b2f9a8d65f9a0012345678"
     )
     out_task_id: Optional[str] = Field(
-        None, description="外部任务id", example="20251221W001"
+        None, description="外部任务id", example="20251221W001A"
+    )
+    group_id: Optional[str] = Field(
+        None, description="外部任务组id", example="20251221W001"
     )
     name: str = Field(..., description="任务名称", example="擦杯子")
     en_name: str = Field(
