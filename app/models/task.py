@@ -70,7 +70,7 @@ class Task(Document):
 
     class Settings:
         name = "task"
-        indexes = ["project_id", "created_at", "priority"]
+        indexes = ["project_id", "created_at", "priority", "group_id"]
 
 
 class Bg(BaseModel):

@@ -124,7 +124,7 @@ class TaskService:
             {
                 "$facet": {
                     "paginated_results": [
-                        {"$sort": {"group_id": 1, "created_at": -1}},
+                        {"$sort": {"group_id": -1, "created_at": -1}},
                         {"$skip": size * (current - 1)},
                         {"$limit": size},
                     ],
@@ -161,7 +161,7 @@ class TaskService:
             await Task.find(filter_dict)
             .skip(size * (current - 1))
             .limit(size)
-            .sort([("group_id", 1), ("created_at", -1)])
+            .sort([("group_id", -1), ("created_at", -1)])
             .to_list()
         )
         items: List[TaskTinyOut] = [TaskTinyOut.model_validate(doc) for doc in docs]
