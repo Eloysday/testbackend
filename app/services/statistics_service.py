@@ -168,6 +168,9 @@ class StatisticsService:
     async def get_task_progress() -> TaskProgressInfo:
         total = await Task.find({"status": "NORMAL"}).count()
         completed = await Task.find(
-            {"status": "NORMAL", "current_pass_data_count": {"$gte": "$data_count"}}
+            {
+                "status": "NORMAL",
+                "$expr": {"$gte": ["$current_pass_data_count", "$data_count"]},
+            }
         ).count()
         return TaskProgressInfo.model_validate({"total": total, "completed": completed})
