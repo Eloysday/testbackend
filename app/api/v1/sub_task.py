@@ -1,16 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException, Path, Body, Query
-from app.schemas.task_schema import (
+from app.schemas.sub_task_schema import (
     SubTaskUpdate,
     SubTaskCreate,
     SubTaskRead,
-    SubTaskWithDetails,
     TaskWithDetails,
     CopyDateRangeRequest,
     SubTaskTinyOut,
 )
+from app.schemas.task_schema import (
+    SubTaskWithDetails,
+)
 from typing import Optional, List
 from app.schemas.response import ResponseModel, PaginationModel
-from app.services.task_service import TaskService
+from app.services.sub_task_service import SubTaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from datetime import date
@@ -30,7 +32,7 @@ router = APIRouter(prefix="/subtask", tags=["任务排期"])
 )
 async def create_subtask(data: SubTaskCreate):
     try:
-        task = await TaskService.create_subtask(data)
+        task = await SubTaskService.create_subtask(data)
         return ResponseModel.ok(task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -60,7 +62,7 @@ async def list_sub_tasks(
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
-        data = await TaskService.list_sub_tasks_detail(
+        data = await SubTaskService.list_sub_tasks_detail(
             start_date=start_date,
             project_id=project_id,
             priority=priority,
@@ -84,7 +86,7 @@ async def filter_subtask(
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
-        data = await TaskService.filter_subtask(
+        data = await SubTaskService.filter_subtask(
             current=current,
             size=size,
             kw=kw,
@@ -104,7 +106,7 @@ async def batch_copy_sub_tasks_by_date(
     request: CopyDateRangeRequest = Body(...),
     user=Depends(require_permissions("subtask:add")),
 ):
-    r = await TaskService.batch_copy_sub_tasks_by_date(
+    r = await SubTaskService.batch_copy_sub_tasks_by_date(
         from_date=request.from_date,
         to_date=request.to_date,
     )
@@ -122,7 +124,7 @@ async def export_data(
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
-        rows = await TaskService.export_subtask(
+        rows = await SubTaskService.export_subtask(
             target_date=target_date,
         )
         df = pd.DataFrame(rows)
@@ -154,7 +156,7 @@ async def list_today_tasks(
     user=Depends(require_permissions("subtask:read")),
 ):
     try:
-        data = await TaskService.list_today_tasks(user.email)
+        data = await SubTaskService.list_today_tasks(user.email)
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -179,7 +181,7 @@ async def update_task(
     ),
 ):
     try:
-        task = await TaskService.update_subtask(subtask_id, data)
+        task = await SubTaskService.update_subtask(subtask_id, data)
         return ResponseModel.ok(task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -202,7 +204,7 @@ async def delete_task(
     user=Depends(require_permissions("subtask:delete")),
 ):
     try:
-        r = await TaskService.delete_subtask(subtask_id)
+        r = await SubTaskService.delete_subtask(subtask_id)
         if r:
             return ResponseModel.ok()
         return ResponseModel.err("subtask not found")
@@ -221,7 +223,7 @@ async def batch_delete_tasks(
     user=Depends(require_permissions("subtask:delete")),
 ):
     try:
-        success = await TaskService.batch_delete_subtasks(ids)
+        success = await SubTaskService.batch_delete_subtasks(ids)
         if success:
             return ResponseModel.ok()
         else:

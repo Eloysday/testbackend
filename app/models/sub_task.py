@@ -1,0 +1,49 @@
+from datetime import date, datetime, timezone
+from typing import Optional
+from beanie import Document, PydanticObjectId
+from pydantic import Field, BaseModel
+
+
+class Bg(BaseModel):
+    bg: str = Field(..., description="背景", example="background_01")
+    bg_count: int = Field(..., description="采集数", example=50)
+
+
+class SubTask(Document):
+    task_id: PydanticObjectId = Field(description="归属任务id")
+    remark: Optional[str] = Field(None, description="问题记录", example="问题记录")
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    data_count: int = Field(..., description="需要采集的数据条数", example="400")
+    user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
+    workstation: str = Field(..., description="工位号", example="1")
+    computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
+    start_date: date = Field(default_factory=date.today)
+    bgs: list[Bg] = Field(
+        default_factory=lambda: [Bg(bg="default", bg_count=50)], description="背景列表"
+    )
+    status: str = Field(default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL)")
+    current_data_count: int = Field(
+        default=0, description="已采集的数据条数", example=1000
+    )
+    current_pass_data_count: int = Field(
+        default=0, description="已评估通过的数据条数", example=1000
+    )
+    current_data_duration: int = Field(
+        default=0, description="已采集的数据时长(秒)", example=1000
+    )
+    current_pass_data_duration: int = Field(
+        default=0, description="已评估通过的数据时长(秒)", example=1000
+    )
+    manual_performance_level: Optional[str] = Field(
+        None, description="手动评级", example="B"
+    )
+    performance_base: Optional[int] = Field(
+        None, description="绩效基数0-100", example=70
+    )
+
+    class Settings:
+        name = "sub_task"
+        indexes = [
+            "task_id",
+        ]
