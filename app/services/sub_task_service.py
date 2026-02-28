@@ -7,13 +7,10 @@ from app.models.sub_task import (
     SubTask,
 )
 from app.schemas.response import PaginationModel
-from app.schemas.user_schema import UserRead
 from app.schemas.task_schema import (
-    TaskRead,
     SubTaskWithDetails,
 )
 from app.schemas.sub_task_schema import (
-    SubTaskRead,
     SubTaskCreate,
     SubTaskUpdate,
     TaskWithDetails,
@@ -175,14 +172,7 @@ class SubTaskService:
 
         results = await SubTask.aggregate(pipeline).to_list()
 
-        parsed_results = []
-        for r in results:
-            task_obj = TaskRead.model_validate(r.get("task", {}))
-            subtask_obj = SubTaskRead.model_validate(r.get("subtask", {}))
-            user_obj = UserRead.model_validate(r.get("user", {}))
-            item = SubTaskWithDetails(task=task_obj, subtask=subtask_obj, user=user_obj)
-            parsed_results.append(item)
-        return parsed_results
+        return [SubTaskWithDetails.model_validate(r) for r in results]
 
     # 采集员查询今日任务, 只查找今天的排期
     @staticmethod
@@ -250,12 +240,7 @@ class SubTaskService:
         ]
 
         results = await SubTask.aggregate(pipeline).to_list()
-
-        parsed_results = []
-        for r in results:
-            item = TaskWithDetails.model_validate(r)
-            parsed_results.append(item)
-        return parsed_results
+        return [TaskWithDetails.model_validate(r) for r in results]
 
     @staticmethod
     async def filter_subtask(
