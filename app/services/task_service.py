@@ -149,10 +149,20 @@ class TaskService:
             },
             {"$set": {"id": "$_id"}},
             {"$unset": ["project_info", "scene_info", "_id"]},
+            {"$sort": {"group_id": 1, "created_at": -1}},
+            {
+                "$group": {
+                    "_id": "$group_id",
+                    "max_time": {"$max": "$created_at"},
+                    "docs": {"$push": "$$ROOT"},
+                }
+            },
+            {"$sort": {"max_time": -1}},
+            {"$unwind": "$docs"},
+            {"$replaceRoot": {"newRoot": "$docs"}},
             {
                 "$facet": {
                     "paginated_results": [
-                        {"$sort": {"group_id": -1, "created_at": -1}},
                         {"$skip": size * (current - 1)},
                         {"$limit": size},
                     ],
@@ -175,24 +185,49 @@ class TaskService:
         current: int = 1,
         kw: str = "",
     ) -> PaginationModel[TaskTinyOut]:
-        filter_dict: dict = {}
+        match_conditions: dict = {}
 
         if kw.strip():
-            filter_dict["$or"] = [
+            match_conditions["$or"] = [
                 {"name": {"$regex": kw.strip(), "$options": "i"}},
                 {"en_name": {"$regex": kw.strip(), "$options": "i"}},
                 {"remark": {"$regex": kw.strip(), "$options": "i"}},
             ]
 
-        total = await Task.find(filter_dict).count()
-        docs = (
-            await Task.find(filter_dict)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("group_id", -1), ("created_at", -1)])
-            .to_list()
-        )
-        items: List[TaskTinyOut] = [TaskTinyOut.model_validate(doc) for doc in docs]
+        pipeline = [
+            {"$match": match_conditions},
+            {"$set": {"id": "$_id"}},
+            {"$unset": ["_id"]},
+            {"$sort": {"group_id": 1, "created_at": -1}},
+            {
+                "$group": {
+                    "_id": "$group_id",
+                    "max_time": {"$max": "$created_at"},
+                    "docs": {"$push": "$$ROOT"},
+                }
+            },
+            {"$sort": {"max_time": -1}},
+            {"$unwind": "$docs"},
+            {"$replaceRoot": {"newRoot": "$docs"}},
+            {
+                "$facet": {
+                    "paginated_results": [
+                        {"$skip": size * (current - 1)},
+                        {"$limit": size},
+                    ],
+                    "total_count": [{"$count": "count"}],
+                }
+            },
+        ]
+
+        aggregation_result = await Task.aggregate(pipeline).to_list()
+        paginated_docs_data = aggregation_result[0]["paginated_results"]
+        total_count_list = aggregation_result[0]["total_count"]
+        total = total_count_list[0]["count"] if total_count_list else 0
+
+        items: List[TaskTinyOut] = [
+            TaskTinyOut.model_validate(doc) for doc in paginated_docs_data
+        ]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
