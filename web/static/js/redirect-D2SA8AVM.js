@@ -1,1 +1,0 @@
-import{d as o,s as c,u as p,e as u,f as _}from"./index-Ba0FHbVS.js";const l=o({name:"Redirect",__name:"redirect",setup(i){const{currentRoute:r,replace:t}=c(),{params:a,query:n}=p(r),{path:e}=a,s=Array.isArray(e)?e.join("/"):e;return t({path:"/"+s,query:n}),(m,d)=>(_(),u("div"))}});export{l as default};
