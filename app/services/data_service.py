@@ -11,6 +11,7 @@ from app.schemas.data_schema import (
     DataRead,
 )
 from app.services.task_service import TaskService
+from app.services.sub_task_service import SubTaskService
 from datetime import datetime, date, timezone, timedelta
 from app.core.logging_config import logger
 import asyncio
@@ -45,12 +46,12 @@ class DataService:
         tasks_to_run = []
         try:
             tasks_to_run.append(
-                TaskService.data_count_add(
+                SubTaskService.data_count_add(
                     d["task_id"], d["sub_task_id"], d["evaluate_status"] == "PASS"
                 )
             )
             tasks_to_run.append(
-                TaskService.data_duration_add(
+                SubTaskService.data_duration_add(
                     d["task_id"],
                     d["sub_task_id"],
                     d["duration"],
