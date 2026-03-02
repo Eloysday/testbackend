@@ -127,7 +127,6 @@ class SubTaskService:
                         "status": "$status",
                         "bgs": "$bgs",
                         "manual_performance_level": "$manual_performance_level",
-                        "performance_base": "$performance_base",
                         "current_data_count": "$current_data_count",
                         "current_pass_data_count": "$current_pass_data_count",
                         "current_data_duration": "$current_data_duration",
@@ -214,7 +213,6 @@ class SubTaskService:
                     "start_date": "$start_date",
                     "bgs": "$bgs",
                     "manual_performance_level": "$manual_performance_level",
-                    "performance_base": "$performance_base",
                     "task_id": "$task_doc._id",
                     "project_id": "$task_doc.project_id",
                     "scene_type": "$task_doc.scene_type",
@@ -347,7 +345,6 @@ class SubTaskService:
                     "computer_sn": 1,
                     "bgs": 1,
                     "manual_performance_level": 1,
-                    "performance_base": 1,
                 }
             },
         ]
@@ -389,6 +386,13 @@ class SubTaskService:
             return "E"
 
     @staticmethod
+    async def cacu_performance(current_pass_data_count: int, data_count: int) -> str:
+        if data_count == 0:
+            return "0.0%"
+        performance = (current_pass_data_count / data_count) * 100
+        return f"{performance:.1f}%"
+
+    @staticmethod
     async def cacu_pass_pecent(
         current_pass_data_count: int, current_data_count: int
     ) -> str:
@@ -416,7 +420,9 @@ class SubTaskService:
                     t.subtask.current_pass_data_count, t.subtask.data_count
                 ),
                 "手动评级": t.subtask.manual_performance_level,
-                "绩效基数": t.subtask.performance_base,
+                "绩效": await SubTaskService.cacu_performance(
+                    t.subtask.current_pass_data_count, t.subtask.data_count
+                ),
                 "目标采集数": t.subtask.data_count,
                 "已采集": t.subtask.current_data_count,
                 "已通过": t.subtask.current_pass_data_count,

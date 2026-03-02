@@ -38,9 +38,6 @@ class SubTask(Document):
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
     )
-    performance_base: Optional[int] = Field(
-        None, description="绩效基数0-100", example=70
-    )
 
     class Settings:
         name = "sub_task"
