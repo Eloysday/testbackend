@@ -389,20 +389,29 @@ class SubTaskService:
             return "E"
 
     @staticmethod
+    async def cacu_pass_pecent(
+        current_pass_data_count: int, current_data_count: int
+    ) -> str:
+        if current_data_count == 0:
+            return "0.0%"
+        rate = (current_pass_data_count / current_data_count) * 100
+        return f"{rate:.1f}%"
+
+    @staticmethod
     async def export_subtask(target_date: date) -> list:
         subtasks = await SubTaskService.list_sub_tasks_detail(start_date=target_date)
         rows = []
         for t in subtasks:
             row = {
-                "采集员": t.user.nickname,
                 "工位": t.subtask.workstation,
+                "采集员": t.user.nickname,
                 "主机": t.subtask.computer_sn,
                 "任务ID": t.task.out_task_id,
                 "场景": t.task.scene_name,
                 "任务名": t.task.name,
-                "手臂数量": t.task.arm_count,
+                "任务英文名": t.task.en_name,
                 "采集时长": t.task.time_limit,
-                "优先级": t.task.priority,
+                "优先级": "P" + str(t.task.priority),
                 "自动评级": await SubTaskService.cacu_auto_performance_level(
                     t.subtask.current_pass_data_count, t.subtask.data_count
                 ),
@@ -410,6 +419,9 @@ class SubTaskService:
                 "绩效基数": t.subtask.performance_base,
                 "目标采集数": t.subtask.data_count,
                 "已通过": t.subtask.current_pass_data_count,
+                "通过率": await SubTaskService.cacu_pass_pecent(
+                    t.subtask.current_pass_data_count, t.subtask.current_data_count
+                ),
             }
             rows.append(row)
         return rows
