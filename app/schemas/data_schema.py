@@ -17,7 +17,10 @@ class DataCreate(BaseModel):
     arms: list[ArmData] = Field(..., description="手臂数据")
     workstation: str = Field(..., description="工位号")
     computer_sn: Optional[str] = Field(None, description="主机号")
-    bg: Optional[str] = Field(default="default", description="背景")
+    bg: str = Field(default="default", description="背景")
+    data_type: str = Field(
+        default="UMI", description="数据类型(UMI,...)", example="UMI"
+    )
 
 
 class DataRead(BaseModel):
@@ -55,4 +58,7 @@ class DataRead(BaseModel):
         default="UNKNOW",
         description="多臂合并总结果：PASS, FAIL, UNKNOW",
         example="PASS",
+    )
+    data_type: Optional[str] = Field(
+        default="UMI", description="数据类型(UMI,...)", example="UMI"
     )

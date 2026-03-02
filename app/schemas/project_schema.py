@@ -6,7 +6,7 @@ from beanie import PydanticObjectId
 
 class ProjectCreate(BaseModel):
     name: str = Field(..., description="项目名称", example="电信项目")
-    remark: Optional[str] = Field(None, description="电信项目1")
+    remark: Optional[str] = Field(None, description="备注", example="电信项目1")
 
 
 class ProjectRead(BaseModel):
@@ -18,11 +18,11 @@ class ProjectRead(BaseModel):
         ..., description="项目id", example="64b2f9a8d65f9a0012345678"
     )
     name: str = Field(..., description="项目名称", example="电信项目")
-    remark: Optional[str] = Field(None, description="电信项目1")
+    remark: Optional[str] = Field(None, description="备注", example="电信项目1")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
 
 
 class ProjectUpdate(BaseModel):
     name: Optional[str] = Field(None, description="项目名称", example="电信项目")
-    remark: Optional[str] = Field(None, description="电信项目1")
+    remark: Optional[str] = Field(None, description="备注", example="电信项目1")

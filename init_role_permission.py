@@ -63,6 +63,11 @@ PERMISSIONS_LIST = [
     {"code": "company:read", "name": "外包公司详情", "description": "外包公司详情"},
     {"code": "company:update", "name": "修改外包公司", "description": "修改外包公司"},
     {"code": "company:delete", "name": "删除外包公司", "description": "删除外包公司"},
+    {"code": "tenant:add", "name": "创建组织", "description": "创建组织"},
+    {"code": "tenant:list", "name": "组织列表", "description": "组织列表"},
+    {"code": "tenant:read", "name": "组织详情", "description": "组织详情"},
+    {"code": "tenant:update", "name": "组织修改", "description": "组织修改"},
+    {"code": "tenant:delete", "name": "删除组织", "description": "删除组织"},
 ]
 
 # 要创建的角色列表

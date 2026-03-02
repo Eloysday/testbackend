@@ -17,6 +17,7 @@ from app.models.sub_task import SubTask
 from app.models.data import Data
 from app.models.scene import Scene
 from app.models.company import Company
+from app.models.tenant import Tenant
 from app.api.v1 import (
     auth,
     workstation,
@@ -31,6 +32,7 @@ from app.api.v1 import (
     statistics,
     scene,
     company,
+    tenant,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -63,6 +65,7 @@ async def lifespan(app: FastAPI):
             Data,
             Scene,
             Company,
+            Tenant,
         ],
     )
     logger.info("Database initialized.")
@@ -103,6 +106,7 @@ app.include_router(user.router, prefix="/api/v1")
 app.include_router(role.router, prefix="/api/v1")
 app.include_router(permission.router, prefix="/api/v1")
 app.include_router(user_admin.router, prefix="/api/v1")
+app.include_router(tenant.router, prefix="/api/v1")
 app.include_router(project.router, prefix="/api/v1")
 app.include_router(workstation.router, prefix="/api/v1")
 app.include_router(scene.router, prefix="/api/v1")

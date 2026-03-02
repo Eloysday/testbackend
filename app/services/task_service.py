@@ -6,6 +6,7 @@ from app.models.task import (
 )
 from app.models.project import Project
 from app.schemas.response import PaginationModel
+from app.services.sub_task_service import SubTaskService
 from app.schemas.task_schema import (
     TaskCreate,
     TaskRead,
@@ -48,7 +49,7 @@ class TaskService:
             return None
 
         project = await Project.get(task.project_id)
-        sub_tasks = await TaskService.list_subtasks(task_id)
+        sub_tasks = await SubTaskService.list_subtasks(task_id)
         return TaskRead(
             **task.model_dump(exclude_none=True),
             project_name=project.name if project else None,

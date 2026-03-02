@@ -29,6 +29,9 @@ class Data(Document):
     sub_task_id: PydanticObjectId = Field(..., description="归属子任务id")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     user: str = Field(..., description="采集员邮箱")
+    data_type: str = Field(
+        default="UMI", description="数据类型(UMI,...)", example="UMI"
+    )
     workstation: str = Field(..., description="工位号")
     computer_sn: Optional[str] = Field(None, description="")
 
