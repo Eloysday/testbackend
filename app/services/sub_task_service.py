@@ -418,6 +418,7 @@ class SubTaskService:
                 "手动评级": t.subtask.manual_performance_level,
                 "绩效基数": t.subtask.performance_base,
                 "目标采集数": t.subtask.data_count,
+                "已采集": t.subtask.current_data_count,
                 "已通过": t.subtask.current_pass_data_count,
                 "通过率": await SubTaskService.cacu_pass_pecent(
                     t.subtask.current_pass_data_count, t.subtask.current_data_count
