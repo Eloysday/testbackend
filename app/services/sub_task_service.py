@@ -369,6 +369,26 @@ class SubTaskService:
         return {"copied_count": copied_count}
 
     @staticmethod
+    async def cacu_auto_performance_level(
+        current_pass_data_count: int, data_count: int
+    ) -> str:
+        if data_count == 0:
+            return "E"
+        delta_pecent = (current_pass_data_count - data_count) / data_count
+        if delta_pecent >= 0:
+            return "A+"
+        elif delta_pecent >= -0.1:
+            return "A"
+        elif delta_pecent >= -0.2:
+            return "B"
+        elif delta_pecent >= -0.3:
+            return "C"
+        elif delta_pecent >= -0.4:
+            return "D"
+        else:
+            return "E"
+
+    @staticmethod
     async def export_subtask(target_date: date) -> list:
         subtasks = await SubTaskService.list_sub_tasks_detail(start_date=target_date)
         rows = []
@@ -378,11 +398,14 @@ class SubTaskService:
                 "工位": t.subtask.workstation,
                 "主机": t.subtask.computer_sn,
                 "任务ID": t.task.out_task_id,
-                "场景": t.task.scene_type,
+                "场景": t.task.scene_name,
                 "任务名": t.task.name,
                 "手臂数量": t.task.arm_count,
                 "采集时长": t.task.time_limit,
                 "优先级": t.task.priority,
+                "自动评级": await SubTaskService.cacu_auto_performance_level(
+                    t.subtask.current_pass_data_count, t.subtask.data_count
+                ),
                 "手动评级": t.subtask.manual_performance_level,
                 "绩效基数": t.subtask.performance_base,
                 "目标采集数": t.subtask.data_count,
