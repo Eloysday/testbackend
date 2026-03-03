@@ -20,7 +20,6 @@ import asyncio
 import io
 from app.core.translate import translate_text
 import numpy as np
-import re
 
 
 class TaskService:
@@ -276,7 +275,6 @@ class TaskService:
                     failed_rows.append(row)
                 else:
                     en_name = await asyncio.to_thread(translate_text, row["name"])
-                    en_name = re.sub(r"[^\w]", "", en_name.replace(" ", "_"))
                     task_data = {
                         "out_task_id": row["taskid"],
                         "name": row["name"],
