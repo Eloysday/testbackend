@@ -5,6 +5,7 @@ BASE_URL = "http://127.0.0.1:8001/api/v1"
 LOGIN_URL = f"{BASE_URL}/auth/login"
 PERMISSION_URL = f"{BASE_URL}/permission/"
 ROLE_URL = f"{BASE_URL}/role/"
+SCENE_URL = f"{BASE_URL}/scene/"
 
 LOGIN_DATA = {"username": "lumos@lumosbot.tech", "password": "lumos123"}
 
@@ -124,6 +125,14 @@ ROLES_LIST = [
     },
 ]
 
+SCENE_LIST = [
+    {"code": "O", "name": "办公室场景"},
+    {"code": "H", "name": "家政场景"},
+    {"code": "L", "name": "实验室场景"},
+    {"code": "F", "name": "工业场景"},
+    {"code": "K", "name": "厨房"},
+]
+
 
 def login():
     """登录并获取访问令牌"""
@@ -219,6 +228,24 @@ def create_roles(token):
             print(f"  -> 失败: 无法创建角色 {role_data['name']}")
 
 
+def create_scenes(token):
+    """创建场景"""
+    print("\n开始创建场景...")
+    for scene_data in SCENE_LIST:
+        print(f"正在创建场景: {scene_data['code']} {scene_data['name']}")
+        response = make_authenticated_request(
+            SCENE_URL, method="POST", json_data=scene_data, token=token
+        )
+        if response:
+            try:
+                resp_json = response.json()
+                print(f"  -> 成功: {resp_json}")
+            except json.JSONDecodeError:
+                print(f"  -> 成功: 服务器返回非 JSON 格式内容 - {response.text}")
+        else:
+            print(f"  -> 失败: 无法创建场景 {scene_data['name']}")
+
+
 def main():
     """主函数"""
     token = login()
@@ -229,6 +256,7 @@ def main():
     # 使用获取到的 token 创建权限和角色
     create_permissions(token)
     create_roles(token)
+    create_scenes(token)
 
     print("\n初始化完成。")
 
