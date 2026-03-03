@@ -13,6 +13,7 @@ from app.schemas.response import PaginationModel
 from datetime import datetime
 from app.core.logging_config import logger
 from fastapi import HTTPException, status
+from natsort import natsorted
 
 
 class WorkstationService:
@@ -67,8 +68,9 @@ class WorkstationService:
             .sort([("sn", 1)])
             .to_list()
         )
+        sorted_docs = natsorted(docs, key=lambda x: x.sn)
         items: List[WorkstationRead] = [
-            WorkstationRead.model_validate(doc) for doc in docs
+            WorkstationRead.model_validate(doc) for doc in sorted_docs
         ]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
@@ -91,11 +93,12 @@ class WorkstationService:
             await Workstation.find(filter_dict)
             .skip(size * (current - 1))
             .limit(size)
-            .sort([("created_at", -1)])
+            .sort([("sn", 1)])
             .to_list()
         )
+        sorted_docs = natsorted(docs, key=lambda x: x.sn)
         items: List[WorkstationTinyOut] = [
-            WorkstationTinyOut.model_validate(doc) for doc in docs
+            WorkstationTinyOut.model_validate(doc) for doc in sorted_docs
         ]
         return PaginationModel(total=total, current=current, size=size, items=items)
 

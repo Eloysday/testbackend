@@ -33,11 +33,13 @@ makefun==1.16.0
 markdown-it-py==4.0.0
 mdurl==0.1.2
 motor==3.7.1
+natsort==8.4.0
 nodeenv==1.9.1
 numpy==2.2.6
 openpyxl==3.1.5
 packaging==25.0
 pandas==2.3.3
+pipdeptree==2.30.0
 platformdirs==4.5.1
 pre_commit==4.5.0
 pwdlib==0.2.1
