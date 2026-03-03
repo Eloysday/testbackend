@@ -15,6 +15,12 @@ from app.schemas.task_schema import (
 )
 from datetime import datetime
 from app.core.logging_config import logger
+import pandas as pd
+import asyncio
+import io
+from app.core.translate import translate_text
+import numpy as np
+import re
 
 
 class TaskService:
@@ -255,3 +261,39 @@ class TaskService:
             return False
         await task.set({"status": "DELETE"})
         return True
+
+    @staticmethod
+    async def import_tasks_from_excel(file_content: bytes) -> List[dict]:
+        df = pd.read_excel(io.BytesIO(file_content)).replace({np.nan: None})
+        failed_rows = []
+        for row in df.to_dict(orient="records"):
+            try:
+                out_task_id = row.get("taskid")
+                if out_task_id is None:
+                    failed_rows.append(row)
+                    continue
+                if await TaskService.out_task_id_is_exist(out_task_id):
+                    failed_rows.append(row)
+                else:
+                    en_name = await asyncio.to_thread(translate_text, row["name"])
+                    en_name = re.sub(r"[^\w]", "", en_name.replace(" ", "_"))
+                    task_data = {
+                        "out_task_id": row["taskid"],
+                        "name": row["name"],
+                        "en_name": en_name,
+                        "remark": row.get("remark", ""),
+                        "project_id": row["project_id"],
+                        "time_limit": row["time_limit"],
+                        "data_count": row["data_count"],
+                        "priority": row["priority"],
+                        "expected_day_count": row["expected_day_count"],
+                        "scene_type": row["scene_type"],
+                        "device_type": row["device_type"],
+                        "arm_count": row["arm_count"],
+                    }
+                    t = TaskCreate(**task_data)
+                    await TaskService.create_task(t)
+            except Exception as e:
+                logger.error(e)
+                failed_rows.append(row)
+        return failed_rows
