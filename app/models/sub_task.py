@@ -15,7 +15,7 @@ class SubTask(Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     data_count: int = Field(..., description="需要采集的数据条数", example="400")
-    user: str = Field(..., description="数采员邮箱", example="xxx@qq.com")
+    user: Optional[str] = Field(None, description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     start_date: date = Field(default_factory=date.today)
