@@ -1,1 +1,0 @@
-import{h as s,b as t}from"./index-Bq5zv6o7.js";const a=(e=void 0)=>s.request("get",t("v1/scene/"),{params:e}),o=e=>s.request("post",t("v1/scene/"),{data:e}),r=(e,c)=>s.request("put",t("v1/scene/"+e),{data:c}),d=e=>s.request("delete",t("v1/scene/"+e));export{o as a,d,a as g,r as u};
