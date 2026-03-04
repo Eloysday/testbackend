@@ -21,6 +21,7 @@ class DataCreate(BaseModel):
     data_type: str = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
+    status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
 
 
 class DataRead(BaseModel):
@@ -62,3 +63,4 @@ class DataRead(BaseModel):
     data_type: Optional[str] = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
+    status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")

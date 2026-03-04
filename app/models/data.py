@@ -49,6 +49,7 @@ class Data(Document):
         example="PASS",
     )
     project_id: Optional[PydanticObjectId] = Field(None, description="归属项目id")
+    status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
 
     class Settings:
         name = "data"

@@ -19,6 +19,7 @@ class StatisticsService:
         end_date: Optional[date] = None,
     ) -> StatisticsInfo:
         filter_conditions = {}
+        filter_conditions["status"] = {"$ne": "DELETE"}
 
         if target_date is not None:
             start_of_day = datetime.combine(
@@ -104,7 +105,8 @@ class StatisticsService:
         )
 
         filter_conditions = {
-            "created_at": {"$gte": start_datetime, "$lt": end_datetime}
+            "created_at": {"$gte": start_datetime, "$lt": end_datetime},
+            "status": {"$ne": "DELETE"},
         }
 
         pipeline = [
