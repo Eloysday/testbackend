@@ -9,7 +9,7 @@ from app.models.task import DeviceType
 class SubTaskCreate(BaseModel):
     remark: Optional[str] = Field(None, description="问题记录")
     task_id: PydanticObjectId = Field(..., description="归属任务id")
-    data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    data_count: int = Field(..., description="需要采集的数据条数", example=1000)
     user: Optional[str] = Field(None, description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")
     computer_sn: str = Field(..., description="主机号", example="s01")

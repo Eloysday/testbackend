@@ -125,4 +125,4 @@ class TaskUpdate(BaseModel):
 class SubTaskWithDetails(BaseModel):
     task: TaskRead
     subtask: SubTaskRead
-    user: UserRead
+    user: Optional[UserRead] = Field(None)

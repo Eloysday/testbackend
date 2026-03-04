@@ -19,6 +19,7 @@ from datetime import date
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
+from app.api.v1.auth import current_active_user
 
 router = APIRouter(prefix="/subtask", tags=["任务排期"])
 
@@ -153,10 +154,11 @@ async def export_data(
     response_model=ResponseModel[list[TaskWithDetails]],
 )
 async def list_today_tasks(
+    workstation: str = Query(..., description="工位sn", example="1"),
     user=Depends(require_permissions("subtask:read")),
 ):
     try:
-        data = await SubTaskService.list_today_tasks(user.email)
+        data = await SubTaskService.list_today_tasks(workstation, user.email)
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -172,7 +174,7 @@ async def list_today_tasks(
 async def update_task(
     subtask_id: PydanticObjectId = Path(
         ...,
-        description="子任务id",
+        description="排期id",
         example="64b2f9a8d65f9a0012345678",
     ),
     data: SubTaskUpdate = Body(
@@ -182,6 +184,31 @@ async def update_task(
 ):
     try:
         task = await SubTaskService.update_subtask(subtask_id, data)
+        return ResponseModel.ok(task)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/accept/{subtask_id}",
+    summary="接排期",
+    description="采集员接受指定排期",
+    response_model=ResponseModel[SubTaskRead],
+)
+async def accept_sub_task(
+    subtask_id: PydanticObjectId = Path(
+        ...,
+        description="排期id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(current_active_user),
+):
+    try:
+        task = await SubTaskService.update_subtask(
+            subtask_id, SubTaskUpdate(user=user.email)
+        )
         return ResponseModel.ok(task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

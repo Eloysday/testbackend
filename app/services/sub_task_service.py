@@ -38,14 +38,19 @@ class SubTaskService:
                     "as": "user_info",
                 }
             },
-            {"$unwind": "$user_info"},
+            {"$set": {"user_info": {"$arrayElemAt": ["$user_info", 0]}}},
             {
                 "$addFields": {
                     "id": "$_id",
                     "user_name": "$user_info.nickname",
                 }
             },
-            {"$project": {"_id": 0}},
+            {
+                "$project": {
+                    "_id": 0,
+                    "user_info": 0,
+                }
+            },
         ]
         return await SubTask.aggregate(pipeline).to_list()
 
@@ -63,22 +68,22 @@ class SubTaskService:
             ),
             "status": {"$ne": "DELETE"},
         }
-        if complete is True:
-            expr_condition = {"$gte": ["$current_pass_data_count", "$data_count"]}
+
+        if complete is not None:
+            expr_condition = {
+                "$gte" if complete else "$lt": [
+                    "$current_pass_data_count",
+                    "$data_count",
+                ]
+            }
             if "$expr" in match_conditions:
-                existing_expr = match_conditions["$expr"]
-                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
-            else:
-                match_conditions["$expr"] = expr_condition
-        elif complete is False:
-            expr_condition = {"$lt": ["$current_pass_data_count", "$data_count"]}
-            if "$expr" in match_conditions:
-                existing_expr = match_conditions["$expr"]
-                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
+                match_conditions["$expr"] = {
+                    "$and": [match_conditions["$expr"], expr_condition]
+                }
             else:
                 match_conditions["$expr"] = expr_condition
 
-        pipeline = [
+        pipeline: list[dict] = [
             {"$match": match_conditions},
             {
                 "$lookup": {
@@ -89,100 +94,115 @@ class SubTaskService:
                 }
             },
             {"$unwind": "$task_doc"},
-            {"$match": {"task_doc.project_id": project_id}}
-            if project_id
-            else {"$match": {}},
-            {"$match": {"task_doc.priority": priority}} if priority else {"$match": {}},
-            {
-                "$lookup": {
-                    "from": "user",
-                    "localField": "user",
-                    "foreignField": "email",
-                    "as": "user_doc",
-                }
-            },
-            {"$unwind": "$user_doc"},
-            {
-                "$lookup": {
-                    "from": "scene",
-                    "localField": "task_doc.scene_type",
-                    "foreignField": "code",
-                    "as": "scene_info",
-                }
-            },
-            {"$unwind": "$scene_info"},
-            {
-                "$project": {
-                    "subtask": {
-                        "id": "$_id",
-                        "task_id": "$task_id",
-                        "remark": "$remark",
-                        "created_at": "$created_at",
-                        "updated_at": "$updated_at",
-                        "data_count": "$data_count",
-                        "user": "$user",
-                        "workstation": "$workstation",
-                        "computer_sn": "$computer_sn",
-                        "start_date": "$start_date",
-                        "status": "$status",
-                        "bgs": "$bgs",
-                        "manual_performance_level": "$manual_performance_level",
-                        "current_data_count": "$current_data_count",
-                        "current_pass_data_count": "$current_pass_data_count",
-                        "current_data_duration": "$current_data_duration",
-                        "current_pass_data_duration": "$current_pass_data_duration",
-                    },
-                    "task": {
-                        "id": "$task_doc._id",
-                        "project_id": "$task_doc.project_id",
-                        "scene_type": "$task_doc.scene_type",
-                        "scene_name": "$scene_info.name",
-                        "device_type": "$task_doc.device_type",
-                        "out_task_id": "$task_doc.out_task_id",
-                        "name": "$task_doc.name",
-                        "en_name": "$task_doc.en_name",
-                        "remark": "$task_doc.remark",
-                        "arm_count": "$task_doc.arm_count",
-                        "video_id": "$task_doc.video_id",
-                        "created_at": "$task_doc.created_at",
-                        "updated_at": "$task_doc.updated_at",
-                        "time_limit": "$task_doc.time_limit",
-                        "data_count": "$task_doc.data_count",
-                        "priority": "$task_doc.priority",
-                        "expected_day_count": "$task_doc.expected_day_count",
-                        "status": "$task_doc.status",
-                        "current_data_count": "$task_doc.current_data_count",
-                        "current_pass_data_count": "$task_doc.current_pass_data_count",
-                        "current_data_duration": "$task_doc.current_data_duration",
-                        "current_pass_data_duration": "$task_doc.current_pass_data_duration",
-                    },
-                    "user": {
-                        "id": "$user_doc._id",
-                        "email": "$user_doc.email",
-                        "nickname": "$user_doc.nickname",
-                        "phone": "$user_doc.phone",
-                        "avatar": "$user_doc.avatar",
-                    },
-                    "_id": 0,
-                }
-            },
-            {"$sort": {"subtask.workstation": 1}},
         ]
 
-        results = await SubTask.aggregate(pipeline).to_list()
+        if project_id is not None:
+            pipeline.append({"$match": {"task_doc.project_id": project_id}})
+        if priority is not None:
+            pipeline.append({"$match": {"task_doc.priority": priority}})
 
+        pipeline.extend(
+            [
+                {
+                    "$lookup": {
+                        "from": "user",
+                        "localField": "user",
+                        "foreignField": "email",
+                        "as": "user_doc",
+                    }
+                },
+                {
+                    "$lookup": {
+                        "from": "scene",
+                        "localField": "task_doc.scene_type",
+                        "foreignField": "code",
+                        "as": "scene_info",
+                    }
+                },
+                {
+                    "$project": {
+                        "subtask": {
+                            "id": "$_id",
+                            "task_id": "$task_id",
+                            "remark": "$remark",
+                            "created_at": "$created_at",
+                            "updated_at": "$updated_at",
+                            "data_count": "$data_count",
+                            "user": "$user",
+                            "workstation": "$workstation",
+                            "computer_sn": "$computer_sn",
+                            "start_date": "$start_date",
+                            "status": "$status",
+                            "bgs": "$bgs",
+                            "manual_performance_level": "$manual_performance_level",
+                            "current_data_count": "$current_data_count",
+                            "current_pass_data_count": "$current_pass_data_count",
+                            "current_data_duration": "$current_data_duration",
+                            "current_pass_data_duration": "$current_pass_data_duration",
+                        },
+                        "task": {
+                            "id": "$task_doc._id",
+                            "project_id": "$task_doc.project_id",
+                            "scene_type": "$task_doc.scene_type",
+                            "scene_name": {"$arrayElemAt": ["$scene_info.name", 0]},
+                            "device_type": "$task_doc.device_type",
+                            "out_task_id": "$task_doc.out_task_id",
+                            "name": "$task_doc.name",
+                            "en_name": "$task_doc.en_name",
+                            "remark": "$task_doc.remark",
+                            "arm_count": "$task_doc.arm_count",
+                            "video_id": "$task_doc.video_id",
+                            "created_at": "$task_doc.created_at",
+                            "updated_at": "$task_doc.updated_at",
+                            "time_limit": "$task_doc.time_limit",
+                            "data_count": "$task_doc.data_count",
+                            "priority": "$task_doc.priority",
+                            "expected_day_count": "$task_doc.expected_day_count",
+                            "status": "$task_doc.status",
+                            "current_data_count": "$task_doc.current_data_count",
+                            "current_pass_data_count": "$task_doc.current_pass_data_count",
+                            "current_data_duration": "$task_doc.current_data_duration",
+                            "current_pass_data_duration": "$task_doc.current_pass_data_duration",
+                        },
+                        "user": {
+                            "$cond": {
+                                "if": {"$gt": [{"$size": "$user_doc"}, 0]},
+                                "then": {
+                                    "id": {
+                                        "$toString": {
+                                            "$arrayElemAt": ["$user_doc._id", 0]
+                                        }
+                                    },
+                                    "email": {"$arrayElemAt": ["$user_doc.email", 0]},
+                                    "nickname": {
+                                        "$arrayElemAt": ["$user_doc.nickname", 0]
+                                    },
+                                    "phone": {"$arrayElemAt": ["$user_doc.phone", 0]},
+                                    "avatar": {"$arrayElemAt": ["$user_doc.avatar", 0]},
+                                },
+                                "else": None,
+                            }
+                        },
+                        "_id": 0,
+                    }
+                },
+                {"$sort": {"subtask.workstation": 1}},
+            ]
+        )
+
+        results = await SubTask.aggregate(pipeline).to_list()
         return [SubTaskWithDetails.model_validate(r) for r in results]
 
     # 采集员查询今日任务, 只查找今天的排期
     @staticmethod
-    async def list_today_tasks(email: str) -> list[TaskWithDetails]:
+    async def list_today_tasks(workstation: str, email: str) -> list[TaskWithDetails]:
         pipeline = [
             {
                 "$match": {
                     "start_date": datetime.combine(
                         date.today(), datetime.min.time().replace(tzinfo=timezone.utc)
                     ),
-                    "user": email,
+                    "workstation": workstation,
                     "status": {"$ne": "DELETE"},
                 }
             },
