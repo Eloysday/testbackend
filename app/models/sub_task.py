@@ -10,7 +10,7 @@ class Bg(BaseModel):
 
 
 class SubTask(Document):
-    task_id: PydanticObjectId = Field(description="归属任务id")
+    task_id: PydanticObjectId = Field(..., description="归属任务id")
     remark: Optional[str] = Field(None, description="问题记录", example="问题记录")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -38,6 +38,7 @@ class SubTask(Document):
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
     class Settings:
         name = "sub_task"

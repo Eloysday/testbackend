@@ -8,6 +8,9 @@ from app.schemas.response import ResponseModel
 from app.services.statistics_service import StatisticsService
 from app.core.permissions import require_permissions
 from datetime import date
+from app.core.dal import get_tenant_id_or_None
+from typing import Optional
+from beanie import PydanticObjectId
 
 router = APIRouter(prefix="/statistics", tags=["数据统计"])
 
@@ -23,10 +26,14 @@ async def total(
     start_date: date = Query(None, description="指定起始日期", example="2026-01-22"),
     end_date: date = Query(None, description="指定截止日期", example="2026-01-29"),
     user=Depends(require_permissions("statistics:total")),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     try:
         data = await StatisticsService.get_statistics_by_date(
-            target_date=target_date, start_date=start_date, end_date=end_date
+            target_date=target_date,
+            start_date=start_date,
+            end_date=end_date,
+            tenant_id=tenant_id,
         )
         return ResponseModel.ok(data)
     except Exception as e:
@@ -42,11 +49,12 @@ async def total(
 async def daily_total(
     start_date: date = Query(..., description="指定起始日期", example="2026-01-22"),
     end_date: date = Query(..., description="指定截止日期", example="2026-01-29"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("statistics:daily_total")),
 ):
     try:
         data = await StatisticsService.get_daily_statistics(
-            start_date=start_date, end_date=end_date
+            start_date=start_date, end_date=end_date, tenant_id=tenant_id
         )
         return ResponseModel.ok(data)
     except Exception as e:
@@ -60,10 +68,11 @@ async def daily_total(
     response_model=ResponseModel[TaskProgressInfo],
 )
 async def task_progress(
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("statistics:daily_total")),
 ):
     try:
-        data = await StatisticsService.get_task_progress()
+        data = await StatisticsService.get_task_progress(tenant_id)
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

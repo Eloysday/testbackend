@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
 from app.api.v1.auth import current_active_user
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
 
 router = APIRouter(prefix="/subtask", tags=["任务排期"])
 
@@ -31,8 +32,13 @@ router = APIRouter(prefix="/subtask", tags=["任务排期"])
     response_model=ResponseModel[SubTaskRead],
     dependencies=[Depends(require_permissions("subtask:add"))],
 )
-async def create_subtask(data: SubTaskCreate):
+async def create_subtask(
+    data: SubTaskCreate,
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
     try:
+        if tenant_id:
+            data.tenant_id = tenant_id
         task = await SubTaskService.create_subtask(data)
         return ResponseModel.ok(task)
     except HTTPException as e:
@@ -60,10 +66,12 @@ async def list_sub_tasks(
     ),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
         data = await SubTaskService.list_sub_tasks_detail(
+            tenant_id=tenant_id,
             start_date=start_date,
             project_id=project_id,
             priority=priority,
@@ -84,10 +92,12 @@ async def filter_subtask(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
         data = await SubTaskService.filter_subtask(
+            tenant_id=tenant_id,
             current=current,
             size=size,
             kw=kw,
@@ -105,9 +115,11 @@ async def filter_subtask(
 )
 async def batch_copy_sub_tasks_by_date(
     request: CopyDateRangeRequest = Body(...),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:add")),
 ):
     r = await SubTaskService.batch_copy_sub_tasks_by_date(
+        tenant_id=tenant_id,
         from_date=request.from_date,
         to_date=request.to_date,
     )
@@ -122,10 +134,12 @@ async def batch_copy_sub_tasks_by_date(
 )
 async def export_data(
     target_date: date = Query(..., description="日期", example="2026-01-11"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
         rows = await SubTaskService.export_subtask(
+            tenant_id=tenant_id,
             target_date=target_date,
         )
         df = pd.DataFrame(rows)
@@ -155,10 +169,11 @@ async def export_data(
 )
 async def list_today_tasks(
     workstation: str = Query(..., description="工位sn", example="1"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:read")),
 ):
     try:
-        data = await SubTaskService.list_today_tasks(workstation, user.email)
+        data = await SubTaskService.list_today_tasks(tenant_id, workstation, user.email)
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

@@ -11,6 +11,8 @@ from datetime import date
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from typing import Optional
 
 router = APIRouter(prefix="/data", tags=["数据管理"])
 
@@ -21,8 +23,13 @@ router = APIRouter(prefix="/data", tags=["数据管理"])
     description="上传数据（采集端）。权限要求：`data:add`",
     response_model=ResponseModel[DataRead],
 )
-async def create_data(data: DataCreate, user=Depends(require_permissions("data:add"))):
+async def create_data(
+    data: DataCreate,
+    user=Depends(require_permissions("data:add")),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
     try:
+        data.tenant_id = tenant_id
         r = await DataService.create_data(data, user.email)
         return ResponseModel.ok(r)
     except HTTPException as e:
@@ -50,6 +57,7 @@ async def list_data(
     email: str = Query(None, description="采集员邮箱", example="xxx@qq.com"),
     scene_type: str = Query(None, description="场景", example="O"),
     user=Depends(require_permissions("data:list")),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     try:
         r = await DataService.list_data(
@@ -60,6 +68,7 @@ async def list_data(
             start_date=start_date,
             email=email,
             scene_type=scene_type,
+            tenant_id=tenant_id,
         )
         return ResponseModel.ok(r)
     except Exception as e:
@@ -76,11 +85,13 @@ async def export_data(
     target_date: date = Query(..., description="日期", example="2026-01-11"),
     workstation: str = Query(..., description="工位号", example="1"),
     user=Depends(require_permissions("data:list")),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
         rows = await DataService.export(
             target_date=target_date,
             workstation=workstation,
+            tenant_id=tenant_id,
         )
         df = pd.DataFrame(rows)
         output = io.BytesIO()

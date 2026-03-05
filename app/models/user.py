@@ -11,7 +11,8 @@ class User(BeanieBaseUser, Document):
     avatar: Optional[str] = Field(None, description="头像", example="ossid")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     roles: List[str] = Field(default_factory=list, description="拥有的角色列表")
-    company_id: Optional[PydanticObjectId] = Field(None, description="归属外包公司")
+    company_id: Optional[PydanticObjectId] = Field(None, description="归属外包公司id")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
     class Settings(BeanieBaseUser.Settings):
         name = "user"

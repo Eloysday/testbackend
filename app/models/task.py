@@ -30,7 +30,7 @@ class DeviceType(str, Enum):
 
 
 class Task(Document):
-    project_id: PydanticObjectId = Field(description="归属项目id")
+    project_id: PydanticObjectId = Field(..., description="归属项目id")
     scene_type: str = Field(..., description="场景代号")
     device_type: Optional[DeviceType] = Field(None, description="设备类型")
     out_task_id: Optional[str] = Field(
@@ -67,7 +67,8 @@ class Task(Document):
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
     class Settings:
         name = "task"
-        indexes = ["project_id", "created_at", "priority", "group_id"]
+        indexes = ["project_id", "created_at", "priority"]

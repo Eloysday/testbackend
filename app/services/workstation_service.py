@@ -19,7 +19,10 @@ from natsort import natsorted
 class WorkstationService:
     @staticmethod
     async def create_workstation(workstation_data: WorkstationCreate) -> Workstation:
-        exist = await Workstation.find_one(Workstation.sn == workstation_data.sn)
+        exist = await Workstation.find_one(
+            Workstation.sn == workstation_data.sn,
+            Workstation.tenant_id == workstation_data.tenant_id,
+        )
         if exist:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -44,16 +47,21 @@ class WorkstationService:
         return WorkstationRead.model_validate(workstation)
 
     @staticmethod
-    async def get_workstation_by_sn(sn: str) -> Optional[Workstation]:
-        return await Workstation.find_one(Workstation.sn == sn)
+    async def get_workstation_by_sn(
+        sn: str, tenant_id: PydanticObjectId
+    ) -> Optional[Workstation]:
+        return await Workstation.find_one(
+            Workstation.sn == sn, Workstation.tenant_id == tenant_id
+        )
 
     @staticmethod
     async def list_workstations(
+        tenant_id: PydanticObjectId,
         size: int = 20,
         current: int = 1,
         kw: str = "",
     ) -> PaginationModel[WorkstationRead]:
-        filter_dict: dict = {}
+        filter_dict: dict = {"tenant_id": tenant_id}
         if kw.strip():
             filter_dict["$or"] = [
                 {"name": {"$regex": kw.strip(), "$options": "i"}},
@@ -76,11 +84,12 @@ class WorkstationService:
 
     @staticmethod
     async def filter_workstations(
+        tenant_id: PydanticObjectId,
         size: int = 20,
         current: int = 1,
         kw: str = "",
     ) -> PaginationModel[WorkstationTinyOut]:
-        filter_dict: dict = {}
+        filter_dict: dict = {"tenant_id": tenant_id}
 
         if kw.strip():
             filter_dict["$or"] = [

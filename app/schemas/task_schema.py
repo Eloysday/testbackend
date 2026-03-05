@@ -24,6 +24,7 @@ class TaskCreate(BaseModel):
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class TaskRead(BaseModel):
@@ -77,6 +78,7 @@ class TaskRead(BaseModel):
         description="示例视频, 最终访问地址：http://<ip:port>/videos/<video_id>",
         example="video_d1fb8529-b138-4335-b5ad-7b68d872fe88.mp4",
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class TaskTinyOut(BaseModel):
@@ -98,6 +100,7 @@ class TaskTinyOut(BaseModel):
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class TaskUpdate(BaseModel):

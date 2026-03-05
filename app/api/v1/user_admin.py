@@ -11,8 +11,9 @@ from app.services.user_service import UserService
 from app.core.permissions import require_permissions
 from app.api.v1.auth import get_user_manager, UserManager
 from app.schemas.response import ResponseModel, PaginationModel
-from typing import List
+from typing import List, Optional
 from beanie import PydanticObjectId
+from app.core.dal import get_user_tenant_id_or_None, get_tenant_id_or_None
 
 router = APIRouter(prefix="/admin/user", tags=["管理员账户管理"])
 
@@ -25,8 +26,12 @@ router = APIRouter(prefix="/admin/user", tags=["管理员账户管理"])
     dependencies=[Depends(require_permissions("user:add"))],
 )
 async def admin_create_user(
-    data: UserCreate, user_manager: UserManager = Depends(get_user_manager)
+    data: UserCreate,
+    user_manager: UserManager = Depends(get_user_manager),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_user_tenant_id_or_None),
 ):
+    if tenant_id:
+        data.tenant_id = tenant_id
     user = await UserService.admin_create_user(data, user_manager)
     return ResponseModel.ok(user)
 
@@ -109,11 +114,16 @@ async def list_users(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("user:list")),
 ):
     try:
         data = await UserService.list(
-            size=size, current=current, kw=kw, is_superuser=user.is_superuser
+            size=size,
+            current=current,
+            kw=kw,
+            is_superuser=user.is_superuser,
+            tenant_id=tenant_id,
         )
         return ResponseModel.ok(data)
     except Exception as e:

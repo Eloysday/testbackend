@@ -14,7 +14,9 @@ from app.schemas.company_schema import (
 class CompanyService:
     @staticmethod
     async def create_company(data: CompanyCreate) -> Company:
-        existing = await Company.find_one(Company.name == data.name)
+        existing = await Company.find_one(
+            Company.name == data.name, Company.tenant_id == data.tenant_id
+        )
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,  # 或 400
@@ -35,9 +37,10 @@ class CompanyService:
 
     @staticmethod
     async def list_companys(
-        size: int = 20, current: int = 1, kw: str = ""
+        tenant_id: PydanticObjectId, size: int = 20, current: int = 1, kw: str = ""
     ) -> PaginationModel[CompanyRead]:
         filter_dict: dict = {}
+        filter_dict["tenant_id"] = tenant_id
         if kw.strip():
             filter_dict["$or"] = [
                 {"name": {"$regex": kw.strip(), "$options": "i"}},

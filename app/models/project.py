@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
-from beanie import Document
+from beanie import Document, PydanticObjectId
 from pydantic import Field
 
 
@@ -12,6 +12,7 @@ class Project(Document):
     status: Optional[str] = Field(
         default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
     class Settings:
         name = "project"

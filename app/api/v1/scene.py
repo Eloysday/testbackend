@@ -7,6 +7,10 @@ from app.schemas.scene_schema import (
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.scene_service import SceneService
 from app.core.permissions import require_permissions
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from beanie import PydanticObjectId
+from typing import Optional
+from app.core.logging_config import logger
 
 router = APIRouter(prefix="/scene", tags=["场景管理"])
 
@@ -18,8 +22,14 @@ router = APIRouter(prefix="/scene", tags=["场景管理"])
     response_model=ResponseModel[SceneRead],
     dependencies=[Depends(require_permissions("scene:add"))],
 )
-async def create_scene(data: SceneCreate):
+async def create_scene(
+    data: SceneCreate,
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
     try:
+        if tenant_id:
+            data.tenant_id = tenant_id
+        logger.info(f"tenant_id {tenant_id}")
         perm = await SceneService.create_scene(data)
         return ResponseModel.ok(perm)
     except Exception as e:
@@ -37,30 +47,34 @@ async def list_scenes(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="create"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
-        perms = await SceneService.list_scenes(size=size, current=current, kw=kw)
+        perms = await SceneService.list_scenes(
+            tenant_id=tenant_id, size=size, current=current, kw=kw
+        )
         return ResponseModel.ok(perms)
     except Exception as e:
         return ResponseModel.err(str(e))
 
 
 @router.get(
-    "/{code}",
+    "/{scene_id}",
     summary="场景详情",
     description="根据指定场景代号返回场景所有信息。场景要求：`scene:read`",
     response_model=ResponseModel[SceneRead],
     dependencies=[Depends(require_permissions("scene:read"))],
 )
 async def get_scene(
-    code: str = Path(
+    scene_id: PydanticObjectId = Path(
         ...,
-        description="场景代号",
-        example="O",
+        description="场景id",
+        example="64b2f9a8d65f9a0012345678",
     ),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
-        perm = await SceneService.get_scene_by_code(code)
+        perm = await SceneService.get_scene(scene_id)
         if not perm:
             return ResponseModel.err("场景未找到")
         return ResponseModel.ok(perm)
@@ -69,17 +83,17 @@ async def get_scene(
 
 
 @router.put(
-    "/{code}",
+    "/{scene_id}",
     summary="修改场景信息",
     description="修改指定场景信息。场景要求：`scene:update`",
     response_model=ResponseModel[SceneRead],
     dependencies=[Depends(require_permissions("scene:update"))],
 )
 async def update_scene(
-    code: str = Path(
+    scene_id: PydanticObjectId = Path(
         ...,
-        description="场景代号",
-        example="O",
+        description="场景id",
+        example="64b2f9a8d65f9a0012345678",
     ),
     data: SceneUpdate = Body(
         ...,
@@ -87,7 +101,7 @@ async def update_scene(
     ),
 ):
     try:
-        updated = await SceneService.update_scene(code, data)
+        updated = await SceneService.update_scene(scene_id, data)
         if not updated:
             return ResponseModel.err("场景未找到")
         return ResponseModel.ok(updated)
@@ -96,21 +110,21 @@ async def update_scene(
 
 
 @router.delete(
-    "/{code}",
+    "/{scene_id}",
     summary="删除场景",
     description="删除指定场景。场景要求：`scene:delete`",
     response_model=ResponseModel[dict],
     dependencies=[Depends(require_permissions("scene:delete"))],
 )
 async def delete_scene(
-    code: str = Path(
+    scene_id: PydanticObjectId = Path(
         ...,
-        description="场景代号",
-        example="O",
+        description="场景id",
+        example="64b2f9a8d65f9a0012345678",
     ),
 ):
     try:
-        ok = await SceneService.delete_scene(code)
+        ok = await SceneService.delete_scene(scene_id)
         if not ok:
             return ResponseModel.err("场景未找到")
         return ResponseModel.ok({"deleted": True})

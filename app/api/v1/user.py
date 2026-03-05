@@ -5,6 +5,7 @@ from app.api.v1.auth import get_user_manager, UserManager, current_active_user
 from app.schemas.response import ResponseModel
 from app.models.user import User
 from app.models.role import Role
+from app.models.tenant import Tenant
 
 router = APIRouter(prefix="/user", tags=["用户"])
 
@@ -28,7 +29,9 @@ async def get_profile(user: User = Depends(current_active_user)):
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
-
+        tenant = None
+        if user.tenant_id:
+            tenant = await Tenant.get(user.tenant_id)
         profile = UserProfile(
             id=user.id,
             email=user.email,
@@ -39,6 +42,8 @@ async def get_profile(user: User = Depends(current_active_user)):
             created_at=user.created_at,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
+            tenant_id=user.tenant_id,
+            tenant_name=tenant.name if tenant else None,
         )
         return ResponseModel.ok(profile)
     except Exception as e:

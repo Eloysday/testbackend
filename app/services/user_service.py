@@ -5,6 +5,7 @@ from app.schemas.user_schema import UserCreate, UserRead, AdminUpdateUserRequest
 from fastapi import HTTPException, status
 from app.api.v1.auth import UserManager
 from app.schemas.response import PaginationModel
+from beanie import PydanticObjectId
 
 
 class UserService:
@@ -56,11 +57,17 @@ class UserService:
 
     @staticmethod
     async def list(
-        size: int = 20, current: int = 1, kw: str = "", is_superuser: bool = False
+        size: int = 20,
+        current: int = 1,
+        kw: str = "",
+        is_superuser: bool = False,
+        tenant_id: PydanticObjectId = None,
     ) -> PaginationModel[UserRead]:
         match_conditions: dict = {}
         if not is_superuser:
             match_conditions["is_superuser"] = False
+        if tenant_id:
+            match_conditions["tenant_id"] = tenant_id
         if kw.strip():
             match_conditions["$or"] = [
                 {"email": {"$regex": kw.strip(), "$options": "i"}},

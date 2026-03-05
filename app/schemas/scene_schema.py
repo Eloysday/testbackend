@@ -7,6 +7,7 @@ from beanie import PydanticObjectId
 class SceneBase(BaseModel):
     code: str = Field(..., description="场景代码")
     name: str = Field(..., description="场景名称")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class SceneCreate(SceneBase):

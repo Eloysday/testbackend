@@ -18,6 +18,7 @@ class SubTaskCreate(BaseModel):
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class SubTaskRead(BaseModel):
@@ -52,6 +53,7 @@ class SubTaskRead(BaseModel):
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class SubTaskUpdate(BaseModel):

@@ -10,6 +10,7 @@ class WorkstationCreate(BaseModel):
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
     computer_sn: str = Field(..., description="主机号", example="s01")
     remark: Optional[str] = Field(None, description="工位备注")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 # 更新工位信息
@@ -33,6 +34,7 @@ class WorkstationRead(BaseModel):
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     created_at: datetime = Field(..., description="创建时间")
     remark: Optional[str] = Field(None, description="工位备注")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class WorkstationTinyOut(BaseModel):
