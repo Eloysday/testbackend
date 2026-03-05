@@ -74,6 +74,33 @@ PERMISSIONS_LIST = [
 # 要创建的角色列表
 ROLES_LIST = [
     {
+        "code": "lumos_manager",
+        "name": "鹿明管理员",
+        "description": "鹿明管理员",
+        "permissions": [
+            "project:list",
+            "project:read",
+            "user:list",
+            "workstation:list",
+            "workstation:read",
+            "task:list",
+            "task:read",
+            "subtask:list",
+            "subtask:read",
+            "data:list",
+            "data:read",
+            "statistics:total",
+            "statistics:daily_total",
+            "role:list",
+            "scene:list",
+            "scene:read",
+            "company:list",
+            "company:read",
+            "tenant:list",
+            "tenant:read",
+        ],
+    },
+    {
         "code": "manager",
         "name": "管理员",
         "description": "数采管理员",
