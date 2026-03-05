@@ -53,7 +53,7 @@ for collection in "${TARGET_COLLECTIONS[@]}"; do
     echo "处理集合: $collection"
 
     # 检查集合是否存在且有数据
-    COUNT=$(docker compose -f compose.dev.yaml exec $CONTAINER_NAME mongosh $DATABASE --quiet --eval '
+    COUNT=$(docker compose exec $CONTAINER_NAME mongosh $DATABASE --quiet --eval '
         db.'$collection'.countDocuments({})
     ')
 
@@ -84,7 +84,7 @@ for collection in "${TARGET_COLLECTIONS[@]}"; do
         ')
     else
         # 其他表正常处理
-        RESULT=$(docker compose -f compose.dev.yaml exec $CONTAINER_NAME mongosh $DATABASE --quiet --eval '
+        RESULT=$(docker compose exec $CONTAINER_NAME mongosh $DATABASE --quiet --eval '
             const tenantId = ObjectId("'$TENANT_ID'");
             const result = db.'$collection'.updateMany(
                 { tenant_id: { $exists: false } },

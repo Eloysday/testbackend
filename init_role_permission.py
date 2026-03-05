@@ -283,7 +283,6 @@ def main():
     # 使用获取到的 token 创建权限和角色
     create_permissions(token)
     create_roles(token)
-    create_scenes(token)
 
     print("\n初始化完成。")
 

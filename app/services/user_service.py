@@ -91,8 +91,23 @@ class UserService:
                     }
                 }
             },
+            {
+                "$lookup": {
+                    "from": "tenant",
+                    "localField": "tenant_id",
+                    "foreignField": "_id",
+                    "as": "tenant_info",
+                }
+            },
+            {
+                "$addFields": {
+                    "tenant_name": {
+                        "$ifNull": [{"$arrayElemAt": ["$tenant_info.name", 0]}, None]
+                    }
+                }
+            },
             {"$set": {"id": "$_id"}},
-            {"$unset": ["company_info", "_id"]},
+            {"$unset": ["company_info", "_id", "tenant_info"]},
             {
                 "$facet": {
                     "paginated_results": [

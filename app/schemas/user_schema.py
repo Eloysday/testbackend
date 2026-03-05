@@ -38,6 +38,7 @@ class UserRead(BaseUser[PydanticObjectId]):
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司id")
     company_name: Optional[str] = Field(None, description="所属外包公司名称")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    tenant_name: Optional[str] = Field(None, description="归属组织名字")
 
 
 class ChangePasswordRequest(BaseModel):
