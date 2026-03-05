@@ -19,11 +19,7 @@ class PermissionService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"权限名 '{data.code}' 已存在",
             )
-        permission = Permission(
-            code=data.code,
-            name=data.name,
-            description=data.description,
-        )
+        permission = Permission(**data.model_dump(exclude_none=True))
         await permission.insert()
         return permission
 

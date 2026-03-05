@@ -57,6 +57,7 @@ class SubTaskService:
     # 更详细
     @staticmethod
     async def list_sub_tasks_detail(
+        tenant_id: PydanticObjectId,
         start_date: date,
         project_id: Optional[PydanticObjectId] = None,
         priority: Optional[int] = None,
@@ -67,6 +68,7 @@ class SubTaskService:
                 start_date, datetime.min.time().replace(tzinfo=timezone.utc)
             ),
             "status": {"$ne": "DELETE"},
+            "tenant_id": tenant_id,
         }
 
         if complete is not None:
@@ -114,8 +116,29 @@ class SubTaskService:
                 {
                     "$lookup": {
                         "from": "scene",
-                        "localField": "task_doc.scene_type",
-                        "foreignField": "code",
+                        "let": {
+                            "scene_code": "$task_doc.scene_type",
+                            "current_tenant_id": "$tenant_id",  # 当前文档的 tenant_id
+                        },
+                        "pipeline": [
+                            {
+                                "$match": {
+                                    "$expr": {
+                                        "$and": [
+                                            {
+                                                "$eq": ["$code", "$$scene_code"]
+                                            },  # 匹配 scene_type
+                                            {
+                                                "$eq": [
+                                                    "$tenant_id",
+                                                    "$$current_tenant_id",
+                                                ]
+                                            },  # 匹配 tenant_id
+                                        ]
+                                    }
+                                }
+                            }
+                        ],
                         "as": "scene_info",
                     }
                 },
@@ -195,7 +218,9 @@ class SubTaskService:
 
     # 采集员查询今日任务, 只查找今天的排期
     @staticmethod
-    async def list_today_tasks(workstation: str, email: str) -> list[TaskWithDetails]:
+    async def list_today_tasks(
+        tenant_id: PydanticObjectId, workstation: str, email: str
+    ) -> list[TaskWithDetails]:
         pipeline = [
             {
                 "$match": {
@@ -204,6 +229,7 @@ class SubTaskService:
                     ),
                     "workstation": workstation,
                     "status": {"$ne": "DELETE"},
+                    "tenant_id": tenant_id,
                 }
             },
             {
@@ -218,8 +244,26 @@ class SubTaskService:
             {
                 "$lookup": {
                     "from": "scene",
-                    "localField": "task_doc.scene_type",
-                    "foreignField": "code",
+                    "let": {
+                        "scene_code": "$task_doc.scene_type",
+                        "current_tenant_id": "$tenant_id",  # 当前文档的 tenant_id
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {
+                                            "$eq": ["$code", "$$scene_code"]
+                                        },  # 匹配 scene_type
+                                        {
+                                            "$eq": ["$tenant_id", "$$current_tenant_id"]
+                                        },  # 匹配 tenant_id
+                                    ]
+                                }
+                            }
+                        }
+                    ],
                     "as": "scene_info",
                 }
             },
@@ -262,11 +306,12 @@ class SubTaskService:
 
     @staticmethod
     async def filter_subtask(
+        tenant_id: PydanticObjectId,
         size: int = 20,
         current: int = 1,
         kw: str = "",
     ) -> PaginationModel[SubTaskTinyOut]:
-        filter_dict: dict = {}
+        filter_dict: dict = {"tenant_id": tenant_id}
 
         if kw.strip():
             filter_dict["$or"] = [
@@ -343,6 +388,7 @@ class SubTaskService:
 
     @staticmethod
     async def batch_copy_sub_tasks_by_date(
+        tenant_id: PydanticObjectId,
         from_date: date,
         to_date: date,
     ) -> dict:
@@ -351,6 +397,7 @@ class SubTaskService:
                 from_date, datetime.min.time().replace(tzinfo=timezone.utc)
             ),
             "status": {"$ne": "DELETE"},
+            "tenant_id": tenant_id,
         }
         pipeline = [
             {"$match": match_conditions},
@@ -365,6 +412,7 @@ class SubTaskService:
                     "computer_sn": 1,
                     "bgs": 1,
                     "manual_performance_level": 1,
+                    "tenant_id": 1,
                 }
             },
         ]
@@ -422,8 +470,10 @@ class SubTaskService:
         return f"{rate:.2f}%"
 
     @staticmethod
-    async def export_subtask(target_date: date) -> list:
-        subtasks = await SubTaskService.list_sub_tasks_detail(start_date=target_date)
+    async def export_subtask(tenant_id: PydanticObjectId, target_date: date) -> list:
+        subtasks = await SubTaskService.list_sub_tasks_detail(
+            tenant_id=tenant_id, start_date=target_date
+        )
         rows = []
         for t in subtasks:
             row = {

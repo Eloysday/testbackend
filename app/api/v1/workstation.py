@@ -10,6 +10,7 @@ from app.services.workstation_service import WorkstationService
 from beanie import PydanticObjectId
 from app.schemas.response import ResponseModel, PaginationModel
 from app.core.permissions import require_permissions
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
 
 router = APIRouter(prefix="/workstation", tags=["工位管理"])
 
@@ -21,9 +22,13 @@ router = APIRouter(prefix="/workstation", tags=["工位管理"])
     response_model=ResponseModel[WorkstationRead],
 )
 async def create_workstation(
-    data: WorkstationCreate, user=Depends(require_permissions("workstation:add"))
+    data: WorkstationCreate,
+    user=Depends(require_permissions("workstation:add")),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     try:
+        if tenant_id:
+            data.tenant_id = tenant_id
         workstation = await WorkstationService.create_workstation(data)
         return ResponseModel.ok(workstation)
     except Exception as e:
@@ -40,9 +45,11 @@ async def list_workstations(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
         data = await WorkstationService.list_workstations(
+            tenant_id=tenant_id,
             size=size,
             current=current,
             kw=kw,
@@ -62,12 +69,14 @@ async def filter_workstations(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配 SN/名称等"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     """
     根据关键词筛选工位，仅返回 SN 与名称
     """
     try:
         data = await WorkstationService.filter_workstations(
+            tenant_id=tenant_id,
             current=current,
             size=size,
             kw=kw,

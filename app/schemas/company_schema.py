@@ -7,6 +7,7 @@ from beanie import PydanticObjectId
 class CompanyCreate(BaseModel):
     name: str = Field(..., description="外包公司名称", example="XXX公司")
     remark: Optional[str] = Field(None, description="电信项目1")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class CompanyRead(BaseModel):
@@ -21,6 +22,7 @@ class CompanyRead(BaseModel):
     remark: Optional[str] = Field(None, description="电信项目1")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class CompanyUpdate(BaseModel):

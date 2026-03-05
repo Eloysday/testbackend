@@ -26,6 +26,7 @@ from app.core.translate import translate_text
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
@@ -83,8 +84,9 @@ async def translate(query: str = Body(..., embed=True)):
 )
 async def check_out_task_id(
     out_task_id: str = Query(..., description="任务id", example="20260202W001"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
-    exist = await TaskService.out_task_id_is_exist(out_task_id)
+    exist = await TaskService.out_task_id_is_exist(out_task_id, tenant_id)
     if exist:
         return ResponseModel.err("exist")
     else:
@@ -98,7 +100,13 @@ async def check_out_task_id(
     response_model=ResponseModel[TaskRead],
     dependencies=[Depends(require_permissions("task:add"))],
 )
-async def create_task(data: TaskCreate):
+async def create_task(
+    data: TaskCreate,
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
+    if tenant_id:
+        data.tenant_id = tenant_id
+    logger.info(f"tenant_id {tenant_id}")
     task = await TaskService.create_task(data)
     return ResponseModel.ok(task)
 
@@ -120,10 +128,12 @@ async def list_tasks(
     ),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:list")),
 ):
     try:
         data = await TaskService.list_tasks(
+            tenant_id=tenant_id,
             size=size,
             current=current,
             kw=kw,
@@ -146,10 +156,12 @@ async def filter_task(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:list")),
 ):
     try:
         data = await TaskService.filter_task(
+            tenant_id=tenant_id,
             current=current,
             size=size,
             kw=kw,
@@ -241,6 +253,7 @@ async def delete_task(
 )
 async def import_tasks(
     file: UploadFile = File(...),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     if not file.filename.lower().endswith((".xlsx", ".xls")):
         raise HTTPException(
@@ -249,7 +262,7 @@ async def import_tasks(
 
     try:
         file_content = await file.read()
-        failed_rows = await TaskService.import_tasks_from_excel(file_content)
+        failed_rows = await TaskService.import_tasks_from_excel(tenant_id, file_content)
         if failed_rows:
             df = pd.DataFrame(failed_rows)
             output = io.BytesIO()

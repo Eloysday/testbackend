@@ -1,6 +1,8 @@
-from fastapi import Depends
+from fastapi import Depends, Query, HTTPException
 from app.models.user import User
 from app.api.v1.auth import current_active_user
+from typing import Optional
+from beanie import PydanticObjectId
 
 
 async def get_data_filter(current_user: User = Depends(current_active_user)) -> dict:
@@ -28,3 +30,33 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
         # 未分组, 可看全部
         pass
     return filter_query
+
+
+async def get_tenant_id(
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID"),
+    data_filter: dict = Depends(get_data_filter),
+) -> PydanticObjectId:
+    if "tenant_id" in data_filter:
+        return data_filter["tenant_id"]
+    if tenant_id:
+        return tenant_id
+    raise HTTPException(status_code=400, detail="未指定 tenant_id")
+
+
+async def get_tenant_id_or_None(
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID"),
+    data_filter: dict = Depends(get_data_filter),
+) -> PydanticObjectId:
+    if "tenant_id" in data_filter:
+        return data_filter["tenant_id"]
+    if tenant_id:
+        return tenant_id
+    return None
+
+
+async def get_user_tenant_id_or_None(
+    data_filter: dict = Depends(get_data_filter),
+) -> PydanticObjectId:
+    if "tenant_id" in data_filter:
+        return data_filter["tenant_id"]
+    return None

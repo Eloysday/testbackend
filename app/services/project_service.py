@@ -9,12 +9,15 @@ from app.schemas.project_schema import (
     ProjectRead,
 )
 from app.schemas.response import PaginationModel
+from typing import Optional
 
 
 class ProjectService:
     @staticmethod
     async def create_project(data: ProjectCreate) -> Project:
-        existing = await Project.find_one(Project.name == data.name)
+        existing = await Project.find_one(
+            Project.name == data.name, Project.tenant_id == data.tenant_id
+        )
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,  # 或 400
@@ -35,9 +38,14 @@ class ProjectService:
 
     @staticmethod
     async def list_projects(
-        size: int = 20, current: int = 1, kw: str = ""
+        size: int = 20,
+        current: int = 1,
+        kw: str = "",
+        tenant_id: Optional[PydanticObjectId] = None,
     ) -> PaginationModel[ProjectRead]:
         filter_dict: dict = {}
+        if tenant_id:
+            filter_dict["tenant_id"] = tenant_id
         if kw.strip():
             filter_dict["$or"] = [
                 {"name": {"$regex": kw.strip(), "$options": "i"}},

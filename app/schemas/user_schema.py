@@ -11,6 +11,7 @@ class UserCreate(BaseUserCreate):
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="手机号")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class UserUpdate(BaseUserUpdate):
@@ -36,6 +37,7 @@ class UserRead(BaseUser[PydanticObjectId]):
     roles: List[str] = Field([], description="角色")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司id")
     company_name: Optional[str] = Field(None, description="所属外包公司名称")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -65,15 +67,18 @@ class UserProfile(BaseModel):
     created_at: datetime = Field(..., description="创建时间")
     is_active: bool = Field(..., description="是否激活")
     is_superuser: bool = Field(..., description="是否超级管理员")
-    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
+    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司id")
+    company_name: Optional[str] = Field(None, description="所属外包公司名称")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    tenant_name: Optional[str] = Field(None, description="归属组织名称")
 
 
 class AdminUpdateUserRequest(BaseModel):
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="头像")
     is_active: Optional[bool] = Field(None, description="是否激活")
-    is_superuser: Optional[bool] = Field(None, description="是否超级管理员")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
     @classmethod
     def empty_to_none(cls, v):

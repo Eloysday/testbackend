@@ -121,8 +121,11 @@ class DataService:
         start_date: date = None,
         email: str = None,
         scene_type: Optional[str] = None,
+        tenant_id: Optional[PydanticObjectId] = None,
     ) -> PaginationModel[DataRead]:
         filter_dict: dict = {}
+        if tenant_id:
+            filter_dict["tenant_id"] = tenant_id
         if task_id:
             filter_dict["task_id"] = task_id
         if sub_task_id:
@@ -209,8 +212,7 @@ class DataService:
 
     @staticmethod
     async def export(
-        target_date: date,
-        workstation: str,
+        target_date: date, workstation: str, tenant_id: PydanticObjectId
     ) -> dict:
         start_of_day = datetime.combine(
             target_date, datetime.min.time().replace(tzinfo=timezone.utc)
@@ -223,6 +225,7 @@ class DataService:
             "created_at": {"$gte": start_of_day, "$lt": next_day_start},
             "workstation": workstation,
         }
+        filter_dict["tenant_id"] = tenant_id
         pipeline = [
             {"$match": filter_dict},
             {

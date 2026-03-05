@@ -9,6 +9,7 @@ from app.schemas.statistics_schema import (
     TaskProgressInfo,
 )
 from datetime import datetime, date, timezone, timedelta
+from beanie import PydanticObjectId
 
 
 class StatisticsService:
@@ -17,9 +18,12 @@ class StatisticsService:
         target_date: Optional[date] = None,
         start_date: Optional[date] = None,
         end_date: Optional[date] = None,
+        tenant_id: Optional[PydanticObjectId] = None,
     ) -> StatisticsInfo:
         filter_conditions = {}
         filter_conditions["status"] = {"$ne": "DELETE"}
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
 
         if target_date is not None:
             start_of_day = datetime.combine(
@@ -94,7 +98,7 @@ class StatisticsService:
 
     @staticmethod
     async def get_daily_statistics(
-        start_date: date, end_date: date
+        start_date: date, end_date: date, tenant_id: PydanticObjectId = None
     ) -> List[DailyStatisticsInfo]:
         start_datetime = datetime.combine(
             start_date, datetime.min.time().replace(tzinfo=timezone.utc)
@@ -108,6 +112,8 @@ class StatisticsService:
             "created_at": {"$gte": start_datetime, "$lt": end_datetime},
             "status": {"$ne": "DELETE"},
         }
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
 
         pipeline = [
             {"$match": filter_conditions},
@@ -159,20 +165,18 @@ class StatisticsService:
             },
             {"$sort": {"statistic_date": 1}},
         ]
-
         results = await Data.aggregate(pipeline).to_list()
-
         daily_stats_list = [DailyStatisticsInfo.model_validate(doc) for doc in results]
-
         return daily_stats_list
 
     @staticmethod
-    async def get_task_progress() -> TaskProgressInfo:
-        total = await Task.find({"status": "NORMAL"}).count()
-        completed = await Task.find(
-            {
-                "status": "NORMAL",
-                "$expr": {"$gte": ["$current_pass_data_count", "$data_count"]},
-            }
-        ).count()
+    async def get_task_progress(tenant_id: PydanticObjectId = None) -> TaskProgressInfo:
+        filter_conditions = {"status": "NORMAL"}
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
+        total = await Task.find(filter_conditions).count()
+        filter_conditions["$expr"] = {
+            "$gte": ["$current_pass_data_count", "$data_count"]
+        }
+        completed = await Task.find(filter_conditions).count()
         return TaskProgressInfo.model_validate({"total": total, "completed": completed})

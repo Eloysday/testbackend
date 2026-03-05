@@ -15,12 +15,7 @@ class RoleService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"角色名 '{data.code}' 已存在",
             )
-        role = Role(
-            code=data.code,
-            name=data.name,
-            description=data.description,
-            permissions=data.permissions,
-        )
+        role = Role(**data.model_dump(exclude_none=True))
         await role.insert()
         return role
 

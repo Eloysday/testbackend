@@ -22,6 +22,7 @@ class DataCreate(BaseModel):
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
 class DataRead(BaseModel):
@@ -63,4 +64,5 @@ class DataRead(BaseModel):
     data_type: Optional[str] = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")

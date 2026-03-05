@@ -8,6 +8,9 @@ from app.schemas.response import ResponseModel, PaginationModel
 from app.services.company_service import CompanyService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from typing import Optional
+
 
 router = APIRouter(prefix="/company", tags=["外包公司管理"])
 
@@ -19,8 +22,13 @@ router = APIRouter(prefix="/company", tags=["外包公司管理"])
     response_model=ResponseModel[CompanyRead],
     dependencies=[Depends(require_permissions("company:add"))],
 )
-async def create_company(data: CompanyCreate):
+async def create_company(
+    data: CompanyCreate,
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
     try:
+        if tenant_id:
+            data.tenant_id = tenant_id
         company = await CompanyService.create_company(data)
         return ResponseModel.ok(company)
     except HTTPException as e:
@@ -39,10 +47,13 @@ async def list_companys(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("company:list")),
 ):
     try:
-        data = await CompanyService.list_companys(size=size, current=current, kw=kw)
+        data = await CompanyService.list_companys(
+            tenant_id=tenant_id, size=size, current=current, kw=kw
+        )
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

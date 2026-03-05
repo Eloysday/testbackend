@@ -24,9 +24,13 @@ import numpy as np
 
 class TaskService:
     @staticmethod
-    async def out_task_id_is_exist(out_task_id: str) -> bool:
+    async def out_task_id_is_exist(
+        out_task_id: str, tenant_id: PydanticObjectId
+    ) -> bool:
         if out_task_id:
-            existing_task = await Task.find_one({"out_task_id": out_task_id})
+            existing_task = await Task.find_one(
+                {"out_task_id": out_task_id, "tenant_id": tenant_id}
+            )
             return existing_task is not None
         else:
             return False
@@ -34,7 +38,9 @@ class TaskService:
     @staticmethod
     async def create_task(task_data: TaskCreate) -> Task:
         if task_data.out_task_id:
-            if await TaskService.out_task_id_is_exist(task_data.out_task_id):
+            if await TaskService.out_task_id_is_exist(
+                task_data.out_task_id, task_data.tenant_id
+            ):
                 logger.error(f"任务ID '{task_data.out_task_id}' 已存在")
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,  # 或 400
@@ -76,6 +82,7 @@ class TaskService:
 
     @staticmethod
     async def list_tasks(
+        tenant_id: PydanticObjectId,
         size: int = 20,
         current: int = 1,
         kw: str = "",
@@ -83,7 +90,7 @@ class TaskService:
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
     ) -> PaginationModel[TaskRead]:
-        match_conditions = {}
+        match_conditions = {"tenant_id": tenant_id}
 
         if kw.strip():
             match_conditions["$or"] = [
@@ -133,8 +140,26 @@ class TaskService:
             {
                 "$lookup": {
                     "from": "scene",
-                    "localField": "scene_type",
-                    "foreignField": "code",
+                    "let": {
+                        "scene_code": "$scene_type",
+                        "current_tenant_id": "$tenant_id",  # 当前文档的 tenant_id
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {
+                                            "$eq": ["$code", "$$scene_code"]
+                                        },  # 匹配 scene_type
+                                        {
+                                            "$eq": ["$tenant_id", "$$current_tenant_id"]
+                                        },  # 匹配 tenant_id
+                                    ]
+                                }
+                            }
+                        }
+                    ],
                     "as": "scene_info",
                 }
             },
@@ -179,11 +204,12 @@ class TaskService:
 
     @staticmethod
     async def filter_task(
+        tenant_id: PydanticObjectId,
         size: int = 20,
         current: int = 1,
         kw: str = "",
     ) -> PaginationModel[TaskTinyOut]:
-        match_conditions: dict = {}
+        match_conditions: dict = {"tenant_id": tenant_id}
 
         if kw.strip():
             match_conditions["$or"] = [
@@ -262,7 +288,9 @@ class TaskService:
         return True
 
     @staticmethod
-    async def import_tasks_from_excel(file_content: bytes) -> List[dict]:
+    async def import_tasks_from_excel(
+        tenant_id: PydanticObjectId, file_content: bytes
+    ) -> List[dict]:
         df = pd.read_excel(io.BytesIO(file_content)).replace({np.nan: None})
         failed_rows = []
         for row in df.to_dict(orient="records"):
@@ -271,7 +299,7 @@ class TaskService:
                 if out_task_id is None:
                     failed_rows.append(row)
                     continue
-                if await TaskService.out_task_id_is_exist(out_task_id):
+                if await TaskService.out_task_id_is_exist(out_task_id, tenant_id):
                     failed_rows.append(row)
                 else:
                     en_name = await asyncio.to_thread(translate_text, row["name"])
@@ -288,6 +316,7 @@ class TaskService:
                         "scene_type": row["scene_type"],
                         "device_type": row["device_type"],
                         "arm_count": row["arm_count"],
+                        "tenant_id": tenant_id,
                     }
                     t = TaskCreate(**task_data)
                     await TaskService.create_task(t)

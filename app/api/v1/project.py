@@ -8,6 +8,8 @@ from app.schemas.response import ResponseModel, PaginationModel
 from app.services.project_service import ProjectService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
+from app.core.dal import get_tenant_id_or_None
+from typing import Optional
 
 router = APIRouter(prefix="/project", tags=["项目管理"])
 
@@ -19,8 +21,13 @@ router = APIRouter(prefix="/project", tags=["项目管理"])
     response_model=ResponseModel[ProjectRead],
     dependencies=[Depends(require_permissions("project:add"))],
 )
-async def create_project(data: ProjectCreate):
+async def create_project(
+    data: ProjectCreate,
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
     try:
+        if tenant_id:
+            data.tenant_id = tenant_id
         project = await ProjectService.create_project(data)
         return ResponseModel.ok(project)
     except HTTPException as e:
@@ -40,9 +47,12 @@ async def list_projects(
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
     user=Depends(require_permissions("project:list")),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     try:
-        data = await ProjectService.list_projects(size=size, current=current, kw=kw)
+        data = await ProjectService.list_projects(
+            size=size, current=current, kw=kw, tenant_id=tenant_id
+        )
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

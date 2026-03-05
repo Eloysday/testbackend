@@ -8,33 +8,40 @@ from app.schemas.scene_schema import (
 )
 from fastapi import HTTPException, status
 from app.schemas.response import PaginationModel
+from beanie import PydanticObjectId
 
 
 class SceneService:
     @staticmethod
     async def create_scene(data: SceneCreate) -> Scene:
-        existing = await Scene.find_one(Scene.code == data.code)
+        existing = await Scene.find_one(
+            Scene.code == data.code, Scene.tenant_id == data.tenant_id
+        )
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"场景代号 '{data.code}' 已存在",
             )
-        scene = Scene(
-            code=data.code,
-            name=data.name,
-        )
+        scene = Scene(**data.model_dump(exclude_none=True))
         await scene.insert()
         return scene
 
     @staticmethod
-    async def get_scene_by_code(code: str) -> Optional[Scene]:
-        return await Scene.find_one(Scene.code == code)
+    async def get_scene_by_code(
+        code: str, tenant_id: PydanticObjectId
+    ) -> Optional[Scene]:
+        return await Scene.find_one(Scene.code == code, Scene.tenant_id == tenant_id)
+
+    @staticmethod
+    async def get_scene(scene_id: PydanticObjectId) -> Optional[Scene]:
+        return await Scene.get(scene_id)
 
     @staticmethod
     async def list_scenes(
-        size: int = 20, current: int = 1, kw: str = ""
+        tenant_id: PydanticObjectId, size: int = 20, current: int = 1, kw: str = ""
     ) -> PaginationModel[SceneRead]:
         filter_dict: dict = {}
+        filter_dict["tenant_id"] = tenant_id
         if kw.strip():
             filter_dict["$or"] = [
                 {"name": {"$regex": kw.strip(), "$options": "i"}},
@@ -54,8 +61,10 @@ class SceneService:
         return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
-    async def update_scene(code: str, data: SceneUpdate) -> Optional[Scene]:
-        perm = await Scene.find_one(Scene.code == code)
+    async def update_scene(
+        scene_id: PydanticObjectId, data: SceneUpdate
+    ) -> Optional[Scene]:
+        perm = await Scene.get(scene_id)
         if not perm:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="场景未找到"
@@ -66,8 +75,8 @@ class SceneService:
         return perm
 
     @staticmethod
-    async def delete_scene(code: str) -> bool:
-        perm = await Scene.find_one(Scene.code == code)
+    async def delete_scene(scene_id: PydanticObjectId) -> bool:
+        perm = await Scene.get(scene_id)
         if not perm:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="场景未找到"
