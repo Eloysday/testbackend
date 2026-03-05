@@ -29,6 +29,8 @@ async def create_company(
     try:
         if tenant_id:
             data.tenant_id = tenant_id
+        if not data.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
         company = await CompanyService.create_company(data)
         return ResponseModel.ok(company)
     except HTTPException as e:

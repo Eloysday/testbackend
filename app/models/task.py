@@ -67,7 +67,7 @@ class Task(Document):
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
-    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    tenant_id: PydanticObjectId = Field(..., description="归属组织id")
 
     class Settings:
         name = "task"

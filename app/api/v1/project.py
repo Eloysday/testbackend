@@ -28,6 +28,8 @@ async def create_project(
     try:
         if tenant_id:
             data.tenant_id = tenant_id
+        if not data.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
         project = await ProjectService.create_project(data)
         return ResponseModel.ok(project)
     except HTTPException as e:

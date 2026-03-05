@@ -1,12 +1,12 @@
 from fastapi import (
     APIRouter,
     Depends,
-    HTTPException,
     Query,
     Path,
     Body,
     UploadFile,
     File,
+    HTTPException,
 )
 from typing import Optional
 from app.schemas.task_schema import (
@@ -106,7 +106,8 @@ async def create_task(
 ):
     if tenant_id:
         data.tenant_id = tenant_id
-    logger.info(f"tenant_id {tenant_id}")
+    if not data.tenant_id:
+        raise HTTPException(status_code=400, detail="未指定 tenant_id")
     task = await TaskService.create_task(data)
     return ResponseModel.ok(task)
 

@@ -11,7 +11,7 @@ class Workstation(Document):
     remark: Optional[str] = Field(None, description="备注", example="产线-3")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    tenant_id: PydanticObjectId = Field(..., description="归属组织id")
 
     class Settings:
         name = "workstation"

@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, Path, Body
+from fastapi import APIRouter, Depends, Query, Path, Body, HTTPException
 from app.schemas.workstation_schema import (
     WorkstationCreate,
     WorkstationUpdate,
@@ -29,6 +29,8 @@ async def create_workstation(
     try:
         if tenant_id:
             data.tenant_id = tenant_id
+        if not data.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
         workstation = await WorkstationService.create_workstation(data)
         return ResponseModel.ok(workstation)
     except Exception as e:

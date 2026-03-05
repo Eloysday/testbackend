@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Path, Body
+from fastapi import APIRouter, Depends, Query, Path, Body, HTTPException
 from app.schemas.scene_schema import (
     SceneCreate,
     SceneRead,
@@ -10,7 +10,6 @@ from app.core.permissions import require_permissions
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from beanie import PydanticObjectId
 from typing import Optional
-from app.core.logging_config import logger
 
 router = APIRouter(prefix="/scene", tags=["场景管理"])
 
@@ -29,7 +28,8 @@ async def create_scene(
     try:
         if tenant_id:
             data.tenant_id = tenant_id
-        logger.info(f"tenant_id {tenant_id}")
+        if not data.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
         perm = await SceneService.create_scene(data)
         return ResponseModel.ok(perm)
     except Exception as e:

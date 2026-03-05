@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Body, Query
+from fastapi import APIRouter, Depends, Path, Body, Query, HTTPException
 from app.schemas.sub_task_schema import (
     SubTaskUpdate,
     SubTaskCreate,
@@ -39,6 +39,8 @@ async def create_subtask(
     try:
         if tenant_id:
             data.tenant_id = tenant_id
+        if not data.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
         task = await SubTaskService.create_subtask(data)
         return ResponseModel.ok(task)
     except HTTPException as e:
