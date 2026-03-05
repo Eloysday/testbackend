@@ -66,3 +66,6 @@ class DataRead(BaseModel):
     )
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
+    out_task_id: Optional[str] = Field(
+        None, description="外部任务id", example="20251221W001A"
+    )

@@ -38,9 +38,10 @@ class DataService:
         d = data.model_dump(exclude_none=True)
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
-        p = await TaskService.get_task_ks(d["task_id"], ["project_id"])
+        p = await TaskService.get_task_ks(d["task_id"], ["project_id", "out_task_id"])
         if p:
             d["project_id"] = p.get("project_id")
+            d["out_task_id"] = p.get("out_task_id")
         datadoc = Data(**d)
         await datadoc.insert()
         if datadoc.status != "DELETE":
