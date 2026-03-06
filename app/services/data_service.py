@@ -38,10 +38,11 @@ class DataService:
         d = data.model_dump(exclude_none=True)
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
-        p = await TaskService.get_task_ks(d["task_id"], ["project_id", "out_task_id"])
-        if p:
-            d["project_id"] = p.get("project_id")
-            d["out_task_id"] = p.get("out_task_id")
+        t = await TaskService.get_task_ks(d["task_id"], ["project_id", "out_task_id"])
+        if t:
+            d["project_id"] = t.get("project_id")
+            d["out_task_id"] = t.get("out_task_id")
+            d["scene_type"] = t.get("scene_type")
         datadoc = Data(**d)
         await datadoc.insert()
         if datadoc.status != "DELETE":
@@ -66,6 +67,22 @@ class DataService:
                     f"Failed to update data count after creating data {datadoc.id}: {e}"
                 )
         return DataRead.model_validate(datadoc)
+
+    @staticmethod
+    async def insert_data(data: DataCreate) -> DataRead:
+        d = data.model_dump(exclude_none=True)
+        session_path = d.pop("session_path")
+        existing = await Data.find_one(Data.session_path == session_path)
+        if existing:
+            for key, value in d.items():
+                setattr(existing, key, value)
+            await existing.save()
+            return DataRead.model_validate(existing)
+        else:
+            d["session_path"] = session_path
+            datadoc = Data(**d)
+            await datadoc.insert()
+            return DataRead.model_validate(datadoc)
 
     @staticmethod
     async def get_data(data_id: PydanticObjectId) -> DataRead:
@@ -123,10 +140,68 @@ class DataService:
         email: str = None,
         scene_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
+        out_task_id: Optional[str] = None,
     ) -> PaginationModel[DataRead]:
         filter_dict: dict = {}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
+        if out_task_id:
+            filter_dict["out_task_id"] = out_task_id
+        if task_id:
+            filter_dict["task_id"] = task_id
+        if sub_task_id:
+            filter_dict["sub_task_id"] = sub_task_id
+        if project_id:
+            filter_dict["project_id"] = project_id
+        if start_date:
+            start_of_day = datetime.combine(
+                start_date, datetime.min.time().replace(tzinfo=timezone.utc)
+            )
+            next_day_start = datetime.combine(
+                start_date + timedelta(days=1),
+                datetime.min.time().replace(tzinfo=timezone.utc),
+            )
+            filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
+        if email:
+            filter_dict["user"] = email
+
+        total = await Data.find(filter_dict).count()
+
+        try:
+            paginated_docs = (
+                await Data.find(filter_dict)
+                .sort("-created_at")
+                .skip(size * (current - 1))
+                .limit(size)
+                .to_list()
+            )
+            items: List[DataRead] = [
+                DataRead.model_validate(doc) for doc in paginated_docs
+            ]
+            return PaginationModel(total=total, current=current, size=size, items=items)
+        except Exception:
+            import traceback
+
+            logger.error(traceback.format_exc())
+
+    @staticmethod
+    async def list_data_detail(
+        size: int = 20,
+        current: int = 1,
+        task_id: PydanticObjectId = None,
+        sub_task_id: PydanticObjectId = None,
+        project_id: PydanticObjectId = None,
+        start_date: date = None,
+        email: str = None,
+        scene_type: Optional[str] = None,
+        tenant_id: Optional[PydanticObjectId] = None,
+        out_task_id: Optional[str] = None,
+    ) -> PaginationModel[DataRead]:
+        filter_dict: dict = {}
+        if tenant_id:
+            filter_dict["tenant_id"] = tenant_id
+        if out_task_id:
+            filter_dict["out_task_id"] = out_task_id
         if task_id:
             filter_dict["task_id"] = task_id
         if sub_task_id:
@@ -163,8 +238,8 @@ class DataService:
                     "as": "user_info",
                 }
             },
-            {"$unwind": "$task_info"},
-            {"$unwind": "$user_info"},
+            {"$unwind": {"path": "$task_info", "preserveNullAndEmptyArrays": True}},
+            {"$unwind": {"path": "$user_info", "preserveNullAndEmptyArrays": True}},
             *(
                 [{"$match": {"task_info.scene_type": scene_type.value}}]
                 if scene_type is not None

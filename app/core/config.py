@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     baidu_key: str = ""
     baidu_appid: str = ""
+    tos_ak: str = ""
+    tos_sk: str = ""
 
     class Config:
         env_file = ".env"

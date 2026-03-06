@@ -38,6 +38,27 @@ async def create_data(
         return ResponseModel.err(str(e))
 
 
+@router.post(
+    "/insert",
+    summary="上传数据",
+    description="上传数据（导入）。权限要求：`data:add`",
+    response_model=ResponseModel[DataRead],
+)
+async def insert_data(
+    data: DataCreate,
+    user=Depends(require_permissions("data:add")),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        data.tenant_id = tenant_id
+        r = await DataService.insert_data(data)
+        return ResponseModel.ok(r)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
 @router.get(
     "/",
     summary="分页查询项目列表",
@@ -58,6 +79,7 @@ async def list_data(
     scene_type: str = Query(None, description="场景", example="O"),
     user=Depends(require_permissions("data:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    out_task_id: str = Query(None, description="任务ID", example="20260202W001"),
 ):
     try:
         r = await DataService.list_data(
@@ -69,6 +91,7 @@ async def list_data(
             email=email,
             scene_type=scene_type,
             tenant_id=tenant_id,
+            out_task_id=out_task_id,
         )
         return ResponseModel.ok(r)
     except Exception as e:

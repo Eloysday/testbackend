@@ -6,23 +6,33 @@ from app.models.data import ArmData
 
 
 class DataCreate(BaseModel):
-    task_id: PydanticObjectId = Field(..., description="归属任务id")
-    sub_task_id: PydanticObjectId = Field(..., description="归属子任务id")
+    task_id: Optional[PydanticObjectId] = Field(None, description="归属任务id")
+    sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
     session_path: str = Field(
         ...,
         description="存储路径",
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
     )
-    duration: int = Field(..., description="数据时长(秒)", example=30)
-    arms: list[ArmData] = Field(..., description="手臂数据")
-    workstation: str = Field(..., description="工位号")
+    duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
+    arms: list[ArmData] = Field([], description="手臂数据")
+    workstation: Optional[str] = Field(None, description="工位号")
     computer_sn: Optional[str] = Field(None, description="主机号")
     bg: str = Field(default="default", description="背景")
     data_type: str = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
+    evaluate_status: str = Field(
+        default="UNKNOW",
+        description="多臂合并总结果：PASS, FAIL, UNKNOW",
+        example="PASS",
+    )
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    created_at: Optional[datetime] = Field(None, description="采集时间/上传时间")
+    out_task_id: Optional[str] = Field(
+        None, description="外部任务id", example="20251221W001A"
+    )
+    scene_type: Optional[str] = Field(None, description="场景代号")
 
 
 class DataRead(BaseModel):
@@ -33,17 +43,17 @@ class DataRead(BaseModel):
     id: PydanticObjectId = Field(
         ..., description="数据id", example="64b2f9a8d65f9a0012345678"
     )
-    task_id: PydanticObjectId = Field(
-        ..., description="所属任务id", example="64b2f9a8d65f9a0012345678"
+    task_id: Optional[PydanticObjectId] = Field(
+        None, description="所属任务id", example="64b2f9a8d65f9a0012345678"
     )
     task_name: Optional[str] = Field(None, description="任务名字")
-    sub_task_id: PydanticObjectId = Field(
-        ..., description="所属排期id", example="64b2f9a8d65f9a0012345678"
+    sub_task_id: Optional[PydanticObjectId] = Field(
+        None, description="所属排期id", example="64b2f9a8d65f9a0012345678"
     )
     project_id: Optional[PydanticObjectId] = Field(
         None, description="所属项目id", example="64b2f9a8d65f9a0012345678"
     )
-    workstation: str = Field(..., description="工位号")
+    workstation: Optional[str] = Field(None, description="工位号")
     computer_sn: Optional[str] = Field(None, description="主机号")
     user: Optional[str] = Field(None, description="采集员邮箱")
     user_name: Optional[str] = Field(None, description="采集员名字")
@@ -54,8 +64,8 @@ class DataRead(BaseModel):
         description="存储路径",
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
     )
-    duration: int = Field(..., description="数据时长(秒)", example=30)
-    arms: list[ArmData] = Field(..., description="手臂数据")
+    duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
+    arms: list[ArmData] = Field([], description="手臂数据")
     evaluate_status: str = Field(
         default="UNKNOW",
         description="多臂合并总结果：PASS, FAIL, UNKNOW",
@@ -69,3 +79,4 @@ class DataRead(BaseModel):
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001A"
     )
+    scene_type: Optional[str] = Field(None, description="场景代号")

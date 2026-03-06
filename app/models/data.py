@@ -25,15 +25,16 @@ class ArmData(BaseModel):
 
 
 class Data(Document):
-    task_id: PydanticObjectId = Field(..., description="归属任务id")
-    sub_task_id: PydanticObjectId = Field(..., description="归属子任务id")
+    task_id: Optional[PydanticObjectId] = Field(None, description="归属任务id")
+    sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
+    scene_type: Optional[str] = Field(None, description="场景代号")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    user: str = Field(..., description="采集员邮箱")
+    user: Optional[str] = Field(None, description="采集员邮箱")
     data_type: str = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
-    workstation: str = Field(..., description="工位号")
-    computer_sn: Optional[str] = Field(None, description="")
+    workstation: Optional[str] = Field(None, description="工位号")
+    computer_sn: Optional[str] = Field(None, description="主机号")
 
     session_path: str = Field(
         ...,
@@ -41,8 +42,8 @@ class Data(Document):
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
     )
     bg: str = Field(default="default", description="背景", example="background_01")
-    duration: int = Field(..., description="数据时长(秒)", example=30)
-    arms: list[ArmData] = Field(..., description="手臂数据")
+    duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
+    arms: list[ArmData] = Field([], description="手臂数据")
     evaluate_status: str = Field(
         default="UNKNOW",
         description="多臂合并总结果：PASS, FAIL, UNKNOW",
@@ -54,7 +55,23 @@ class Data(Document):
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001A"
     )
+    urdf_acone: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_realman: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_galaxea: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
 
     class Settings:
         name = "data"
-        indexes = ["task_id", "sub_task_id", "user", "created_at", "bg"]
+        indexes = [
+            "task_id",
+            "sub_task_id",
+            "user",
+            "tenant_id",
+            "created_at",
+            "out_task_id",
+        ]
