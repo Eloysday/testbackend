@@ -8,3 +8,4 @@ sync.sh
 uploaded_videos/*.mp4
 *.xlsx
 *.csv
+delivery_downloads/*.txt

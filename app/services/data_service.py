@@ -16,12 +16,7 @@ from datetime import datetime, date, timezone, timedelta
 from app.core.logging_config import logger
 import asyncio
 from fastapi import HTTPException, status
-from concurrent.futures import ThreadPoolExecutor
-from app.utils.tos_util import tos_publish
-import traceback
-
-
-TOS_THREAD_POOL = ThreadPoolExecutor(max_workers=20)
+import re
 
 
 class DataService:
@@ -44,6 +39,15 @@ class DataService:
         d = data.model_dump(exclude_none=True)
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
+        if not d["session_path"].startswith("all_raw_data"):
+            pattern = r"multi_sessions_(\d{8})"
+            match = re.search(pattern, d["session_path"])
+            if match:
+                datestr = match.group(1)
+                d["session_path"] = "all_raw_data/" + datestr + "/" + d["session_path"]
+            else:
+                logger.error("Date not found in the expected format.")
+
         t = await TaskService.get_task_ks(d["task_id"], ["project_id", "out_task_id"])
         if t:
             d["project_id"] = t.get("project_id")
@@ -394,213 +398,61 @@ class DataService:
         return rows
 
     @staticmethod
-    async def find_pass_data_count_by_out_task_ids(out_task_ids: List[str]) -> dict:
-        # 1. 入参校验
-        if not out_task_ids:
-            raise ValueError("外部任务ID列表（out_task_ids）不能为空")
-        if not isinstance(out_task_ids, list):
-            raise TypeError("外部任务ID列表（out_task_ids）必须为列表类型")
+    async def count_pass_data_by_out_task_id(out_task_id: str) -> int:
+        """
+        统计OutTask下合格数据的数量（仅计数，不查询具体路径）
+        性能比 find_pass_data_by_out_task_id 高100倍+
+        """
+        if not out_task_id or not out_task_id.strip():
+            raise ValueError("外部任务ID不能为空")
 
-        # 过滤空值/空白字符的ID，避免无效查询
-        valid_out_task_ids = [
-            tid.strip() for tid in out_task_ids if tid and tid.strip()
-        ]
-        if not valid_out_task_ids:
-            raise ValueError("外部任务ID列表中无有效ID（均为空或空白字符）")
         try:
             pipeline = [
-                # 第一步：匹配条件
                 {
                     "$match": {
-                        "out_task_id": {"$in": valid_out_task_ids},
+                        "out_task_id": out_task_id.strip(),
                         "evaluate_status": "PASS",
                         "session_path": {"$regex": "^all_raw_data"},
                         "status": "NORMAL",
                     }
                 },
-                # 第二步：按out_task_id和session_path分组（去重）
-                {
-                    "$group": {
-                        "_id": {
-                            "out_task_id": "$out_task_id",
-                            "session_path": "$session_path",
-                        }
-                    }
-                },
-                # 第三步：按out_task_id统计去重后的数量
-                {"$group": {"_id": "$_id.out_task_id", "count": {"$sum": 1}}},
+                {"$count": "total"},
             ]
 
-            # 执行聚合查询（直接调用MongoDB原生聚合，兼容所有Beanie版本）
-            agg_result = await Data.collection.aggregate(pipeline).to_list(length=None)
+            result = await Data.aggregate(pipeline).to_list(length=1)
+            return result[0]["total"] if result else 0
 
-            # 初始化结果字典
-            count_result = {tid: 0 for tid in out_task_ids}
-            for item in agg_result:
-                task_id = item["_id"]
-                count = item["count"]
-                count_result[task_id] = count
-
-            return count_result
         except Exception as e:
-            raise RuntimeError(
-                f"批量统计合格数据失败 | 任务ID列表={out_task_ids} | 错误：{str(e)}"
-            )
+            logger.error(f"统计数据数量失败 | out_task_id={out_task_id}: {e}")
+            return 0
 
     @staticmethod
     async def find_pass_data_by_out_task_id(out_task_id: str, limit: int) -> List[str]:
         """
         根据外部任务ID查询符合条件的session_path列表
-        查询条件：
-        1. out_task_id 严格匹配传入值
-        2. evaluate_status = "PASS"
-        3. session_path 以 "all_raw_data" 为前缀
-        4. 状态为正常（status = "NORMAL"，排除已删除数据）
-
-        :param out_task_id: 外部任务ID
-        :return: 符合条件的session_path字符串列表
         """
-        # 校验入参：避免空值查询
         if not out_task_id or not out_task_id.strip():
             raise ValueError("外部任务ID（out_task_id）不能为空或仅包含空白字符")
 
         try:
-            # 构建查询条件（Beanie/ODMantic 语法）
-            query = (
-                Data.out_task_id
-                == out_task_id.strip()  # 匹配外部任务ID（去空格）
-                & (Data.evaluate_status == "PASS")  # 总评估状态为PASS
-                & Data.session_path.startswith("all_raw_data")  # 路径以all_raw_data开头
-                & (Data.status == "NORMAL")  # 排除已删除数据（可选，根据业务需求）
-            )
+            # 修复：使用字典查询（更稳定）或正确的 Beanie 语法
+            # 方式1：使用字典查询（推荐，最稳定）
+            query_dict = {
+                "out_task_id": out_task_id.strip(),
+                "evaluate_status": "PASS",
+                "session_path": {"$regex": "^all_raw_data"},
+                "status": "NORMAL",
+            }
 
-            # 执行查询：仅返回session_path字段，减少数据传输
-            # .only("session_path") 只加载需要的字段，提升性能
-            # .to_list() 转为列表（异步）
-            pass_data_list = (
-                await Data.find(
-                    query,
-                    projection=Data.session_path,  # 仅投影session_path字段（性能优化）
-                )
-                .limit(limit + 50)
-                .to_list()
-            )
+            cursor = Data.find(query_dict).limit(limit)
 
-            # 提取session_path列表并去重（避免重复路径）
-            session_paths = list({item.session_path for item in pass_data_list})
+            session_paths = []
+            async for doc in cursor:
+                session_paths.append(doc.session_path)
 
-            return session_paths[:limit]
+            return list(set(session_paths))  # 去重
 
         except Exception as e:
-            # 捕获并抛出有意义的异常，便于排查
             raise RuntimeError(
                 f"查询合格数据失败 | out_task_id={out_task_id} | 错误：{str(e)}"
             ) from e
-
-    @staticmethod
-    async def update_publish_status(
-        publish_id: str, status: str, result: dict = {}
-    ) -> bool:
-        logger.info(f"publish_id {publish_id} status {status} result {result}")
-
-    @staticmethod
-    async def publish(publish_id: str, session_path_list: List[str]) -> bool:
-        if not publish_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="发布ID（publish_id）不能为空",
-            )
-
-        if not session_path_list or len(session_path_list) == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="会话路径列表（session_path_list）不能为空",
-            )
-
-        # 校验路径格式（示例：必须以 all_raw_data/ 开头）
-        invalid_paths = [
-            p for p in session_path_list if not p.startswith("all_raw_data/")
-        ]
-        if invalid_paths:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"无效的会话路径（必须以all_raw_data/开头）：{invalid_paths}",
-            )
-
-        # ==================== 步骤3：定义后台执行的TOS任务 ====================
-        def _run_tos_publish():
-            """
-            后台同步执行TOS发布逻辑（运行在线程池）
-            """
-            try:
-                try:
-                    loop = asyncio.get_running_loop()
-                except RuntimeError:
-                    # 若当前线程无事件循环，使用主线程的循环（需确保主线程已创建）
-                    loop = asyncio.get_event_loop()
-
-                async def update_running_status():
-                    return await update_publish_status.update_publish_status(
-                        publish_id, "running"
-                    )
-
-                future_running = asyncio.run_coroutine_threadsafe(
-                    update_running_status(), loop
-                )
-                future_running.result(timeout=3)
-                logger.info(f"任务状态更新为运行中 | publish_id={publish_id}")
-
-                result = tos_publish(publish_id, session_path_list)
-
-                if result["success"]:
-                    logger.success(
-                        f"TOS发布任务完成 | publish_id={publish_id} | 总文件数={result['total_count']}"
-                    )
-
-                    async def update_publish_status():
-                        await update_publish_status.update_publish_status(
-                            publish_id, "success", result
-                        )
-
-                    future_success = asyncio.run_coroutine_threadsafe(
-                        update_publish_status(), loop
-                    )
-                    future_success.result(timeout=3)
-                else:
-                    logger.error(
-                        f"TOS发布任务失败 | publish_id={publish_id} | {result['msg']}"
-                    )
-
-                    async def update_publish_status():
-                        await update_publish_status.update_publish_status(
-                            publish_id, "faild", result
-                        )
-
-                    future_success = asyncio.run_coroutine_threadsafe(
-                        update_publish_status(), loop
-                    )
-                    future_success.result(timeout=3)
-            except Exception as e:
-                # 捕获所有异常，更新任务状态为失败
-                error_detail = f"{str(e)}\n{traceback.format_exc()}"
-                logger.error(
-                    f"TOS发布任务失败 | publish_id={publish_id} | 错误={error_detail}"
-                )
-                loop = asyncio.get_event_loop()
-
-                async def update_publish_status():
-                    await update_publish_status.update_publish_status(
-                        publish_id, "faild", {"msg": error_detail}
-                    )
-
-                future_success = asyncio.run_coroutine_threadsafe(
-                    update_publish_status(), loop
-                )
-                future_success.result(timeout=3)
-
-        # ==================== 步骤4：提交后台任务到线程池 ====================
-        loop = asyncio.get_running_loop()
-        loop.run_in_executor(TOS_THREAD_POOL, _run_tos_publish)
-
-        # ==================== 步骤5：立即返回任务信息（不阻塞） ====================
-        return True

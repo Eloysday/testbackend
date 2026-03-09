@@ -1,0 +1,244 @@
+from typing import Optional
+from datetime import date
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from beanie import PydanticObjectId
+
+from app.schemas.delivery_schema import (
+    DeliveryCreate,
+    DeliveryRead,
+    DeliveryUpdate,
+    DeliveryPreview,
+    DeliveryPreviewRequest,
+    DeliveryRecordRead,
+)
+from app.schemas.response import ResponseModel, PaginationModel
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.api.v1.auth import current_active_user
+from app.models.user import User
+from app.services.delivery_service import DeliveryService
+
+router = APIRouter(prefix="/delivery", tags=["交付管理"])
+
+
+@router.post("/", response_model=ResponseModel[DeliveryRead])
+async def create_delivery(
+    create_data: DeliveryCreate,
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
+    """创建交付订单（仅创建，不执行）"""
+    try:
+        if tenant_id:
+            create_data.tenant_id = tenant_id
+        if not create_data.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
+
+        result = await DeliveryService.create_delivery(create_data)
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"创建失败: {str(e)}", code=500)
+
+
+@router.post("/{delivery_id}/execute", response_model=ResponseModel[DeliveryRead])
+async def execute_delivery(
+    delivery_id: PydanticObjectId,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(current_active_user),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    """触发交付执行（后台任务）"""
+    try:
+        # 验证订单归属租户（权限检查）
+        delivery = await DeliveryService.get_delivery(delivery_id)
+        if str(delivery.tenant_id) != str(tenant_id):
+            raise HTTPException(status_code=403, detail="无权操作此订单")
+
+        result = await DeliveryService.execute_delivery(
+            delivery_id, background_tasks, current_user.email
+        )
+        return ResponseModel.ok(result, msg="交付任务已提交后台执行")
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"执行失败: {str(e)}", code=500)
+
+
+@router.post("/preview", response_model=ResponseModel[DeliveryPreview])
+async def preview_delivery(
+    request: DeliveryPreviewRequest,
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    """预览交付内容（独立接口，前端指定去重方式）"""
+    try:
+        # 验证权限
+        delivery = await DeliveryService.get_delivery(request.delivery_id)
+        if str(delivery.tenant_id) != str(tenant_id):
+            raise HTTPException(status_code=403, detail="无权查看此订单")
+
+        result = await DeliveryService.preview_delivery(
+            delivery_id=request.delivery_id,
+            deduplication_field=request.deduplication_field,
+            deduplication_value=request.deduplication_value,
+        )
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"预览失败: {str(e)}", code=500)
+
+
+@router.get("/{delivery_id}", response_model=ResponseModel[DeliveryRead])
+async def get_delivery(
+    delivery_id: PydanticObjectId, tenant_id: PydanticObjectId = Depends(get_tenant_id)
+):
+    """根据ID获取交付详情"""
+    try:
+        result = await DeliveryService.get_delivery(delivery_id)
+        if str(result.tenant_id) != str(tenant_id):
+            raise HTTPException(status_code=403, detail="无权查看此订单")
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"查询失败: {str(e)}", code=500)
+
+
+@router.get("/by-order/{order_id}", response_model=ResponseModel[DeliveryRead])
+async def get_delivery_by_order(
+    order_id: str, tenant_id: PydanticObjectId = Depends(get_tenant_id)
+):
+    """根据订单ID获取交付详情"""
+    try:
+        result = await DeliveryService.get_delivery_by_order_id(order_id, tenant_id)
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"查询失败: {str(e)}", code=500)
+
+
+@router.get("/", response_model=ResponseModel[PaginationModel[DeliveryRead]])
+async def list_deliveries(
+    size: int = 20,
+    current: int = 1,
+    company: Optional[str] = None,
+    mobile: Optional[str] = None,
+    email: Optional[str] = None,
+    delivery_status: Optional[str] = None,  # pending/running/success/failed
+    status: Optional[str] = "NORMAL",
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    """分页查询交付列表"""
+    try:
+        result = await DeliveryService.list_deliveries(
+            size=size,
+            current=current,
+            company=company,
+            mobile=mobile,
+            email=email,
+            delivery_status=delivery_status,
+            status=status,
+            tenant_id=tenant_id,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(f"查询失败: {str(e)}", code=500)
+
+
+@router.put("/{delivery_id}", response_model=ResponseModel[DeliveryRead])
+async def update_delivery(
+    delivery_id: PydanticObjectId,
+    update_data: DeliveryUpdate,
+    current_user: User = Depends(current_active_user),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    """更新交付信息"""
+    try:
+        # 验证权限
+        delivery = await DeliveryService.get_delivery(delivery_id)
+        if str(delivery.tenant_id) != str(tenant_id):
+            raise HTTPException(status_code=403, detail="无权修改此订单")
+
+        result = await DeliveryService.update_delivery(
+            delivery_id, update_data, current_user.email
+        )
+        return ResponseModel.ok(result, msg="更新成功")
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"更新失败: {str(e)}", code=500)
+
+
+@router.delete("/{delivery_id}", response_model=ResponseModel[bool])
+async def delete_delivery(
+    delivery_id: PydanticObjectId,
+    current_user: User = Depends(current_active_user),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        delivery = await DeliveryService.get_delivery(delivery_id)
+        if str(delivery.tenant_id) != str(tenant_id):
+            raise HTTPException(status_code=403, detail="无权删除此订单")
+
+        result = await DeliveryService.delete_delivery(delivery_id)
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(f"删除失败: {str(e)}")
+
+
+@router.get(
+    "/{delivery_id}/records",
+    response_model=ResponseModel[PaginationModel[DeliveryRecordRead]],
+)
+async def get_delivery_records(
+    delivery_id: PydanticObjectId,
+    size: int = 50,
+    current: int = 1,
+    product_id: Optional[str] = None,
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    """查询交付明细（DeliveryRecord列表）"""
+    try:
+        # 验证权限
+        delivery = await DeliveryService.get_delivery(delivery_id)
+        if str(delivery.tenant_id) != str(tenant_id):
+            raise HTTPException(status_code=403, detail="无权查看此订单")
+
+        result = await DeliveryService.get_delivery_records(
+            delivery_id, size, current, product_id
+        )
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"查询明细失败: {str(e)}", code=500)
+
+
+@router.post("/{delivery_id}/retry-tos", response_model=ResponseModel[DeliveryRead])
+async def retry_tos_publish(
+    delivery_id: PydanticObjectId,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(current_active_user),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    """重试TOS发布（针对之前TOS失败的情况）"""
+    try:
+        delivery = await DeliveryService.get_delivery(delivery_id)
+        if str(delivery.tenant_id) != str(tenant_id):
+            raise HTTPException(403, "无权操作此订单")
+
+        result = await DeliveryService.retry_tos_publish(
+            delivery_id, background_tasks, current_user.email
+        )
+        return ResponseModel.ok(result, msg="TOS重试任务已提交")
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(f"重试失败: {str(e)}", code=500)
