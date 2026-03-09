@@ -5,8 +5,8 @@ import tos
 from pathlib import Path
 from tos.exceptions import TosClientError
 from concurrent.futures import ThreadPoolExecutor, as_completed
-# from app.core.config import settings
-# from app.core.logging_config import logger
+from app.core.config import settings
+from app.core.logging_config import logger
 
 
 class TOSDeliveryUtil:
@@ -100,7 +100,7 @@ class TOSDeliveryUtil:
             raise RuntimeError("无可用文件进行复制")
 
         # 高并发复制
-        print(
+        logger.info(
             f"🚀 开始内网复制：共 {len(copy_tasks)} 个文件 | 并发数 {self.copy_workers}"
         )
         start_time = time.time()
@@ -118,7 +118,7 @@ class TOSDeliveryUtil:
                     print(f"📊 进度：{completed}/{len(copy_tasks)} ({progress:.1f}%)")
 
         cost_time = time.time() - start_time
-        print(f"✅ 复制完成！耗时 {cost_time:.2f} 秒 | 目标目录：{target_prefix}")
+        logger.info(f"✅ 复制完成！耗时 {cost_time:.2f} 秒 | 目标目录：{target_prefix}")
         return target_prefix, cost_time, len(copy_tasks)
 
     def generate_delivery_info(
@@ -129,26 +129,34 @@ class TOSDeliveryUtil:
         root_cdn_url = f"https://{self.cdn_domain}/{target_prefix.lstrip('/')}"
 
         # 生成文件列表（供客户核对）
-        # file_list = []
+        file_list = []
         objects = self._list_all_objects(self.distribute_bucket, target_prefix)
-        # for obj in objects:
-        #     file_cdn_url = f"https://{self.cdn_domain}/{obj.key.lstrip('/')}"
-        #     file_size = f"{obj.size/1024/1024:.2f}MB" if obj.size > 1024*1024 else f"{obj.size/1024:.2f}KB"
-        #     file_list.append(f"{obj.key.replace(target_prefix, '')}\t{file_cdn_url}\t{file_size}")
+        for obj in objects:
+            file_cdn_url = f"https://{self.cdn_domain}/{obj.key.lstrip('/')}"
+            file_size = (
+                f"{obj.size / 1024 / 1024:.2f}MB"
+                if obj.size > 1024 * 1024
+                else f"{obj.size / 1024:.2f}KB"
+            )
+            file_list.append(
+                f"{obj.key.replace(target_prefix, '')}\t{file_cdn_url}\t{file_size}"
+            )
 
         return {
+            "success": True,
             "cost_time": cost_time,
             "delivery_id": delivery_id,
             "cdn_url": root_cdn_url,
             "total_count": total_count,
             "complete_count": str(len(objects)),
+            "file_list": file_list,
         }
 
     def process_delivery(
         self, src_bucket: str, folder_paths: List[str], delivery_id: str
     ) -> Dict[str, str]:
         """完整交付流程"""
-        print(f"\n========== 开始处理交付单：{delivery_id} ==========")
+        logger.info(f"\n========== 开始处理交付单：{delivery_id} ==========")
         # 1. 内网复制
         target_prefix, cost_time, total_count = self.batch_copy_folders(
             src_bucket, folder_paths, delivery_id
@@ -158,40 +166,44 @@ class TOSDeliveryUtil:
             target_prefix, delivery_id, cost_time, total_count
         )
         # 3. 输出结果
-        print("\n🎉 交付完成！核心信息：")
+        logger.info("\n🎉 交付完成！核心信息：")
         for k, v in delivery_info.items():
-            print(f"   {k}：{v}")
+            if k != "file_list":
+                logger.info(f"   {k}：{v}")
         return delivery_info
 
 
-def publish(publish_id, session_path_list):
-    DISTRIBUTE_BUCKET = "lumos-fastumi-manager-publish"
-    CDN_DOMAIN = "your-cdn-domain.com"
-    REGION = "cn-beijing"
-    ENDPOINT = "https://tos-cn-beijing.volces.com"
+def tos_publish(publish_id, session_path_list):
+    try:
+        DISTRIBUTE_BUCKET = "lumos-fastumi-manager-publish"
+        CDN_DOMAIN = "your-cdn-domain.com"
+        REGION = "cn-beijing"
+        ENDPOINT = "https://tos-cn-beijing.volces.com"
 
-    # 初始化工具
-    util = TOSDeliveryUtil(
-        # access_key=settings.TOS_AK,
-        # secret_key=settings.TOS_SK,
-        distribute_bucket=DISTRIBUTE_BUCKET,
-        cdn_domain=CDN_DOMAIN,
-        region=REGION,
-        endpoint=ENDPOINT,
-        copy_workers=100,
-    )
+        # 初始化工具
+        util = TOSDeliveryUtil(
+            access_key=settings.TOS_AK,
+            secret_key=settings.TOS_SK,
+            distribute_bucket=DISTRIBUTE_BUCKET,
+            cdn_domain=CDN_DOMAIN,
+            region=REGION,
+            endpoint=ENDPOINT,
+            copy_workers=100,
+        )
 
-    SRC_BUCKET = "onestar-tos-vla"
-    return util.process_delivery(SRC_BUCKET, session_path_list, publish_id)
+        SRC_BUCKET = "onestar-tos-vla"
+        return util.process_delivery(SRC_BUCKET, session_path_list, publish_id)
+    except Exception as e:
+        return {"success": False, "msg": str(e)}
 
 
 # ==================== 运行示例 ====================
 if __name__ == "__main__":
     # 执行交付
-    DELIVERY_ID = "DEL20260305004"
+    DELIVERY_ID = "DEL20260305005"
     FOLDER_PATHS = [
         "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/background_01/multi_sessions_20260210_091401/session_010",
         "all_raw_data/20260129/task_20250128O023_Transfer_and_align_the_water_cup/background_01/multi_sessions_20260129_090045/session_002",
         "all_raw_data/20260203/task_20260108L004_Weigh_the_liquid_place_a_funnel_on_the_flask_and_transfer_the_liquid_from_the_graduated_cylinder_to_the_flask_20260203_1/background_01/multi_sessions_20260203_092254/session_001",
     ]
-    publish(DELIVERY_ID, FOLDER_PATHS)
+    tos_publish(DELIVERY_ID, FOLDER_PATHS)
