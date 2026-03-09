@@ -120,7 +120,7 @@ video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")
 
 mobile_dir = Path(__file__).parent.parent / "mobile"
-app.mount("/mobile", StaticFiles(directory=mobile_dir), name="mobile")
+app.mount("/mobile", StaticFiles(directory=mobile_dir, html=True), name="mobile")
 
 frontend_dir = Path(__file__).parent.parent / "web"
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
