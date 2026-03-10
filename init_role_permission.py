@@ -7,7 +7,7 @@ PERMISSION_URL = f"{BASE_URL}/permission/"
 ROLE_URL = f"{BASE_URL}/role/"
 SCENE_URL = f"{BASE_URL}/scene/"
 
-LOGIN_DATA = {"username": "lumos@lumosbot.tech", "password": "lumos123"}
+LOGIN_DATA = {"username": "lumos@lumosbot.tech", "password": "lumos1234"}
 
 # 要创建的权限列表
 PERMISSIONS_LIST = [
