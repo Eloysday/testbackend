@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from app.api.v1.auth import UserManager
 from app.schemas.response import PaginationModel
 from beanie import PydanticObjectId
+from app.services.role_service import RoleService
 
 
 class UserService:
@@ -119,11 +120,19 @@ class UserService:
                 }
             },
         ]
+        rr = {}
+        rl = await RoleService.list_roles()
+        for r in rl.items:
+            rr[r.code] = r.name
         aggregation_result = await User.aggregate(pipeline).to_list()
         paginated_docs_data = aggregation_result[0]["paginated_results"]
         total_count_list = aggregation_result[0]["total_count"]
         total = total_count_list[0]["count"] if total_count_list else 0
-        items: List[UserRead] = [
-            UserRead.model_validate(doc) for doc in paginated_docs_data
-        ]
+        items = []
+        for doc in paginated_docs_data:
+            role_codes = doc.get("roles", [])
+            role_names = [rr.get(code, code) for code in role_codes]
+            user_data = dict(doc)
+            user_data["role_names"] = role_names
+            items.append(UserRead.model_validate(user_data))
         return PaginationModel(total=total, current=current, size=size, items=items)
