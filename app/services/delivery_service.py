@@ -14,6 +14,7 @@ from app.schemas.delivery_schema import (
     DeliveryRecordRead,
     DeliveryPreview,
     ProductPreview,
+    DeliveryPreviewRequest,
 )
 from app.schemas.response import PaginationModel
 from app.services.data_service import DataService
@@ -514,35 +515,27 @@ class DeliveryService:
 
     @staticmethod
     async def preview_delivery(
-        delivery_id: PydanticObjectId,
-        deduplication_field: Optional[str] = None,
-        deduplication_value: Optional[List[str]] = None,
+        data: DeliveryPreviewRequest, tenant_id: PydanticObjectId
     ) -> DeliveryPreview:
         """
         预览交付内容：根据前端实时指定的去重字段和值计算
         """
-        delivery = await Delivery.get(delivery_id)
-        if not delivery:
-            raise HTTPException(404, "交付订单不存在")
-
-        if delivery.delivery_status not in ["pending", "failed"]:
-            raise HTTPException(400, f"当前状态 {delivery.delivery_status} 不允许预览")
 
         product_previews = []
         total_available = 0
         total_already_delivered = 0
 
-        for product in delivery.products:
+        for product in data.products:
             try:
                 candidate_count = await DataService.count_pass_data_by_out_task_id(
                     out_task_id=product.out_task_id
                 )
 
-                if deduplication_field and deduplication_value:
+                if data.deduplication_field and data.deduplication_value:
                     delivered_query = {
-                        "tenant_id": delivery.tenant_id,
+                        "tenant_id": tenant_id,
                         "out_task_id": product.out_task_id,
-                        deduplication_field: {"$in": deduplication_value},
+                        data.deduplication_field: {"$in": data.deduplication_value},
                     }
                     delivered_count = await DeliveryRecord.find(delivered_query).count()
                 else:
@@ -581,16 +574,14 @@ class DeliveryService:
                 )
 
         return DeliveryPreview(
-            delivery_id=delivery_id,
-            order_id=delivery.order_id,
-            status=delivery.delivery_status,
-            deduplication_field=deduplication_field,
-            deduplication_value=deduplication_value,
+            order_id=data.order_id,
+            deduplication_field=data.deduplication_field,
+            deduplication_value=data.deduplication_value,
             products=product_previews,
-            total_requested=sum(p.count for p in delivery.products),
+            total_requested=sum(p.count for p in data.products),
             total_available=total_available,
             already_delivered_total=total_already_delivered,
-            estimated_completion=f"按 {deduplication_field}='{deduplication_value}' 去重，预计新增交付 {total_available} 条",
+            estimated_completion=f"按 {data.deduplication_field}='{data.deduplication_value}' 去重，预计新增交付 {total_available} 条",
         )
 
     @staticmethod

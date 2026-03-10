@@ -103,9 +103,14 @@ class DeliveryUpdate(BaseModel):
 
 
 class DeliveryPreviewRequest(BaseModel):
-    """预览请求参数（独立于创建）"""
-
-    delivery_id: PydanticObjectId = Field(..., description="交付订单ID")
+    order_id: str = Field(
+        ..., description="订单ID（唯一标识一次发布）", example="order_20260309001"
+    )
+    products: List[DeliveryProduct] = Field(
+        ...,
+        description="本次发布的产品列表",
+        example=[{"out_task_id": "20260202W003", "name": "UMI-基础版", "count": 1000}],
+    )
     deduplication_field: Optional[Literal["company", "mobile", "order_id"]] = Field(
         None, description="去重依据字段"
     )

@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import date
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Body
 from beanie import PydanticObjectId
 
 from app.schemas.delivery_schema import (
@@ -16,13 +16,20 @@ from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from app.api.v1.auth import current_active_user
 from app.models.user import User
 from app.services.delivery_service import DeliveryService
+from app.core.permissions import require_permissions
 
 router = APIRouter(prefix="/delivery", tags=["交付管理"])
 
 
-@router.post("/", response_model=ResponseModel[DeliveryRead])
+@router.post(
+    "/",
+    summary="创建交付单",
+    description="创建交付单。权限要求：`delivery:add`",
+    response_model=ResponseModel[DeliveryRead],
+    dependencies=[Depends(require_permissions("delivery:add"))],
+)
 async def create_delivery(
-    create_data: DeliveryCreate,
+    create_data: DeliveryCreate = Body(..., description=""),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     """创建交付订单（仅创建，不执行）"""
@@ -40,11 +47,17 @@ async def create_delivery(
         return ResponseModel.err(f"创建失败: {str(e)}", code=500)
 
 
-@router.post("/{delivery_id}/execute", response_model=ResponseModel[DeliveryRead])
+@router.post(
+    "/{delivery_id}/execute",
+    summary="交付",
+    description="交付。权限要求：`delivery:exec`",
+    response_model=ResponseModel[DeliveryRead],
+)
 async def execute_delivery(
     delivery_id: PydanticObjectId,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(current_active_user),
+    update_data: DeliveryUpdate,
+    current_user: User = Depends(require_permissions("delivery:exec")),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     """触发交付执行（后台任务）"""
@@ -54,6 +67,9 @@ async def execute_delivery(
         if str(delivery.tenant_id) != str(tenant_id):
             raise HTTPException(status_code=403, detail="无权操作此订单")
 
+        await DeliveryService.update_delivery(
+            delivery_id, update_data, current_user.email
+        )
         result = await DeliveryService.execute_delivery(
             delivery_id, background_tasks, current_user.email
         )
@@ -64,22 +80,21 @@ async def execute_delivery(
         return ResponseModel.err(f"执行失败: {str(e)}", code=500)
 
 
-@router.post("/preview", response_model=ResponseModel[DeliveryPreview])
+@router.post(
+    "/preview",
+    summary="去重预览",
+    description="去重预览。权限要求：`delivery:preview`",
+    response_model=ResponseModel[DeliveryPreview],
+    dependencies=[Depends(require_permissions("delivery:preview"))],
+)
 async def preview_delivery(
     request: DeliveryPreviewRequest,
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     """预览交付内容（独立接口，前端指定去重方式）"""
     try:
-        # 验证权限
-        delivery = await DeliveryService.get_delivery(request.delivery_id)
-        if str(delivery.tenant_id) != str(tenant_id):
-            raise HTTPException(status_code=403, detail="无权查看此订单")
-
         result = await DeliveryService.preview_delivery(
-            delivery_id=request.delivery_id,
-            deduplication_field=request.deduplication_field,
-            deduplication_value=request.deduplication_value,
+            data=request, tenant_id=tenant_id
         )
         return ResponseModel.ok(result)
     except HTTPException as e:
@@ -88,7 +103,13 @@ async def preview_delivery(
         return ResponseModel.err(f"预览失败: {str(e)}", code=500)
 
 
-@router.get("/{delivery_id}", response_model=ResponseModel[DeliveryRead])
+@router.get(
+    "/{delivery_id}",
+    summary="交付详情",
+    description="交付详情。权限要求：`delivery:read`",
+    response_model=ResponseModel[DeliveryRead],
+    dependencies=[Depends(require_permissions("delivery:read"))],
+)
 async def get_delivery(
     delivery_id: PydanticObjectId, tenant_id: PydanticObjectId = Depends(get_tenant_id)
 ):
@@ -104,7 +125,13 @@ async def get_delivery(
         return ResponseModel.err(f"查询失败: {str(e)}", code=500)
 
 
-@router.get("/by-order/{order_id}", response_model=ResponseModel[DeliveryRead])
+@router.get(
+    "/by-order/{order_id}",
+    summary="交付详情",
+    description="交付详情。权限要求：`delivery:read`",
+    response_model=ResponseModel[DeliveryRead],
+    dependencies=[Depends(require_permissions("delivery:read"))],
+)
 async def get_delivery_by_order(
     order_id: str, tenant_id: PydanticObjectId = Depends(get_tenant_id)
 ):
@@ -118,7 +145,13 @@ async def get_delivery_by_order(
         return ResponseModel.err(f"查询失败: {str(e)}", code=500)
 
 
-@router.get("/", response_model=ResponseModel[PaginationModel[DeliveryRead]])
+@router.get(
+    "/",
+    summary="分页查询交付列表",
+    description="支持条件查询交付，返回分页结构。权限要求：`delivery:list`",
+    response_model=ResponseModel[PaginationModel[DeliveryRead]],
+    dependencies=[Depends(require_permissions("delivery:list"))],
+)
 async def list_deliveries(
     size: int = 20,
     current: int = 1,
@@ -150,7 +183,13 @@ async def list_deliveries(
         return ResponseModel.err(f"查询失败: {str(e)}", code=500)
 
 
-@router.put("/{delivery_id}", response_model=ResponseModel[DeliveryRead])
+@router.put(
+    "/{delivery_id}",
+    summary="修改交付",
+    description="修改交付。权限要求：`delivery:update`",
+    response_model=ResponseModel[DeliveryRead],
+    dependencies=[Depends(require_permissions("delivery:update"))],
+)
 async def update_delivery(
     delivery_id: PydanticObjectId,
     update_data: DeliveryUpdate,
@@ -174,7 +213,13 @@ async def update_delivery(
         return ResponseModel.err(f"更新失败: {str(e)}", code=500)
 
 
-@router.delete("/{delivery_id}", response_model=ResponseModel[bool])
+@router.delete(
+    "/{delivery_id}",
+    summary="删除交付",
+    description="删除交付。权限要求：`delivery:delete`",
+    response_model=ResponseModel[bool],
+    dependencies=[Depends(require_permissions("delivery:delete"))],
+)
 async def delete_delivery(
     delivery_id: PydanticObjectId,
     current_user: User = Depends(current_active_user),
@@ -195,7 +240,10 @@ async def delete_delivery(
 
 @router.get(
     "/{delivery_id}/records",
+    summary="数据交付列表",
+    description="数据交付列表。权限要求：`delivery:list`",
     response_model=ResponseModel[PaginationModel[DeliveryRecordRead]],
+    dependencies=[Depends(require_permissions("delivery:list"))],
 )
 async def get_delivery_records(
     delivery_id: PydanticObjectId,
@@ -221,7 +269,13 @@ async def get_delivery_records(
         return ResponseModel.err(f"查询明细失败: {str(e)}", code=500)
 
 
-@router.post("/{delivery_id}/retry-tos", response_model=ResponseModel[DeliveryRead])
+@router.post(
+    "/{delivery_id}/retry-tos",
+    summary="数据交付列表",
+    description="数据交付列表。权限要求：`delivery:exec`",
+    response_model=ResponseModel[DeliveryRead],
+    dependencies=[Depends(require_permissions("delivery:exec"))],
+)
 async def retry_tos_publish(
     delivery_id: PydanticObjectId,
     background_tasks: BackgroundTasks,
