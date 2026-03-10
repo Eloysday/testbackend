@@ -122,7 +122,7 @@ async def login_with_profile(
                 "tokenType": "bearer",
                 "refreshToken": await jwt_strategy.write_token(user),
                 "expires": expires_str,
-                "tenant_id": str(getattr(user, "tenant_id", "") or ""),
+                "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
                 "avatar": getattr(user, "avatar", ""),
                 "username": user.email,
                 "nickname": getattr(user, "nickname", user.email),
