@@ -12,6 +12,7 @@ class UserCreate(BaseUserCreate):
     phone: Optional[str] = Field(None, description="手机号")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    roles: Optional[List[str]] = Field(None, description="拥有的角色列表")
 
 
 class UserUpdate(BaseUserUpdate):
