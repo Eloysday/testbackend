@@ -68,7 +68,7 @@ for collection in "${TARGET_COLLECTIONS[@]}"; do
     if [ "$collection" == "user" ]; then
         echo "  注意：跳过 is_superuser: true 的超级管理员用户"
 
-        RESULT=$(docker compose -f compose.dev.yaml exec $CONTAINER_NAME mongosh $DATABASE --quiet --eval '
+        RESULT=$(docker compose exec $CONTAINER_NAME mongosh $DATABASE --quiet --eval '
             const tenantId = ObjectId("'$TENANT_ID'");
             const result = db.'$collection'.updateMany(
                 {
