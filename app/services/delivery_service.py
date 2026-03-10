@@ -213,7 +213,7 @@ class DeliveryService:
 
                 if tos_result.get("success"):
                     tos_success = True
-                    tos_success_msg = f"cost_time {tos_result.get('cost_time')} complete_count {tos_result.get('complete_count')}"
+                    tos_success_msg = f"cost_time {tos_result.get('cost_time')} complete_file_count {tos_result.get('complete_count')} unexist_data_count {tos_result.get('unexist_data_count')}"
                     logger.success(f"订单 {delivery_id} TOS 发布成功")
                 else:
                     tos_error_msg = tos_result.get("msg", "TOS返回失败")

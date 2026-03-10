@@ -89,23 +89,27 @@ class TOSDeliveryUtil:
 
         target_prefix = f"delivery/{delivery_id}/"
         copy_tasks = []
-
+        unexist_data = []
         # logger.info(f"folder_paths {folder_paths}")
         for folder in folder_paths:
             folder = folder.rstrip("/") + "/"
             dst_folder = Path(*Path(folder).parts[2:]).as_posix() + "/"
             objects = self._list_all_objects(src_bucket, folder)
-            for obj in objects:
-                relative_path = obj.key.replace(folder, "", 1)
-                dst_key = f"{target_prefix}{dst_folder}{relative_path}"
-                copy_tasks.append((src_bucket, obj.key, dst_key))
+            if len(objects) == 0:
+                unexist_data.append(folder)
+                logger.error(f"{folder} 数据找不到")
+            else:
+                for obj in objects:
+                    relative_path = obj.key.replace(folder, "", 1)
+                    dst_key = f"{target_prefix}{dst_folder}{relative_path}"
+                    copy_tasks.append((src_bucket, obj.key, dst_key))
 
         if not copy_tasks:
             raise RuntimeError("无可用文件进行复制")
 
         # 高并发复制
         logger.info(
-            f"🚀 开始内网复制：共 {len(copy_tasks)} 个文件 | 并发数 {self.copy_workers}"
+            f"🚀 开始内网复制：共 {len(copy_tasks)} 个文件 | 并发数 {self.copy_workers} | 其中 {len(unexist_data)} 条数据找不到"
         )
         start_time = time.time()
         with ThreadPoolExecutor(max_workers=self.copy_workers) as executor:
@@ -123,10 +127,15 @@ class TOSDeliveryUtil:
 
         cost_time = time.time() - start_time
         logger.info(f"✅ 复制完成！耗时 {cost_time:.2f} 秒 | 目标目录：{target_prefix}")
-        return target_prefix, cost_time, len(copy_tasks)
+        return target_prefix, cost_time, len(copy_tasks), len(unexist_data)
 
     def generate_delivery_info(
-        self, target_prefix: str, delivery_id: str, cost_time: float, total_count: int
+        self,
+        target_prefix: str,
+        delivery_id: str,
+        cost_time: float,
+        total_count: int,
+        unexist_data_count: int,
     ) -> Dict[str, str]:
         """生成交付信息（含CDN地址+下载指引）"""
         # 核心目录CDN地址
@@ -148,6 +157,7 @@ class TOSDeliveryUtil:
             "total_count": total_count,
             "complete_count": str(len(objects)),
             "file_list": file_list,
+            "unexist_data_count": unexist_data_count,
         }
 
     def _save_file_list(self, delivery_id: str, file_list: list[str]):
@@ -168,12 +178,12 @@ class TOSDeliveryUtil:
         """完整交付流程"""
         logger.info(f"\n========== 开始处理交付单：{delivery_id} ==========")
         # 1. 内网复制
-        target_prefix, cost_time, total_count = self.batch_copy_folders(
-            src_bucket, folder_paths, delivery_id
+        target_prefix, cost_time, total_count, unexist_data_count = (
+            self.batch_copy_folders(src_bucket, folder_paths, delivery_id)
         )
         # 2. 生成交付信息
         delivery_info = self.generate_delivery_info(
-            target_prefix, delivery_id, cost_time, total_count
+            target_prefix, delivery_id, cost_time, total_count, unexist_data_count
         )
         # 3. 输出结果
         logger.info("\n🎉 交付完成！核心信息：")
