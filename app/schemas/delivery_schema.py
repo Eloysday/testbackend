@@ -70,7 +70,7 @@ class DeliveryRead(BaseModel):
     remark: Optional[str] = Field(
         None, description="发布备注", example="2026年3月9日批量发布"
     )
-    deduplication_field: Optional[Literal["company", "mobile", "email"]] = Field(
+    deduplication_field: Optional[Literal["company", "mobile", "order_id"]] = Field(
         None,
         description="去重依据字段（三选一）：company-按公司去重/mobile-按手机号去重/email-按邮箱去重",
         example="company",
