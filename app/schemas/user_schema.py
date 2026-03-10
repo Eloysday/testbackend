@@ -18,8 +18,6 @@ class UserCreate(BaseUserCreate):
 class UserUpdate(BaseUserUpdate):
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="手机号")
-    company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
-    roles: Optional[List[str]] = Field(None, description="拥有的角色列表")
 
 
 class UserRead(BaseUser[PydanticObjectId]):
@@ -83,6 +81,7 @@ class AdminUpdateUserRequest(BaseModel):
     is_active: Optional[bool] = Field(None, description="是否激活")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    roles: Optional[List[str]] = Field(None, description="拥有的角色列表")
 
     @classmethod
     def empty_to_none(cls, v):
@@ -105,3 +104,4 @@ class AdminUpdateUserResponse(BaseModel):
     is_active: bool = Field(..., description="是否激活")
     is_superuser: bool = Field(..., description="是否超级管理员")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
+    roles: Optional[List[str]] = Field(None, description="拥有的角色列表")
