@@ -4,7 +4,8 @@ import pandas as pd
 import time
 from datetime import datetime, timezone
 
-BASE_URL = "http://127.0.0.1:8001/api/v1"
+BASE_URL = "http://192.168.1.106:8001/api/v1"
+# BASE_URL = "http://127.0.0.1:8001/api/v1"
 LOGIN_URL = f"{BASE_URL}/auth/login"
 insert_data_url = f"{BASE_URL}/data/insert"
 

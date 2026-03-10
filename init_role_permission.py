@@ -82,8 +82,8 @@ PERMISSIONS_LIST = [
 ROLES_LIST = [
     {
         "code": "manager_read",
-        "name": "管理者",
-        "description": "管理者",
+        "name": "管理者(只读)",
+        "description": "管理者(只读)",
         "permissions": [
             "project:list",
             "project:read",
@@ -103,8 +103,6 @@ ROLES_LIST = [
             "scene:read",
             "company:list",
             "company:read",
-            "tenant:list",
-            "tenant:read",
             "delivery:list",
             "delivery:read",
         ],
