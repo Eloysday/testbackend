@@ -89,6 +89,7 @@ class TaskService:
         project_id: Optional[PydanticObjectId] = None,
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
+        out_task_id: Optional[str] = None,
     ) -> PaginationModel[TaskRead]:
         match_conditions = {"tenant_id": tenant_id}
 
@@ -97,12 +98,14 @@ class TaskService:
                 {"name": {"$regex": kw.strip(), "$options": "i"}},
                 {"en_name": {"$regex": kw.strip(), "$options": "i"}},
                 {"remark": {"$regex": kw.strip(), "$options": "i"}},
+                {"out_task_id": {"$regex": kw.strip(), "$options": "i"}},
             ]
         if project_id:
             match_conditions["project_id"] = project_id
+        if out_task_id:
+            match_conditions["out_task_id"] = out_task_id
         if priority is not None:
             match_conditions["priority"] = priority
-
         if complete is True:
             expr_condition = {"$gte": ["$current_pass_data_count", "$data_count"]}
             if "$expr" in match_conditions:

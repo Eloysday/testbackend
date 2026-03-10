@@ -127,6 +127,7 @@ async def list_tasks(
         description="项目id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    out_task_id: str = Query(None, description="任务id", example="20260202"),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
@@ -141,6 +142,7 @@ async def list_tasks(
             project_id=project_id,
             priority=priority,
             complete=complete,
+            out_task_id=out_task_id,
         )
         return ResponseModel.ok(data)
     except Exception as e:
