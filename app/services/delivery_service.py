@@ -735,3 +735,92 @@ class DeliveryService:
         )
         items = [DeliveryRecordRead.model_validate(doc) for doc in docs]
         return PaginationModel(total=total, current=current, size=size, items=items)
+
+    @staticmethod
+    async def get_companies(
+        tenant_id: Optional[PydanticObjectId] = None,
+        keyword: Optional[str] = None,
+        limit: int = 20,
+    ) -> List[str]:
+        """数据库层去重并限制数量（高性能）"""
+        pipeline = []
+
+        # 1. 匹配阶段
+        match_stage = {}
+        if tenant_id:
+            match_stage["tenant_id"] = tenant_id
+        if keyword:
+            match_stage["company"] = {"$regex": keyword, "$options": "i"}
+        if match_stage:
+            pipeline.append({"$match": match_stage})
+
+        # 2. 去重（将company作为分组键）
+        pipeline.append({"$group": {"_id": "$company"}})
+
+        # 3. 过滤空值（null或空字符串）
+        pipeline.append(
+            {"$match": {"$and": [{"_id": {"$ne": None}}, {"_id": {"$ne": ""}}]}}
+        )
+
+        # 4. 排序（确保结果稳定，可选但建议）
+        pipeline.append({"$sort": {"_id": 1}})
+
+        # 5. 限制数量（在数据库层完成，只传输limit条）
+        pipeline.append({"$limit": limit})
+
+        results = await Delivery.aggregate(pipeline).to_list()
+        return [doc["_id"] for doc in results]
+
+    @staticmethod
+    async def get_order_ids(
+        tenant_id: Optional[PydanticObjectId] = None,
+        keyword: Optional[str] = None,
+        limit: int = 20,
+    ) -> List[str]:
+        pipeline = []
+        match_stage = {}
+        if tenant_id:
+            match_stage["tenant_id"] = tenant_id
+        if keyword:
+            match_stage["order_id"] = {"$regex": keyword, "$options": "i"}
+        if match_stage:
+            pipeline.append({"$match": match_stage})
+
+        pipeline.extend(
+            [
+                {"$group": {"_id": "$order_id"}},
+                {"$match": {"$and": [{"_id": {"$ne": None}}, {"_id": {"$ne": ""}}]}},
+                {"$sort": {"_id": 1}},
+                {"$limit": limit},
+            ]
+        )
+
+        results = await Delivery.aggregate(pipeline).to_list()
+        return [doc["_id"] for doc in results]
+
+    @staticmethod
+    async def get_mobiles(
+        tenant_id: Optional[PydanticObjectId] = None,
+        keyword: Optional[str] = None,
+        limit: int = 20,
+    ) -> List[str]:
+        pipeline = []
+        match_stage = {}
+        if tenant_id:
+            match_stage["tenant_id"] = tenant_id
+        if keyword:
+            match_stage["mobile"] = {"$regex": keyword, "$options": "i"}
+        if match_stage:
+            pipeline.append({"$match": match_stage})
+
+        pipeline.extend(
+            [
+                {"$group": {"_id": "$mobile"}},
+                {"$match": {"$and": [{"_id": {"$ne": None}}, {"_id": {"$ne": ""}}]}},
+                {"$sort": {"_id": 1}},
+                {"$limit": limit},
+            ]
+        )
+
+        results = await Delivery.aggregate(pipeline).to_list()
+        return [doc["_id"] for doc in results]

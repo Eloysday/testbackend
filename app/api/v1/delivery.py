@@ -1,6 +1,6 @@
-from typing import Optional
+from typing import Optional, List
 from datetime import date
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Body
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from beanie import PydanticObjectId
 
 from app.schemas.delivery_schema import (
@@ -29,17 +29,17 @@ router = APIRouter(prefix="/delivery", tags=["交付管理"])
     dependencies=[Depends(require_permissions("delivery:add"))],
 )
 async def create_delivery(
-    create_data: DeliveryCreate = Body(..., description=""),
+    data: DeliveryCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     """创建交付订单（仅创建，不执行）"""
     try:
         if tenant_id:
-            create_data.tenant_id = tenant_id
-        if not create_data.tenant_id:
+            data.tenant_id = tenant_id
+        if not data.tenant_id:
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
 
-        result = await DeliveryService.create_delivery(create_data)
+        result = await DeliveryService.create_delivery(data)
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail), code=e.status_code)
@@ -101,6 +101,75 @@ async def preview_delivery(
         return ResponseModel.err(str(e.detail), code=e.status_code)
     except Exception as e:
         return ResponseModel.err(f"预览失败: {str(e)}", code=500)
+
+
+@router.get(
+    "/companies",
+    summary="获取公司筛选列表",
+    description="返回去重的公司名称列表，用于下拉筛选。支持关键字模糊搜索。权限要求：`delivery:list`",
+    response_model=ResponseModel[List[str]],
+    dependencies=[Depends(require_permissions("delivery:list"))],
+)
+async def get_company_list(
+    limit: int = Query(20, ge=1, le=200, description="返回数量限制"),
+    kw: Optional[str] = Query("", description="关键词，支持模糊匹配公司名称"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
+    try:
+        data = await DeliveryService.get_companies(
+            tenant_id=tenant_id,
+            keyword=kw,
+            limit=limit,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/order_ids",
+    summary="获取订单ID筛选列表",
+    description="返回去重的订单ID列表，用于下拉筛选。支持关键字模糊搜索。权限要求：`delivery:list`",
+    response_model=ResponseModel[List[str]],
+    dependencies=[Depends(require_permissions("delivery:list"))],
+)
+async def get_order_id_list(
+    limit: int = Query(50, ge=1, le=200, description="返回数量限制"),
+    kw: Optional[str] = Query("", description="关键词，支持模糊匹配订单ID"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
+    try:
+        data = await DeliveryService.get_order_ids(
+            tenant_id=tenant_id,
+            keyword=kw,
+            limit=limit,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/mobiles",
+    summary="获取手机号筛选列表",
+    description="返回去重的手机号列表，用于下拉筛选。支持关键字模糊搜索。权限要求：`delivery:list`",
+    response_model=ResponseModel[List[str]],
+    dependencies=[Depends(require_permissions("delivery:list"))],
+)
+async def get_mobile_list(
+    limit: int = Query(50, ge=1, le=200, description="返回数量限制"),
+    kw: Optional[str] = Query("", description="关键词，支持模糊匹配手机号"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
+    try:
+        data = await DeliveryService.get_mobiles(
+            tenant_id=tenant_id,
+            keyword=kw,
+            limit=limit,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
 
 
 @router.get(

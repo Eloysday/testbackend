@@ -159,15 +159,7 @@ class DeliveryPreview(BaseModel):
         from_attributes=True, json_encoders={PydanticObjectId: str}
     )
 
-    delivery_id: PydanticObjectId = Field(
-        ..., description="交付订单ID", example="64b2f9a8d65f9a0012345678"
-    )
     order_id: str = Field(..., description="业务订单ID", example="order_20260309001")
-    status: str = Field(
-        ...,
-        description="当前交付状态：pending-待执行/running-执行中/success-成功/failed-失败",
-        example="pending",
-    )
     deduplication_field: Optional[Literal["company", "mobile", "order_id"]] = Field(
         None, description="去重依据字段"
     )
@@ -181,6 +173,12 @@ class DeliveryPreview(BaseModel):
     total_available: int = Field(
         ...,
         description="实际可交付总量（所有产品will_deliver之和）",
+        example=2800,
+        ge=0,
+    )
+    already_delivered_total: int = Field(
+        ...,
+        description="已交付",
         example=2800,
         ge=0,
     )
