@@ -72,10 +72,17 @@ PERMISSIONS_LIST = [
     {"code": "delivery:add", "name": "创建交付单", "description": "创建交付单"},
     {"code": "delivery:list", "name": "交付单列表", "description": "交付单列表"},
     {"code": "delivery:read", "name": "交付单详情", "description": "交付单详情"},
-    {"code": "delivery:update", "name": "组织交付单", "description": "交付单修改"},
+    {"code": "delivery:update", "name": "修改交付单", "description": "交付单修改"},
     {"code": "delivery:delete", "name": "删除交付单", "description": "删除交付单"},
     {"code": "delivery:exec", "name": "执行交付单", "description": "执行交付单"},
     {"code": "delivery:preview", "name": "预览交付单", "description": "预览交付单"},
+    {"code": "order:list", "name": "订单列表", "description": "订单列表"},
+    {"code": "order:read", "name": "订单详情", "description": "订单详情"},
+    {"code": "order:update", "name": "修改订单", "description": "修改订单"},
+    {"code": "product:add", "name": "商品创建", "description": "商品创建"},
+    {"code": "product:list", "name": "商品列表", "description": "商品列表"},
+    {"code": "product:read", "name": "商品详情", "description": "商品详情"},
+    {"code": "product:update", "name": "修改商品", "description": "修改商品"},
 ]
 
 # 要创建的角色列表
@@ -138,6 +145,12 @@ ROLES_LIST = [
             "delivery:read",
             "delivery:exec",
             "delivery:preview",
+            "order:list",
+            "order:read",
+            "order:update",
+            "product:list",
+            "product:read",
+            "product:update",
         ],
     },
     {

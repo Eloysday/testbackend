@@ -19,6 +19,7 @@ class UserUpdate(BaseUserUpdate):
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="手机号")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
+    roles: Optional[List[str]] = Field(None, description="拥有的角色列表")
 
 
 class UserRead(BaseUser[PydanticObjectId]):
