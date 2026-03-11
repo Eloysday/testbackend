@@ -1,0 +1,1 @@
+import{p as a,q as e}from"./index-BCDSqG0X.js";const s=(t=void 0)=>a.request("get",e("v1/company/"),{params:t},{withTenant:!0}),n=t=>a.request("post",e("v1/company/"),{data:t}),m=(t,o)=>a.request("put",e("v1/company/"+t),{data:o}),r=t=>a.request("delete",e("v1/company/"+t));export{n as a,r as d,s as g,m as u};
