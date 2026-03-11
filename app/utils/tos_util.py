@@ -139,13 +139,13 @@ class TOSDeliveryUtil:
     ) -> Dict[str, str]:
         """生成交付信息（含CDN地址+下载指引）"""
         # 核心目录CDN地址
-        root_cdn_url = f"https://{self.cdn_domain}/{target_prefix.lstrip('/')}"
+        root_cdn_url = f"{self.cdn_domain}/{target_prefix.lstrip('/')}"
 
         # 生成文件列表（供客户核对）
         file_list = []
         objects = self._list_all_objects(self.distribute_bucket, target_prefix)
         for obj in objects:
-            file_cdn_url = f"https://{self.cdn_domain}/{obj.key.lstrip('/')}"
+            file_cdn_url = f"{self.cdn_domain}/{obj.key.lstrip('/')}"
             file_list.append(f"{file_cdn_url}")
 
         self._save_file_list(delivery_id, file_list)
