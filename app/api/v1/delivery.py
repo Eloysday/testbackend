@@ -58,13 +58,17 @@ async def execute_delivery(
     background_tasks: BackgroundTasks,
     update_data: DeliveryUpdate,
     current_user: User = Depends(require_permissions("delivery:exec")),
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     """触发交付执行（后台任务）"""
     try:
+        if tenant_id:
+            update_data.tenant_id = tenant_id
+        if not update_data.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
         # 验证订单归属租户（权限检查）
         delivery = await DeliveryService.get_delivery(delivery_id)
-        if str(delivery.tenant_id) != str(tenant_id):
+        if str(delivery.tenant_id) != str(update_data.tenant_id):
             raise HTTPException(status_code=403, detail="无权操作此订单")
 
         await DeliveryService.update_delivery(
