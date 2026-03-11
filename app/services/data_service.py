@@ -398,7 +398,9 @@ class DataService:
         return rows
 
     @staticmethod
-    async def count_pass_data_by_out_task_id(out_task_id: str) -> int:
+    async def count_pass_data_by_out_task_id(
+        out_task_id: str, tenant_id: PydanticObjectId
+    ) -> int:
         """
         统计OutTask下合格数据的数量（仅计数，不查询具体路径）
         性能比 find_pass_data_by_out_task_id 高100倍+
@@ -410,6 +412,7 @@ class DataService:
             pipeline = [
                 {
                     "$match": {
+                        "tenant_id": tenant_id,
                         "out_task_id": out_task_id.strip(),
                         "evaluate_status": "PASS",
                         "session_path": {"$regex": "^all_raw_data"},
@@ -427,7 +430,9 @@ class DataService:
             return 0
 
     @staticmethod
-    async def find_pass_data_by_out_task_id(out_task_id: str, limit: int) -> List[str]:
+    async def find_pass_data_by_out_task_id(
+        out_task_id: str, tenant_id: PydanticObjectId, limit: int
+    ) -> List[str]:
         """
         根据外部任务ID查询符合条件的session_path列表
         """
@@ -438,6 +443,7 @@ class DataService:
             # 修复：使用字典查询（更稳定）或正确的 Beanie 语法
             # 方式1：使用字典查询（推荐，最稳定）
             query_dict = {
+                "tenant_id": tenant_id,
                 "out_task_id": out_task_id.strip(),
                 "evaluate_status": "PASS",
                 "session_path": {"$regex": "^all_raw_data"},

@@ -125,7 +125,9 @@ class DeliveryService:
                     need_to_query = product.count + existing_delivered + 100
                     # 获取候选数据
                     candidate_paths = await DataService.find_pass_data_by_out_task_id(
-                        out_task_id=product.out_task_id, limit=need_to_query
+                        out_task_id=product.out_task_id,
+                        tenant_id=delivery.tenant_id,
+                        limit=need_to_query,
                     )
                     if not candidate_paths:
                         product_results.append(
@@ -528,7 +530,7 @@ class DeliveryService:
         for product in data.products:
             try:
                 candidate_count = await DataService.count_pass_data_by_out_task_id(
-                    out_task_id=product.out_task_id
+                    out_task_id=product.out_task_id, tenant_id=tenant_id
                 )
 
                 if data.deduplication_field and data.deduplication_value:
