@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     tos_sk: str = ""
     tos_src_bucket: str = "onestar-tos-vla"
     tos_dis_bucket: str = "lumos-fastumi-manager-publish"
-    tos_cdn: str = "https://toscdn.lumosbot.tech"
+    tos_cdn: str = "https://delivery.lumosbot.tech"
     tos_region: str = "cn-beijing"
     tos_endpoint: str = "https://tos-cn-beijing.volces.com"
 
