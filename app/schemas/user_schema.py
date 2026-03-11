@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
 from fastapi_users.schemas import BaseUser, BaseUserCreate, BaseUserUpdate
 
@@ -83,6 +83,7 @@ class AdminUpdateUserRequest(BaseModel):
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     roles: Optional[List[str]] = Field(None, description="拥有的角色列表")
 
+    @field_validator("*", mode="before")
     @classmethod
     def empty_to_none(cls, v):
         if v == "":
