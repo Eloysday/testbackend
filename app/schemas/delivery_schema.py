@@ -117,6 +117,9 @@ class DeliveryPreviewRequest(BaseModel):
     deduplication_value: Optional[List[str]] = Field(
         None, description="去重字段对应的值", example="['1366771281', '13828132131']"
     )
+    tenant_id: Optional[PydanticObjectId] = Field(
+        None, description="租户ID（数据隔离）", example="65e8f8f8b8b8b8b8b8b8b8b8"
+    )
 
 
 class ProductPreview(BaseModel):

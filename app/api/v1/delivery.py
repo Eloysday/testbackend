@@ -89,10 +89,14 @@ async def execute_delivery(
 )
 async def preview_delivery(
     request: DeliveryPreviewRequest,
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     """预览交付内容（独立接口，前端指定去重方式）"""
     try:
+        if tenant_id:
+            request.tenant_id = tenant_id
+        if not request.tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
         result = await DeliveryService.preview_delivery(
             data=request, tenant_id=tenant_id
         )
