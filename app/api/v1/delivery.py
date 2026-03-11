@@ -97,9 +97,7 @@ async def preview_delivery(
             request.tenant_id = tenant_id
         if not request.tenant_id:
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
-        result = await DeliveryService.preview_delivery(
-            data=request, tenant_id=tenant_id
-        )
+        result = await DeliveryService.preview_delivery(data=request)
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail), code=e.status_code)

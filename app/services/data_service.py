@@ -421,7 +421,6 @@ class DataService:
                 },
                 {"$count": "total"},
             ]
-
             result = await Data.aggregate(pipeline).to_list(length=1)
             return result[0]["total"] if result else 0
 

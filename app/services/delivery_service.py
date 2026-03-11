@@ -516,9 +516,7 @@ class DeliveryService:
     # ==================== 查询与辅助方法 ====================
 
     @staticmethod
-    async def preview_delivery(
-        data: DeliveryPreviewRequest, tenant_id: PydanticObjectId
-    ) -> DeliveryPreview:
+    async def preview_delivery(data: DeliveryPreviewRequest) -> DeliveryPreview:
         """
         预览交付内容：根据前端实时指定的去重字段和值计算
         """
@@ -530,12 +528,12 @@ class DeliveryService:
         for product in data.products:
             try:
                 candidate_count = await DataService.count_pass_data_by_out_task_id(
-                    out_task_id=product.out_task_id, tenant_id=tenant_id
+                    out_task_id=product.out_task_id, tenant_id=data.tenant_id
                 )
 
                 if data.deduplication_field and data.deduplication_value:
                     delivered_query = {
-                        "tenant_id": tenant_id,
+                        "tenant_id": data.tenant_id,
                         "out_task_id": product.out_task_id,
                         data.deduplication_field: {"$in": data.deduplication_value},
                     }
