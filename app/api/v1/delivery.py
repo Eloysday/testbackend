@@ -17,40 +17,71 @@ from app.api.v1.auth import current_active_user
 from app.models.user import User
 from app.services.delivery_service import DeliveryService
 from app.core.permissions import require_permissions
-
+from app.utils.tos_util2 import tos_delivery, tos_rename_delivery, tos_delete_delivery
+import asyncio
 
 router = APIRouter(prefix="/delivery", tags=["交付管理"])
 
-# @router.get(
-#     "/test",
-#     summary="test",
-#     description="返回去重的公司名称列表，用于下拉筛选。支持关键字模糊搜索。权限要求：`delivery:list`",
-#     response_model=ResponseModel[dict],
-# )
-# async def test(
-# ):
-#     try:
-#         DELIVERY_ID = "DEL20260305008"
-#         FOLDER_PATHS = [
-#             "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/background_01/multi_sessions_20260210_091401/session_010",
-#             "all_raw_data/20260129/task_20250128O023_Transfer_and_align_the_water_cup/background_01/multi_sessions_20260129_090045/session_002",
-#         ]
-#         products = [
-#             {
-#                 "out_task_id": "20260209K039",
-#                 "name": "擦杯子",
-#                 "count": 100,
-#             },
-#             {
-#                 "out_task_id": "20250128O023",
-#                 "name": "擦杯子",
-#                 "count": 100,
-#             },
-#         ]
-#         r = await asyncio.to_thread(tos_delivery2, DELIVERY_ID, FOLDER_PATHS, products, True)
-#         return ResponseModel.ok(r)
-#     except Exception as e:
-#         return ResponseModel.err(str(e))
+
+@router.get(
+    "/test",
+    response_model=ResponseModel[dict],
+    dependencies=[Depends(require_permissions("xxx:xxx"))],
+)
+async def test():
+    try:
+        DELIVERY_ID = "DEL20260305010"
+        FOLDER_PATHS = [
+            "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/background_01/multi_sessions_20260210_091401/session_010",
+            "all_raw_data/20260129/task_20250128O023_Transfer_and_align_the_water_cup/background_01/multi_sessions_20260129_090045/session_002",
+            "all_raw_data/20260129/task_20250128O023_Transfer_and_e_water_cup/background_01/multi_sessions_20260129_090045/session_002",
+        ]
+        products = [
+            {
+                "out_task_id": "20260209K039",
+                "name": "擦杯子",
+                "count": 100,
+            },
+            {
+                "out_task_id": "20250128O023",
+                "name": "擦杯子",
+                "count": 100,
+            },
+        ]
+        r = await asyncio.to_thread(
+            tos_delivery, DELIVERY_ID, FOLDER_PATHS, products, True
+        )
+        return ResponseModel.ok(r)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/test2",
+    response_model=ResponseModel[dict],
+    dependencies=[Depends(require_permissions("xxx:xxx"))],
+)
+async def test2():
+    try:
+        DELIVERY_ID = "DEL20260305010"
+        r = await asyncio.to_thread(tos_rename_delivery, DELIVERY_ID)
+        return ResponseModel.ok(r)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/test3",
+    response_model=ResponseModel[dict],
+    dependencies=[Depends(require_permissions("xxx:xxx"))],
+)
+async def test3():
+    try:
+        DELIVERY_ID = "DEL20260305010"
+        r = await asyncio.to_thread(tos_delete_delivery, DELIVERY_ID)
+        return ResponseModel.ok(r)
+    except Exception as e:
+        return ResponseModel.err(str(e))
 
 
 @router.post(

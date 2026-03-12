@@ -4,6 +4,7 @@ import re
 import shutil
 import zipfile
 import uuid
+import hashlib  # 新增：MD5计算
 from typing import List, Optional, Dict, Tuple, Set
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -19,8 +20,7 @@ LOCAL_WORK_DIR.mkdir(parents=True, exist_ok=True)
 
 class TOSDeliveryUtil:
     """
-    火山TOS交付工具
-    目录结构：/data/delivery/<delivery_id>/<taskid>/<random_id>/<session内部原始结构>
+    火山TOS交付工具（支持目录重命名和删除）
     """
 
     def __init__(
@@ -34,6 +34,7 @@ class TOSDeliveryUtil:
         cdn_domain: str = "",
         download_workers: int = 50,
         upload_workers: int = 20,
+        manage_workers: int = 50,  # 新增：管理操作并发数（重命名/删除）
         auto_cleanup: bool = True,
         task_info: Optional[Dict[str, str]] = None,
     ):
@@ -46,6 +47,7 @@ class TOSDeliveryUtil:
         self.cdn_domain = cdn_domain
         self.download_workers = download_workers
         self.upload_workers = upload_workers
+        self.manage_workers = manage_workers  # 管理操作并发
         self.auto_cleanup = auto_cleanup
         self.task_info = task_info or {}
 
@@ -53,10 +55,8 @@ class TOSDeliveryUtil:
         self.client = self._init_tos_client()
 
     def _validate_config(self) -> None:
-        if not all(
-            [self.ak, self.sk, self.src_bucket, self.distribute_bucket, self.cdn_domain]
-        ):
-            raise ValueError("配置不完整！")
+        if not all([self.ak, self.sk, self.distribute_bucket, self.cdn_domain]):
+            raise ValueError("配置不完整！请确保AK/SK、分发桶、CDN域名已配置")
 
     def _init_tos_client(self) -> tos.TosClientV2:
         try:
@@ -68,6 +68,10 @@ class TOSDeliveryUtil:
             )
         except TosClientError as e:
             raise RuntimeError(f"TOS客户端初始化失败：{str(e)}")
+
+    def _calculate_md5(self, text: str) -> str:
+        """计算字符串的MD5值（小写）"""
+        return hashlib.md5(text.encode("utf-8")).hexdigest().lower()
 
     def _extract_taskid(self, session_path: str) -> str:
         """从路径中提取taskid"""
@@ -116,36 +120,29 @@ class TOSDeliveryUtil:
             marker = resp.next_marker
         return all_objects
 
+    # ==================== 原有下载打包方法 ====================
+
     def _download_single_file(
         self,
         taskid: str,
         random_id: str,
         src_key: str,
-        session_path: str,  # 原始session路径前缀
+        session_path: str,
         delivery_dir: Path,
     ) -> Tuple[bool, str]:
-        """
-        下载单个文件，保留session内部目录结构
-        例如：
-        src_key: all_raw_data/.../session_010/right_hand_xxx/Vive_Poses/file.txt
-        session_path: all_raw_data/.../session_010/
-        本地保存: delivery_dir/taskid/random_id/right_hand_xxx/Vive_Poses/file.txt
-        """
+        """下载单个文件，保留session内部目录结构"""
         local_file_path = None
         try:
             # 计算相对路径（去掉session_path前缀）
             if src_key.startswith(session_path):
                 relative_path = src_key[len(session_path) :].lstrip("/")
             else:
-                # 如果路径不匹配，使用basename作为fallback
                 relative_path = os.path.basename(src_key)
                 logger.warning(f"路径前缀不匹配，使用文件名: {src_key}")
 
-            # 构建本地路径：delivery_dir / taskid / random_id / relative_path
             local_file_path = delivery_dir / taskid / random_id / relative_path
             local_file_path.parent.mkdir(parents=True, exist_ok=True)
 
-            # 流式下载
             response = self.client.get_object(self.src_bucket, src_key)
 
             with open(local_file_path, "wb") as f:
@@ -162,8 +159,8 @@ class TOSDeliveryUtil:
             if local_file_path and local_file_path.exists():
                 try:
                     local_file_path.unlink()
-                except Exception:
-                    logger.error("unlink失败")
+                except Exception as e:
+                    pass
             return False, str(e)
 
     def _upload_single_zip(self, zip_path: Path, dst_key: str) -> Tuple[bool, str]:
@@ -193,17 +190,13 @@ class TOSDeliveryUtil:
             logger.info(f"📦 开始打包 {taskid} → {zip_filename} ...")
 
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
-                # 遍历taskid下的所有random_id目录
                 for random_dir in task_dir.iterdir():
                     if random_dir.is_dir():
-                        # 保留random_id内部的完整目录结构
                         for file_path in random_dir.rglob("*"):
                             if file_path.is_file():
-                                # 在zip中保持 taskid/random_id/内部结构
                                 arcname = f"{taskid}/{random_dir.name}/{file_path.relative_to(random_dir)}"
                                 zipf.write(file_path, arcname)
 
-            # 计算压缩率
             original_size = sum(
                 f.stat().st_size for f in task_dir.rglob("*") if f.is_file()
             )
@@ -238,10 +231,185 @@ class TOSDeliveryUtil:
             logger.error(f"清理失败 {delivery_dir}: {str(e)}")
             return False
 
+    # ==================== 新增：重命名和删除功能 ====================
+
+    def rename_delivery(self, delivery_id: str) -> Dict:
+        """
+        将 delivery/<delivery_id> 重命名为 delivery/<MD5(delivery_id)>
+        实现方式：复制到新位置 → 删除原文件
+        """
+        old_prefix = f"delivery/{delivery_id}/"
+        md5_hash = self._calculate_md5(delivery_id)
+        new_prefix = f"delivery/{md5_hash}/"
+
+        logger.info(f"🔄 开始重命名: {old_prefix} → {new_prefix}")
+
+        # 1. 列出源目录所有对象
+        objects = self._list_all_objects(self.distribute_bucket, old_prefix)
+        if not objects:
+            return {
+                "success": False,
+                "msg": f"源目录不存在或为空: {old_prefix}",
+                "delivery_id": delivery_id,
+            }
+
+        total = len(objects)
+        logger.info(f"📋 发现 {total} 个文件需要重命名")
+
+        # 2. 并发复制到新位置
+        copied = 0
+        copy_failed = []
+
+        logger.info(f"⬆️ 开始复制到新位置: {new_prefix}")
+        with ThreadPoolExecutor(max_workers=self.manage_workers) as executor:
+            future_to_key = {}
+            for obj in objects:
+                old_key = obj.key
+                new_key = old_key.replace(old_prefix, new_prefix, 1)
+                future = executor.submit(
+                    self.client.copy_object,
+                    self.distribute_bucket,
+                    new_key,
+                    src_bucket=self.distribute_bucket,
+                    src_key=old_key,
+                )
+                future_to_key[future] = (old_key, new_key)
+
+            for future in as_completed(future_to_key):
+                old_key, new_key = future_to_key[future]
+                try:
+                    future.result()
+                    copied += 1
+                    if copied % 100 == 0 or copied == total:
+                        logger.info(
+                            f"📤 复制进度: {copied}/{total} ({copied / total * 100:.1f}%)"
+                        )
+                except Exception as e:
+                    copy_failed.append((old_key, new_key))
+                    logger.error(f"复制失败 {old_key} → {new_key}: {str(e)}")
+
+        if copy_failed:
+            logger.error(f"❌ 复制阶段失败 {len(copy_failed)} 个文件，重命名操作已中止")
+            return {
+                "success": False,
+                "msg": f"复制失败 {len(copy_failed)} 个文件",
+                "delivery_id": delivery_id,
+                "old_prefix": old_prefix,
+                "new_prefix": new_prefix,
+                "total": total,
+                "copied": copied,
+                "failed": len(copy_failed),
+            }
+
+        # 3. 复制成功后，删除原文件
+        deleted = 0
+        delete_failed = []
+
+        logger.info("🗑️ 复制完成，开始删除原文件")
+        with ThreadPoolExecutor(max_workers=self.manage_workers) as executor:
+            future_to_key = {}
+            for obj in objects:
+                future = executor.submit(
+                    self.client.delete_object, self.distribute_bucket, obj.key
+                )
+                future_to_key[future] = obj.key
+
+            for future in as_completed(future_to_key):
+                key = future_to_key[future]
+                try:
+                    future.result()
+                    deleted += 1
+                except Exception as e:
+                    delete_failed.append(key)
+                    logger.error(f"删除失败 {key}: {str(e)}")
+
+        logger.info(f"✅ 重命名完成: {copied} 个文件已移动")
+
+        return {
+            "success": len(delete_failed) == 0,
+            "delivery_id": delivery_id,
+            "old_prefix": old_prefix,
+            "new_prefix": new_prefix,
+            "md5_hash": md5_hash,
+            "total": total,
+            "copied": copied,
+            "deleted": deleted,
+            "copy_failed": len(copy_failed),
+            "delete_failed": len(delete_failed),
+            "cdn_url": f"{self.cdn_domain}/{new_prefix.lstrip('/')}",
+        }
+
+    def delete_renamed_delivery(self, delivery_id: str) -> Dict:
+        """
+        删除 delivery/<MD5(delivery_id)> 目录
+        """
+        md5_hash = self._calculate_md5(delivery_id)
+        prefix = f"delivery/{md5_hash}/"
+
+        logger.info(f"🗑️ 开始删除目录: {prefix}")
+
+        # 1. 列出所有对象
+        objects = self._list_all_objects(self.distribute_bucket, prefix)
+        if not objects:
+            logger.info(f"目录不存在或已为空: {prefix}")
+            return {
+                "success": True,
+                "msg": "目录不存在或已为空",
+                "delivery_id": delivery_id,
+                "prefix": prefix,
+                "deleted": 0,
+            }
+
+        total = len(objects)
+        logger.info(f"📋 发现 {total} 个文件需要删除")
+
+        # 2. 并发删除
+        deleted = 0
+        failed = []
+
+        with ThreadPoolExecutor(max_workers=self.manage_workers) as executor:
+            future_to_key = {}
+            for obj in objects:
+                future = executor.submit(
+                    self.client.delete_object, self.distribute_bucket, obj.key
+                )
+                future_to_key[future] = obj.key
+
+            completed = 0
+            for future in as_completed(future_to_key):
+                key = future_to_key[future]
+                try:
+                    future.result()
+                    deleted += 1
+                except Exception as e:
+                    failed.append(key)
+                    logger.error(f"删除失败 {key}: {str(e)}")
+
+                completed += 1
+                if completed % 100 == 0 or completed == total:
+                    logger.info(
+                        f"🗑️ 删除进度: {completed}/{total} ({completed / total * 100:.1f}%)"
+                    )
+
+        logger.info(f"✅ 删除完成: {deleted}/{total} 个文件")
+
+        return {
+            "success": len(failed) == 0,
+            "delivery_id": delivery_id,
+            "prefix": prefix,
+            "md5_hash": md5_hash,
+            "total": total,
+            "deleted": deleted,
+            "failed": len(failed),
+            "failed_keys": failed[:10] if failed else [],  # 只显示前10个失败key
+        }
+
+    # ==================== 原有批量处理方法 ====================
+
     def batch_process_folders(
         self, folder_paths: List[str], delivery_id: str
     ) -> Tuple[Path, Dict, int, int, List[Tuple], float, float]:
-        """批量处理流程"""
+        """批量处理流程（原有逻辑）"""
         if not folder_paths:
             raise ValueError("文件夹路径列表不能为空")
 
@@ -250,10 +418,8 @@ class TOSDeliveryUtil:
             shutil.rmtree(delivery_dir)
         delivery_dir.mkdir(parents=True, exist_ok=True)
 
-        # 1. 收集下载任务
-        # download_tasks: [(taskid, random_id, src_key, session_path), ...]
         download_tasks = []
-        taskid_map = {}  # {taskid: {random_id: [src_keys]}}
+        taskid_map = {}
         unexist_data = []
 
         logger.info(f"🔍 开始扫描 {len(folder_paths)} 个文件夹...")
@@ -285,7 +451,6 @@ class TOSDeliveryUtil:
             )
 
             for obj in objects:
-                # 记录原始session_path用于计算相对路径
                 download_tasks.append((current_taskid, random_id, obj.key, folder))
                 taskid_map[current_taskid][random_id].append(obj.key)
 
@@ -295,7 +460,7 @@ class TOSDeliveryUtil:
         total_files = len(download_tasks)
         logger.info(f"📋 扫描完成：{total_files}个文件，{len(taskid_map)}个taskid")
 
-        # 2. 并发下载（保留内部目录结构）
+        # 下载
         logger.info(f"⬇️ 开始下载：并发数 {self.download_workers}")
         download_start = time.time()
         success_count = 0
@@ -308,7 +473,7 @@ class TOSDeliveryUtil:
                     taskid,
                     random_id,
                     src_key,
-                    session_path,  # 传入原始路径
+                    session_path,
                     delivery_dir,
                 ): (taskid, random_id, src_key)
                 for taskid, random_id, src_key, session_path in download_tasks
@@ -323,10 +488,8 @@ class TOSDeliveryUtil:
                         success_count += 1
                     else:
                         failed_keys.append(src_key)
-                        logger.error(f"下载失败: {src_key}")
-                except Exception as e:
+                except Exception:
                     failed_keys.append(src_key)
-                    logger.error(f"下载异常: {src_key} - {str(e)}")
 
                 completed += 1
                 if completed % 100 == 0 or completed == total_files:
@@ -340,7 +503,7 @@ class TOSDeliveryUtil:
             f"✅ 下载完成：成功 {success_count}/{total_files}，耗时 {download_time:.2f}秒"
         )
 
-        # 3. 打包（使用name命名，处理重名）
+        # 打包
         logger.info("📦 开始打包阶段...")
         zip_files = []
         used_names = set()
@@ -354,7 +517,7 @@ class TOSDeliveryUtil:
         if not zip_files:
             raise RuntimeError("所有打包任务失败")
 
-        # 4. 上传
+        # 上传
         logger.info(f"⬆️ 开始上传：{len(zip_files)}个zip包")
         upload_start = time.time()
         uploaded_zips = []
@@ -383,8 +546,6 @@ class TOSDeliveryUtil:
                             )
                         )
                         logger.info(f"✅ 上传成功: {zip_path.name}")
-                    else:
-                        logger.error(f"❌ 上传失败: {zip_path.name}")
                 except Exception as e:
                     logger.error(f"上传异常: {zip_path.name} - {str(e)}")
 
@@ -446,7 +607,7 @@ class TOSDeliveryUtil:
         }
 
     def process_delivery(self, folder_paths: List[str], delivery_id: str) -> Dict:
-        """完整交付流程"""
+        """完整交付流程（原有逻辑）"""
         logger.info(f"\n========== 开始处理交付单：{delivery_id} ==========")
 
         (
@@ -469,8 +630,7 @@ class TOSDeliveryUtil:
             failed_count=failed_count,
         )
 
-        # 清理
-        if self.auto_cleanup and uploaded_zips and failed_count == 0:
+        if self.auto_cleanup and uploaded_zips:
             cleanup_success = self._cleanup_local_dir(delivery_dir, delivery_id)
             delivery_info["local_cleaned"] = cleanup_success
         else:
@@ -486,8 +646,6 @@ class TOSDeliveryUtil:
         )
         logger.info(f"   生成压缩包：{delivery_info['total_packages']}个")
         logger.info(f"   总大小：{delivery_info['package_total_size_mb']:.1f}MB")
-        logger.info(f"   总耗时：{delivery_info['total_time_sec']:.1f}秒")
-
         if delivery_info["local_cleaned"]:
             logger.info("   本地清理：✅ 已清理")
         else:
@@ -507,20 +665,17 @@ class TOSDeliveryUtil:
         return delivery_info
 
 
-def tos_delivery2(
+# ==================== 对外接口函数 ====================
+
+
+def tos_delivery(
     delivery_id: str,
     session_path_list: List[str],
     task_info_list: Optional[List[Dict]] = None,
     auto_cleanup: bool = True,
 ) -> Dict:
     """
-    执行交付任务
-
-    Args:
-        delivery_id: 交付单号
-        session_path_list: session路径列表
-        task_info_list: 任务信息 [{"out_task_id": "taskid", "name": "显示名称"}, ...]
-        auto_cleanup: 是否自动清理本地目录
+    标准交付流程：下载→打包→上传
     """
     try:
         task_info = {}
@@ -550,16 +705,72 @@ def tos_delivery2(
         return {"success": False, "msg": str(e), "local_cleaned": False}
 
 
+def tos_rename_delivery(delivery_id: str) -> Dict:
+    """
+    重命名交付目录：将 delivery/<delivery_id> 重命名为 delivery/<MD5(delivery_id)>
+
+    使用示例：
+    result = tos_rename_delivery("DEL20260305005")
+    # 成功后可通过 result['new_prefix'] 获取新路径
+    """
+    try:
+        util = TOSDeliveryUtil(
+            access_key=settings.tos_ak,
+            secret_key=settings.tos_sk,
+            distribute_bucket=settings.tos_dis_bucket,
+            cdn_domain=settings.tos_cdn,
+            region=settings.tos_region,
+            endpoint=settings.tos_endpoint,
+            manage_workers=50,  # 管理操作并发数
+        )
+        return util.rename_delivery(delivery_id)
+    except Exception as e:
+        logger.exception("重命名交付目录异常")
+        return {"success": False, "msg": str(e), "delivery_id": delivery_id}
+
+
+def tos_delete_delivery(delivery_id: str) -> Dict:
+    """
+    删除已重命名的交付目录：删除 delivery/<MD5(delivery_id)>
+
+    使用示例：
+    result = tos_delete_renamed_delivery("DEL20260305005")
+    """
+    try:
+        util = TOSDeliveryUtil(
+            access_key=settings.tos_ak,
+            secret_key=settings.tos_sk,
+            distribute_bucket=settings.tos_dis_bucket,
+            cdn_domain=settings.tos_cdn,
+            region=settings.tos_region,
+            endpoint=settings.tos_endpoint,
+            manage_workers=50,
+        )
+        return util.delete_renamed_delivery(delivery_id)
+    except Exception as e:
+        logger.exception("删除交付目录异常")
+        return {"success": False, "msg": str(e), "delivery_id": delivery_id}
+
+
 # ==================== 运行示例 ====================
 # if __name__ == "__main__":
+#     # 1. 标准交付流程
 #     DELIVERY_ID = "DEL20260305005"
 #     FOLDER_PATHS = [
-#         "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/background_01/multi_sessions_20260210_091401/session_010",
-#         "all_raw_data/20260129/task_20250128O023_Transfer_and_align_the_water_cup/background_01/multi_sessions_20260129_090045/session_002",
+#         "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/.../session_010",
 #     ]
 #     TASK_INFO = [
 #         {"out_task_id": "20260209K039", "name": "加水任务"},
-#         {"out_task_id": "20250128O023", "name": "对齐水杯"},
 #     ]
-#     result = tos_delivery(DELIVERY_ID, FOLDER_PATHS, task_info_list=TASK_INFO, auto_cleanup=True)
-#     print(result)
+#
+#     # 执行交付
+#     result = tos_delivery(DELIVERY_ID, FOLDER_PATHS, task_info_list=TASK_INFO)
+#
+#     # 2. 重命名目录（交付完成后隐藏真实ID）
+#     if result.get("success"):
+#         rename_result = tos_rename_delivery(DELIVERY_ID)
+#         print(f"重命名结果: {rename_result}")
+#
+#     # 3. 删除目录（清理旧数据）
+#     # delete_result = tos_delete_renamed_delivery(DELIVERY_ID)
+#     # print(f"删除结果: {delete_result}")

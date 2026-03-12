@@ -13,6 +13,29 @@ class DeliveryProduct(BaseModel):
     )
 
 
+class DeliveryZipResult(BaseModel):
+    out_task_id: str = Field(..., description="任务id/商品id", example="20260202W001")
+    filename: str = Field(..., description="文件名", example="擦杯子.zip")
+    name: str = Field(..., description="任务名/商品名", example="擦杯子")
+    cdn_url: str = Field(
+        ...,
+        description="cdn下载地址",
+        example="https://delivery.lumosbot.tech/delivery/DEL20260305006/擦杯子.zip",
+    )
+    size_mb: float = Field(..., description="文件大小", example=122.2)
+    session_count: int = Field(..., description="数据条数", example=122)
+    file_count: int = Field(..., description="文件数", example=322)
+
+
+class DeliveryResult(BaseModel):
+    total_time_sec: float = Field(..., description="总耗时", example=55)
+    total_files: int = Field(..., description="总文件数", example=1155)
+    failed_count: int = Field(..., description="失败数据条数", example=55)
+    success_files: int = Field(..., description="成功文件数", example=1155)
+    zip_packages: list[DeliveryZipResult] = Field([], description="压缩包信息")
+    package_total_size_mb: float = Field(..., description="总大小", example=155)
+
+
 # ========== 2. 核心模型：发布主表（Delivery） ==========
 class Delivery(Document):
     # 核心业务字段（你要求的）
@@ -66,6 +89,7 @@ class Delivery(Document):
         None, description="去重字段对应的值", example="['1366771281', '13828132131']"
     )
     executed_by: Optional[str] = Field(None, description="交付执行人")
+    delivery_result: Optional[DeliveryResult] = Field(None, description="交付结果")
 
     # ========== MongoDB 配置 ==========
     class Settings:
