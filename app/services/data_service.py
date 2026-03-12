@@ -40,7 +40,7 @@ class DataService:
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
         if not d["session_path"].startswith("all_raw_data"):
-            pattern = r"multi_sessions_(\d{8})"
+            pattern = r"multi_session_(\d{8})"
             match = re.search(pattern, d["session_path"])
             if match:
                 datestr = match.group(1)
