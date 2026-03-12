@@ -4,7 +4,7 @@ from beanie.operators import Eq, And, Set
 import asyncio
 from app.core.logging_config import logger
 from app.models.delivery import Delivery
-from app.utils.tos_util2 import tos_rename_delivery
+from app.utils.tos_util2 import tos_rename_delivery, tos_delete_delivery
 
 
 class DeliveryArchiver:
@@ -27,12 +27,7 @@ class DeliveryArchiver:
                 # 功能1：执行你的业务操作
                 await self._perform_backup_operation(delivery)
 
-                # Beanie 方式1：先查后改（简单但非原子）
-                # delivery.delivery_result_stage = "BACKUP"
-                # delivery.backup_at = datetime.utcnow()
-                # await delivery.save()
-
-                # Beanie 方式2：原子更新（推荐，并发安全）
+                # 原子更新（推荐，并发安全）
                 # 使用 update_one 配合条件，防止并发修改
                 update_result = await Delivery.find_one(
                     And(
@@ -110,18 +105,14 @@ class DeliveryArchiver:
             logger.success(f"备份 {delivery.id}")
         else:
             logger.error(f"备份失败 {r['msg']}")
-        # 示例：发送通知
-        # await notify_tenant(delivery.tenant_id, f"订单 {delivery.order_id} 已归档")
-
-        logger.debug(f"执行备份: {delivery.id}")
-        await asyncio.sleep(0.05)  # 模拟耗时
 
     async def _perform_close_operation(self, delivery: Delivery):
         """功能2：在这里实现你的清理逻辑"""
-        # 示例：删除关联文件
-        # await file_service.delete_by_delivery(delivery.id)
-
-        logger.debug(f"执行关闭: {delivery.id}")
+        r = await asyncio.to_thread(tos_delete_delivery, delivery.id)
+        if r["success"]:
+            logger.success(f"删除 {delivery.id}")
+        else:
+            logger.error(f"删除失败 {r['msg']}")
         await asyncio.sleep(0.05)
 
     async def run(self):
