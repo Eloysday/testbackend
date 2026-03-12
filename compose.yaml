@@ -13,7 +13,7 @@ services:
       - /opt/data/lumos_logs:/code/app/logs
       - /opt/data/lumos_uploaded_videos:/code/uploaded_videos
       - /opt/data/lumos_delivery_downloads:/code/delivery_downloads
-      - /data/tos:/data
+      - /mnt/sdc/delivery:/data/delivery
 
   mongo:
     image: docker.1ms.run/mongo:8.2.2
