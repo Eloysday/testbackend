@@ -1,0 +1,27 @@
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.interval import IntervalTrigger
+from app.core.delivery_archive import delivery_archive_job
+from app.core.logging_config import logger
+
+scheduler = AsyncIOScheduler()
+
+
+def start_scheduler():
+    # 每小时执行一次
+    scheduler.add_job(
+        delivery_archive_job,
+        trigger=IntervalTrigger(hours=1),
+        id="delivery_archive",
+        name="Delivery归档任务",
+        replace_existing=True,
+        misfire_grace_time=3600,
+        max_instances=1,  # 关键：防止任务重叠执行
+        coalesce=True,  # 如果错过执行时间，只执行一次
+    )
+
+    scheduler.start()
+    logger.info("定时任务调度器已启动，已注册Delivery归档任务")
+
+
+def shutdown_scheduler():
+    scheduler.shutdown()

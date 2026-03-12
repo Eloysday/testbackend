@@ -2,7 +2,7 @@ from typing import Optional, Literal, List
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
-from app.models.delivery import DeliveryProduct
+from app.models.delivery import DeliveryProduct, DeliveryResult
 
 
 class DeliveryCreate(BaseModel):
@@ -86,6 +86,12 @@ class DeliveryRead(BaseModel):
     start_time: Optional[datetime] = Field(None, description="开始时间")
     finish_time: Optional[datetime] = Field(None, description="完成时间")
     executed_by: Optional[str] = Field(None, description="交付执行人")
+    delivery_result: Optional[DeliveryResult] = Field(None, description="交付结果")
+    delivery_result_stage: Optional[str] = Field(
+        None, description="cdn数据stage；NORMAL, BACKUP, CLOSE"
+    )
+    backup_at: Optional[datetime] = Field(None, description="备份时间")
+    closed_at: Optional[datetime] = Field(None, description="关闭下载时间")
 
 
 class DeliveryUpdate(BaseModel):
