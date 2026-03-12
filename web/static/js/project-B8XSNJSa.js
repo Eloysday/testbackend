@@ -1,0 +1,1 @@
+import{p as e,q as r}from"./index-Dj9untJI.js";const a=(t=void 0)=>e.request("get",r("v1/project/"),{params:t},{withTenant:!0}),c=t=>e.request("post",r("v1/project/"),{data:t},{withTenant:!0}),p=(t,o)=>e.request("put",r("v1/project/"+t),{data:o}),u=t=>e.request("delete",r("v1/project/"+t));export{c as a,u as d,a as g,p as u};
