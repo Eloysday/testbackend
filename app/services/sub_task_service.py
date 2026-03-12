@@ -5,6 +5,7 @@ from app.models.task import (
 )
 from app.models.sub_task import (
     SubTask,
+    Bg,
 )
 from app.schemas.response import PaginationModel
 from app.schemas.task_schema import (
@@ -17,6 +18,11 @@ from app.schemas.sub_task_schema import (
     SubTaskTinyOut,
 )
 from datetime import datetime, date, timezone
+from app.core.logging_config import logger
+import pandas as pd
+import io
+import numpy as np
+import json
 
 
 class SubTaskService:
@@ -502,3 +508,53 @@ class SubTaskService:
             }
             rows.append(row)
         return rows
+
+    @staticmethod
+    async def import_subtasks_from_excel(
+        tenant_id: PydanticObjectId, file_content: bytes
+    ) -> List[dict]:
+        df = pd.read_excel(io.BytesIO(file_content)).replace({np.nan: None})
+        failed_rows = []
+        for row in df.to_dict(orient="records"):
+            try:
+                out_task_id = row.get("taskid")
+                if out_task_id is None:
+                    failed_rows.append(row)
+                    continue
+                from app.services.task_service import TaskService
+
+                t = await TaskService.get_task_ks_by_out_task_id(
+                    tenant_id, out_task_id, ["id"]
+                )
+                if not t:
+                    failed_rows.append(row)
+                else:
+                    bgs = []
+                    bgs_value = row.get("bgs")
+                    if isinstance(bgs_value, str):
+                        bgs_value = bgs_value.strip().replace('""', '"')
+                        if bgs_value.startswith("'") and bgs_value.endswith("'"):
+                            bgs_value = bgs_value[1:-1]
+                        data = json.loads(bgs_value)
+                        bgs = [Bg(**item) for item in data]
+                    elif isinstance(bgs_value, list):
+                        bgs = [
+                            Bg(**item) if isinstance(item, dict) else item
+                            for item in bgs_value
+                        ]
+                    sub_task_data = {
+                        "task_id": t["id"],
+                        "data_count": row["data_count"],
+                        "workstation": str(row["workstation"]),
+                        "computer_sn": str(row["computer_sn"]),
+                        "remark": row.get("remark", ""),
+                        "start_date": row["start_date"],
+                        "bgs": bgs,
+                        "tenant_id": tenant_id,
+                    }
+                    t = SubTaskCreate(**sub_task_data)
+                    await SubTaskService.create_subtask(t)
+            except Exception as e:
+                logger.error(e)
+                failed_rows.append(row)
+        return failed_rows

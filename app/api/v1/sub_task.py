@@ -1,4 +1,13 @@
-from fastapi import APIRouter, Depends, Path, Body, Query, HTTPException
+from fastapi import (
+    APIRouter,
+    Depends,
+    Path,
+    Body,
+    Query,
+    HTTPException,
+    File,
+    UploadFile,
+)
 from app.schemas.sub_task_schema import (
     SubTaskUpdate,
     SubTaskCreate,
@@ -21,6 +30,7 @@ import pandas as pd
 import io
 from app.api.v1.auth import current_active_user
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.logging_config import logger
 
 router = APIRouter(prefix="/subtask", tags=["任务排期"])
 
@@ -275,4 +285,48 @@ async def batch_delete_tasks(
                 f"No subtasks were found or updated for the provided IDs: {ids}"
             )
     except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/import_sub_tasks",
+    summary="导入排期",
+    description="导入excel的排期，返回失败的excel",
+    response_model=None,
+    dependencies=[Depends(require_permissions("task:add"))],
+)
+async def import_sub_tasks(
+    file: UploadFile = File(...),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    if not file.filename.lower().endswith((".xlsx", ".xls")):
+        raise HTTPException(
+            status_code=400, detail="文件必须是 Excel 格式 (.xlsx 或 .xls)"
+        )
+
+    try:
+        file_content = await file.read()
+        failed_rows = await SubTaskService.import_subtasks_from_excel(
+            tenant_id, file_content
+        )
+        if failed_rows:
+            df = pd.DataFrame(failed_rows)
+            output = io.BytesIO()
+            with pd.ExcelWriter(output, engine="openpyxl") as writer:
+                df.to_excel(writer, index=False, sheet_name="subtask Export")
+            processed_data = output.getvalue()
+            filename = "subtask_import_faild.xlsx"
+
+            return StreamingResponse(
+                io.BytesIO(processed_data),
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{filename}"',
+                    "Access-Control-Expose-Headers": "Content-Disposition",
+                },
+            )
+        else:
+            return ResponseModel.ok("所有排期均导入成功！")
+    except Exception as e:
+        logger.error(e)
         return ResponseModel.err(str(e))

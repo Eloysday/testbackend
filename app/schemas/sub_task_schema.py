@@ -57,6 +57,7 @@ class SubTaskRead(BaseModel):
 
 
 class SubTaskUpdate(BaseModel):
+    task_id: Optional[PydanticObjectId] = Field(None, description="归属任务id")
     remark: Optional[str] = Field(None, description="问题记录")
     data_count: Optional[int] = Field(
         None, description="需要采集的数据条数", example="1000"
