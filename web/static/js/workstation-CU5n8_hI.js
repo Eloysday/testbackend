@@ -1,1 +1,0 @@
-import{p as o,q as s}from"./index-vhHzXdcW.js";const r=(t=void 0)=>o.request("get",s("v1/workstation/"),{params:t},{withTenant:!0}),n=t=>o.request("post",s("v1/workstation/"),{data:t},{withTenant:!0}),i=(t,e)=>o.request("put",s("v1/workstation/"+t),{data:e}),u=t=>o.request("delete",s("v1/workstation/"+t));export{n as a,u as d,r as g,i as u};
