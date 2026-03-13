@@ -135,7 +135,7 @@ async def export_data(
 @router.get(
     "/{data_id}",
     summary="数据详情",
-    description="根据指定数据id返回项目所有信息。权限要求：`data:read`",
+    description="根据指定数据id返回所有信息。权限要求：`data:read`",
     response_model=ResponseModel[DataRead],
     dependencies=[Depends(require_permissions("data:read"))],
 )
@@ -148,6 +148,29 @@ async def get_data(
 ):
     try:
         r = await DataService.get_data(data_id)
+        return ResponseModel.ok(r)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/{data_id}/preview",
+    summary="数据预览",
+    description="根据指定数据id返回预览所有信息。权限要求：`data:read`",
+    response_model=ResponseModel[dict],
+    dependencies=[Depends(require_permissions("data:read"))],
+)
+async def get_data_preview(
+    data_id: PydanticObjectId = Path(
+        ...,
+        description="数据id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+):
+    try:
+        r = await DataService.transcode_video_by_data_id(data_id)
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

@@ -10,9 +10,11 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import tos
 from tos.exceptions import TosClientError
-
+import traceback
 from app.core.config import settings
 from app.core.logging_config import logger
+import asyncio
+from tos.enum import HttpMethodType
 
 LOCAL_WORK_DIR = Path("/data/delivery")
 LOCAL_WORK_DIR.mkdir(parents=True, exist_ok=True)
@@ -664,6 +666,238 @@ class TOSDeliveryUtil:
 
         return delivery_info
 
+    def _find_hand_videos(self, session_path: str) -> Dict[str, str]:
+        """
+        查找左右手视频文件
+        返回: {"left": "key", "right": "key"} 或其中之一
+        """
+        videos = {}
+        session_prefix = session_path.rstrip("/") + "/"
+
+        for hand in ["left_hand", "right_hand"]:
+            hand_prefix = f"{session_prefix}{hand}_"
+            try:
+                resp = self.client.list_objects(
+                    bucket=self.src_bucket,
+                    prefix=hand_prefix,
+                    max_keys=1000,
+                    delimiter="",
+                )
+
+                for obj in resp.contents:
+                    if "RGB_Images/" in obj.key and obj.key.endswith(".mp4"):
+                        videos[hand.replace("_hand", "")] = obj.key
+                        logger.info(f"发现视频: {hand} -> {obj.key}")
+                        break
+
+            except Exception as e:
+                logger.warning(f"查找{hand}视频失败: {e}")
+
+        return videos
+
+    async def _transcode_video(self, input_path: Path, output_path: Path) -> bool:
+        """
+        使用FFmpeg转码视频
+        参数: H.264视频编码, AAC音频编码, fast预设, crf 23
+        """
+        cmd = [
+            "ffmpeg",
+            "-i",
+            str(input_path),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "23",
+            "-c:a",
+            "aac",
+            "-y",
+            str(output_path),
+            "-loglevel",
+            "error",
+        ]
+
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+            )
+            stdout, stderr = await process.communicate()
+
+            if process.returncode != 0:
+                logger.error(f"FFmpeg 转码失败: {stderr.decode()}")
+                return False
+
+            logger.info(f"转码成功: {output_path.name}")
+            return True
+
+        except Exception as e:
+            logger.error(f"转码过程异常: {e}")
+            return False
+
+    def _generate_presigned_url(
+        self, bucket: str, key: str, expiration: int = 3600
+    ) -> str:
+        """生成签名URL（默认1小时有效期）"""
+        try:
+            url = self.client.pre_signed_url(
+                HttpMethodType.Http_Method_Get, bucket=bucket, key=key
+            )
+            return url.signed_url
+        except Exception as e:
+            logger.error(f"生成签名URL失败 {key}: {e}")
+            return ""
+
+    async def transcode_hand_videos_async(
+        self, data_id: str, session_path: str
+    ) -> Dict:
+        """
+        视频转码（纯异步版本，适配FastAPI）
+        """
+
+        work_dir = LOCAL_WORK_DIR / f"transcode_{data_id}"
+        work_dir.mkdir(parents=True, exist_ok=True)
+
+        try:
+            # 1. 检查缓存（非阻塞查询）
+            existing_videos = []
+            hands_to_process = []
+
+            for hand in ["left", "right"]:
+                dst_key = f"video/{data_id}_{hand}.mp4"
+                try:
+                    self.client.head_object(self.distribute_bucket, dst_key)
+                    url = self._generate_presigned_url(self.distribute_bucket, dst_key)
+                    existing_videos.append(
+                        {
+                            "hand": hand,
+                            "filename": f"{data_id}_{hand}.mp4",
+                            "presigned_url": url,
+                            "cached": True,
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"检查缓存存在性时失败: {e}")
+                    hands_to_process.append(hand)
+
+            if not hands_to_process:
+                return {
+                    "success": True,
+                    "videos": existing_videos,
+                    "cached_count": len(existing_videos),
+                }
+            logger.info("缓存不存在，开始查找原视频")
+
+            # 2. 查找源视频
+            videos = self._find_hand_videos(session_path)
+            if not videos:
+                logger.warning(f"⚠️ 未找到任何原视频 | session_path={session_path}")
+                # 如果有已缓存的视频，返回缓存结果
+                if existing_videos:
+                    return {
+                        "success": True,
+                        "videos": existing_videos,
+                        "processed_count": 0,
+                        "cached_count": len(existing_videos),
+                        "msg": "未找到源视频，返回已缓存视频",
+                    }
+                else:
+                    # 既没有缓存也没有源视频
+                    return {
+                        "success": False,
+                        "session_path": session_path,
+                        "videos": [],
+                        "msg": f"未找到视频文件 | 路径: {session_path}",
+                    }
+
+            videos_to_process = {
+                k: v for k, v in videos.items() if k in hands_to_process
+            }
+
+            # 3. 并发处理未缓存的视频
+            tasks = []
+            for hand_type, src_key in videos_to_process.items():
+                task = self._process_single_video_async(
+                    data_id, hand_type, src_key, work_dir
+                )
+                tasks.append(task)
+
+            logger.info(f"🎬 开始视频转码 | data_id={data_id}")
+
+            # 并行转码
+            processed_results = await asyncio.gather(*tasks, return_exceptions=True)
+            processed_videos = [r for r in processed_results if isinstance(r, dict)]
+
+            # 合并结果
+            all_videos = existing_videos + processed_videos
+            return {
+                "success": len(all_videos) > 0,
+                "videos": all_videos,
+                "total_count": len(all_videos),
+                "processed_count": len(processed_videos),
+                "cached_count": len(existing_videos),
+            }
+        finally:
+            if work_dir.exists():
+                shutil.rmtree(work_dir)
+
+    async def _process_single_video_async(self, data_id, hand_type, src_key, work_dir):
+        """处理单个视频（下载→转码→上传）"""
+        temp_input = work_dir / f"original_{hand_type}.mp4"
+        temp_output = work_dir / f"{data_id}_{hand_type}.mp4"
+        dst_key = f"video/{data_id}_{hand_type}.mp4"
+
+        try:
+            # 下载（在线程池中执行同步IO）
+            loop = asyncio.get_event_loop()
+            await loop.run_in_executor(
+                None, self._download_video_sync, src_key, temp_input
+            )
+
+            # 转码（异步）
+            success = await self._transcode_video(temp_input, temp_output)
+            if not success:
+                return None
+
+            # 上传（在线程池中执行同步IO）
+            await loop.run_in_executor(
+                None, self._upload_video_sync, temp_output, dst_key
+            )
+
+            # 生成URL
+            url = self._generate_presigned_url(self.distribute_bucket, dst_key)
+
+            # 清理
+            for f in [temp_input, temp_output]:
+                if f.exists():
+                    await loop.run_in_executor(None, f.unlink)
+
+            return {
+                "hand": hand_type,
+                "filename": f"{data_id}_{hand_type}.mp4",
+                "presigned_url": url,
+                "cached": False,
+            }
+
+        except Exception as e:
+            logger.error(f"处理 {hand_type} 失败: {e}")
+            return None
+
+    def _download_video_sync(self, src_key, output_path):
+        """同步下载（在线程池中运行）"""
+        response = self.client.get_object(self.src_bucket, src_key)
+        with open(output_path, "wb") as f:
+            while True:
+                chunk = response.read(8192)
+                if not chunk:
+                    break
+                f.write(chunk)
+
+    def _upload_video_sync(self, input_path, dst_key):
+        """同步上传（在线程池中运行）"""
+        with open(input_path, "rb") as f:
+            self.client.put_object(self.distribute_bucket, dst_key, content=f)
+
 
 # ==================== 对外接口函数 ====================
 
@@ -752,25 +986,22 @@ def tos_delete_delivery(delivery_id: str) -> Dict:
         return {"success": False, "msg": str(e), "delivery_id": delivery_id}
 
 
-# ==================== 运行示例 ====================
-# if __name__ == "__main__":
-#     # 1. 标准交付流程
-#     DELIVERY_ID = "DEL20260305005"
-#     FOLDER_PATHS = [
-#         "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/.../session_010",
-#     ]
-#     TASK_INFO = [
-#         {"out_task_id": "20260209K039", "name": "加水任务"},
-#     ]
-#
-#     # 执行交付
-#     result = tos_delivery(DELIVERY_ID, FOLDER_PATHS, task_info_list=TASK_INFO)
-#
-#     # 2. 重命名目录（交付完成后隐藏真实ID）
-#     if result.get("success"):
-#         rename_result = tos_rename_delivery(DELIVERY_ID)
-#         print(f"重命名结果: {rename_result}")
-#
-#     # 3. 删除目录（清理旧数据）
-#     # delete_result = tos_delete_renamed_delivery(DELIVERY_ID)
-#     # print(f"删除结果: {delete_result}")
+async def tos_transcode_hand_videos_async(data_id: str, session_path: str) -> Dict:
+    """
+    视频转码对外接口（带缓存检查）
+    如果目标文件已存在，直接返回访问链接，跳过转码
+    """
+    try:
+        util = TOSDeliveryUtil(
+            access_key=settings.tos_ak,
+            secret_key=settings.tos_sk,
+            src_bucket=settings.tos_src_bucket,
+            distribute_bucket=settings.tos_dis_bucket,
+            cdn_domain=settings.tos_cdn,
+            region=settings.tos_region,
+            endpoint=settings.tos_endpoint,
+        )
+        return await util.transcode_hand_videos_async(data_id, session_path)
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return {"success": False, "msg": str(e)}

@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Dict
 from beanie import PydanticObjectId
 from app.models.data import (
     Data,
@@ -18,6 +18,7 @@ from app.core.logging_config import logger
 import asyncio
 from fastapi import HTTPException, status
 import re
+from app.utils.tos_util2 import tos_transcode_hand_videos_async
 
 
 class DataService:
@@ -477,4 +478,38 @@ class DataService:
         except Exception as e:
             raise RuntimeError(
                 f"查询合格数据失败 | out_task_id={out_task_id} | 错误：{str(e)}"
+            ) from e
+
+    @staticmethod
+    async def transcode_video_by_data_id(data_id: PydanticObjectId) -> Dict:
+        """
+        根据数据ID查找session_path并执行视频转码
+
+        Args:
+            data_id: 数据ID（MongoDB的_id或业务ID，根据实际存储调整）
+
+        Returns:
+            转码结果字典，包含签名URL等信息
+
+        Raises:
+            ValueError: 参数无效或数据不存在
+            RuntimeError: 转码过程异常
+        """
+        try:
+            data_doc = await Data.get(data_id)
+            if not data_doc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
+                )
+            session_path = data_doc.session_path
+            logger.info(f"✅ 已找到 data_id={data_id} | session_path={session_path}")
+
+            # 2. 调用视频转码函数
+            result = await tos_transcode_hand_videos_async(data_id, session_path)
+            return result
+
+        except Exception as e:
+            logger.exception(f"视频转码服务异常 | data_id={data_id}")
+            raise RuntimeError(
+                f"视频转码服务执行失败 | data_id={data_id} | 错误：{str(e)}"
             ) from e
