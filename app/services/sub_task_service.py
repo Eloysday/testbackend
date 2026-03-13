@@ -494,7 +494,7 @@ class SubTaskService:
         for t in subtasks:
             row = {
                 "工位": t.subtask.workstation,
-                "采集员": t.user.nickname,
+                "采集员": t.user.nickname if t.user else "",
                 "主机": t.subtask.computer_sn,
                 "任务ID": t.task.out_task_id,
                 "场景": t.task.scene_name,

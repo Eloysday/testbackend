@@ -1,8 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Path
-from app.schemas.data_schema import (
-    DataCreate,
-    DataRead,
-)
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
+from app.schemas.data_schema import DataCreate, DataRead, DataUpdate
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.data_service import DataService
 from app.core.permissions import require_permissions
@@ -152,6 +149,28 @@ async def get_data(
     try:
         r = await DataService.get_data(data_id)
         return ResponseModel.ok(r)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/",
+    summary="修改数据信息",
+    description="修改数据信息。权限要求：`data:update`",
+    response_model=ResponseModel[DataRead],
+    dependencies=[Depends(require_permissions("data:update"))],
+)
+async def update_data(
+    data: DataUpdate = Body(
+        ...,
+        description="要修改的数据信息",
+    ),
+):
+    try:
+        data = await DataService.update_data(data)
+        return ResponseModel.ok(data)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
     except Exception as e:

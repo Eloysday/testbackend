@@ -39,7 +39,7 @@ class Data(Document):
     session_path: str = Field(
         ...,
         description="存储路径",
-        example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
+        example="all_raw_data/20260202/task_20260202W001_cup/background_01/multi_sessions_20260123_090850/session_001",
     )
     bg: str = Field(default="default", description="背景", example="background_01")
     duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
@@ -64,6 +64,9 @@ class Data(Document):
     urdf_galaxea: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传火山云tos", example="true/false"
+    )
 
     class Settings:
         name = "data"
@@ -74,4 +77,5 @@ class Data(Document):
             "tenant_id",
             "created_at",
             "out_task_id",
+            "session_path",
         ]

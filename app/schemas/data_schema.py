@@ -35,6 +35,31 @@ class DataCreate(BaseModel):
     scene_type: Optional[str] = Field(None, description="场景代号")
 
 
+class DataUpdate(BaseModel):
+    session_path: str = Field(
+        ...,
+        description="tos存储路径",
+        example="all_raw_data/20260303/task_20260302H047B_Take_down_the_dustproof_curtain_and_wipe_the_appliance__background2_microwave_oven/background_01/multi_sessions_20260303_174658/session_010",
+    )
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传火山云tos", example="true/false"
+    )
+    evaluate_status: Optional[str] = Field(
+        None,
+        description="多臂合并总结果：PASS, FAIL, UNKNOW",
+        example="PASS",
+    )
+    urdf_acone: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_realman: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_galaxea: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+
+
 class DataRead(BaseModel):
     model_config = ConfigDict(
         from_attributes=True, json_encoders={PydanticObjectId: str}
@@ -80,3 +105,15 @@ class DataRead(BaseModel):
         None, description="外部任务id", example="20251221W001A"
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
+    urdf_acone: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_realman: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_galaxea: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传火山云tos", example="true/false"
+    )

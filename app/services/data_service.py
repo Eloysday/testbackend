@@ -9,6 +9,7 @@ from app.schemas.response import PaginationModel
 from app.schemas.data_schema import (
     DataCreate,
     DataRead,
+    DataUpdate,
 )
 from app.services.task_service import TaskService
 from app.services.sub_task_service import SubTaskService
@@ -93,6 +94,19 @@ class DataService:
             datadoc = Data(**d)
             await datadoc.insert()
             return DataRead.model_validate(datadoc)
+
+    @staticmethod
+    async def update_data(d: DataUpdate) -> DataRead:
+        update_data = d.model_dump(exclude_unset=True)
+        update_data["updated_at"] = datetime.utcnow()
+        existing = await Data.find_one({"session_path": d.session_path})
+        if existing:
+            await existing.set(update_data)
+            return DataRead(**existing.model_dump(exclude_none=True))
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
+            )
 
     @staticmethod
     async def get_data(data_id: PydanticObjectId) -> DataRead:
