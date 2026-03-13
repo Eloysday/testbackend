@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from typing import Optional
+from typing import Optional, List
 from beanie import Document, PydanticObjectId
 from pydantic import Field, BaseModel
 
@@ -39,6 +39,7 @@ class SubTask(Document):
         None, description="手动评级", example="B"
     )
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
+    image_ids: Optional[List[str]] = Field(None, description="采集上传的图")
 
     class Settings:
         name = "sub_task"

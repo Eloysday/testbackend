@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
 from app.models.sub_task import Bg
@@ -54,6 +54,7 @@ class SubTaskRead(BaseModel):
         None, description="手动评级", example="B"
     )
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    image_ids: Optional[List[str]] = Field(None, description="采集上传的图")
 
 
 class SubTaskUpdate(BaseModel):
@@ -123,6 +124,16 @@ class TaskWithDetails(BaseModel):
         default=0, description="已评估通过的数据时长(秒)", example="1000"
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
+    image_ids: Optional[List[str]] = Field(None, description="采集上传的图")
+    task_data_count: int = Field(
+        ..., description="对应任务需要采集的数据条数", example="1000"
+    )
+    task_current_data_count: int = Field(
+        ..., description="对应任务已采集的数据条数", example="1000"
+    )
+    task_current_pass_data_count: int = Field(
+        ..., description="对应任务已评估通过的数据条数", example="1000"
+    )
 
 
 class SubTaskTinyOut(BaseModel):

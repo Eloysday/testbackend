@@ -16,13 +16,15 @@ from app.schemas.sub_task_schema import (
     SubTaskUpdate,
     TaskWithDetails,
     SubTaskTinyOut,
+    SubTaskRead,
 )
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timezone, time, timedelta
 from app.core.logging_config import logger
 import pandas as pd
 import io
 import numpy as np
 import json
+import pytz
 
 
 class SubTaskService:
@@ -168,6 +170,7 @@ class SubTaskService:
                             "current_pass_data_count": "$current_pass_data_count",
                             "current_data_duration": "$current_data_duration",
                             "current_pass_data_duration": "$current_pass_data_duration",
+                            "image_ids": "$image_ids",
                         },
                         "task": {
                             "id": "$task_doc._id",
@@ -227,12 +230,16 @@ class SubTaskService:
     async def list_today_tasks(
         tenant_id: PydanticObjectId, workstation: str, email: str
     ) -> list[TaskWithDetails]:
+        BJ_TZ = pytz.timezone("Asia/Shanghai")
+        bj_today = datetime.now(BJ_TZ).date()
+        naive_start = datetime.combine(bj_today, time(0, 0))
+        starta = BJ_TZ.localize(naive_start)
+        start = starta.astimezone(timezone.utc)
+        end = start + timedelta(days=1)
         pipeline = [
             {
                 "$match": {
-                    "start_date": datetime.combine(
-                        date.today(), datetime.min.time().replace(tzinfo=timezone.utc)
-                    ),
+                    "start_date": {"$gte": start, "$lt": end},
                     "workstation": workstation,
                     "status": {"$ne": "DELETE"},
                     "tenant_id": tenant_id,
@@ -302,11 +309,14 @@ class SubTaskService:
                     "current_pass_data_count": "$current_pass_data_count",
                     "current_data_duration": "$current_data_duration",
                     "current_pass_data_duration": "$current_pass_data_duration",
+                    "image_ids": "$image_ids",
+                    "task_data_count": "$task_doc.data_count",
+                    "task_current_data_count": "$task_doc.current_data_count",
+                    "task_current_pass_data_count": "$task_doc.current_pass_data_count",
                     "_id": 0,
                 }
             },
         ]
-
         results = await SubTask.aggregate(pipeline).to_list()
         return [TaskWithDetails.model_validate(r) for r in results]
 
@@ -520,6 +530,7 @@ class SubTaskService:
                 out_task_id = row.get("taskid")
                 if out_task_id is None:
                     failed_rows.append(row)
+                    logger.error(f"任务ID {out_task_id} 为空")
                     continue
                 from app.services.task_service import TaskService
 
@@ -528,6 +539,7 @@ class SubTaskService:
                 )
                 if not t:
                     failed_rows.append(row)
+                    logger.error(f"任务ID {out_task_id} 不存在")
                 else:
                     bgs = []
                     bgs_value = row.get("bgs")
@@ -558,3 +570,17 @@ class SubTaskService:
                 logger.error(e)
                 failed_rows.append(row)
         return failed_rows
+
+    @staticmethod
+    async def associate_image_with_sub_task(
+        sub_task_id: PydanticObjectId, generated_file_id: str
+    ) -> Optional[SubTaskRead]:
+        subtask = await SubTask.get(sub_task_id)
+        if not subtask:
+            return None
+        existing_images = subtask.image_ids or []
+        existing_images.append(generated_file_id)
+        update_data = {"image_ids": existing_images, "updated_at": datetime.utcnow()}
+        await subtask.set(update_data)
+        subtask = await SubTask.get(subtask.id)
+        return SubTaskRead(**subtask.model_dump(exclude_none=True))

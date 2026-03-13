@@ -124,6 +124,9 @@ app.include_router(delivery.router, prefix="/api/v1")
 video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")
 
+image_dir = Path(__file__).parent.parent / "uploaded_images"
+app.mount("/images", StaticFiles(directory=image_dir), name="images")
+
 delivery_dir = Path(__file__).parent.parent / "delivery_downloads"
 app.mount(
     "/delivery_downloads",

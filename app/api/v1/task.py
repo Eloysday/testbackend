@@ -19,7 +19,6 @@ import asyncio
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
-from app.core.file_util import save_file_to_storage
 from beanie import PydanticObjectId
 from app.core.logging_config import logger
 from app.core.translate import translate_text
@@ -27,6 +26,7 @@ from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.file_util import save_video_file_to_storage
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
@@ -52,7 +52,7 @@ async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = Fil
             )
         if not file.content_type.startswith("video/"):
             raise HTTPException(status_code=400, detail="Uploaded file is not a video")
-        generated_file_id = await save_file_to_storage(file)
+        generated_file_id = await save_video_file_to_storage(file)
         updated_task = await TaskService.associate_video_with_task(
             task_id, generated_file_id
         )

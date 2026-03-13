@@ -163,6 +163,8 @@ class DataService:
             filter_dict["sub_task_id"] = sub_task_id
         if project_id:
             filter_dict["project_id"] = project_id
+        if scene_type:
+            filter_dict["scene_type"] = scene_type
         if start_date:
             start_of_day = datetime.combine(
                 start_date, datetime.min.time().replace(tzinfo=timezone.utc)
@@ -218,6 +220,8 @@ class DataService:
             filter_dict["sub_task_id"] = sub_task_id
         if project_id:
             filter_dict["project_id"] = project_id
+        if scene_type:
+            filter_dict["scene_type"] = scene_type
         if start_date:
             start_of_day = datetime.combine(
                 start_date, datetime.min.time().replace(tzinfo=timezone.utc)
@@ -229,7 +233,6 @@ class DataService:
             filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
             filter_dict["user"] = email
-
         pipeline = [
             {"$match": filter_dict},
             {

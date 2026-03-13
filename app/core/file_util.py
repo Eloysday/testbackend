@@ -5,13 +5,14 @@ import asyncio
 import tempfile
 
 VIDEO_STORAGE_DIR = Path("/code/uploaded_videos")
+IMAGE_STORAGE_DIR = Path("/code/uploaded_images")
 
 
 def ensure_directory_exists(path: Path):
     path.mkdir(parents=True, exist_ok=True)
 
 
-async def save_file_to_storage(file: UploadFile) -> str:
+async def save_video_file_to_storage(file: UploadFile) -> str:
     ensure_directory_exists(VIDEO_STORAGE_DIR)
     unique_filename = f"video_{uuid.uuid4()}.mp4"  # 确保最终扩展名是 .mp4
     final_path = VIDEO_STORAGE_DIR / unique_filename
@@ -68,3 +69,17 @@ async def save_file_to_storage(file: UploadFile) -> str:
     finally:
         if temp_path.exists():
             temp_path.unlink(missing_ok=True)
+
+
+async def save_image_file_to_storage(file: UploadFile) -> str:
+    ensure_directory_exists(IMAGE_STORAGE_DIR)
+    file_ext = "jpg"
+    if file.content_type == "image/png":
+        file_ext = "png"
+    elif file.content_type == "image/jpeg" or file.content_type == "image/jpg":
+        file_ext = "jpg"
+    unique_filename = f"image_{uuid.uuid4()}.{file_ext}"
+    final_path = IMAGE_STORAGE_DIR / unique_filename
+    content = await file.read()
+    final_path.write_bytes(content)
+    return unique_filename

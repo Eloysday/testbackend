@@ -316,9 +316,11 @@ class TaskService:
                 out_task_id = row.get("taskid")
                 if out_task_id is None:
                     failed_rows.append(row)
+                    logger.error(f"任务ID {out_task_id} 为空")
                     continue
                 if await TaskService.out_task_id_is_exist(out_task_id, tenant_id):
                     failed_rows.append(row)
+                    logger.error(f"任务ID {out_task_id} 已存在")
                 else:
                     en_name = await asyncio.to_thread(translate_text, row["name"])
                     task_data = {
