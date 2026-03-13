@@ -21,6 +21,7 @@ from app.services.data_service import DataService
 from app.core.logging_config import logger
 from concurrent.futures import ThreadPoolExecutor
 from app.utils.tos_util import tos_delivery
+from app.utils.utc_util import date_to_utc_start, date_to_utc_end
 
 # TOS发布线程池
 TOS_THREAD_POOL = ThreadPoolExecutor(max_workers=20)
@@ -633,15 +634,9 @@ class DeliveryService:
         if start_date or end_date:
             date_filter = {}
             if start_date:
-                start_dt = datetime.combine(
-                    start_date, datetime.min.time(), tzinfo=timezone.utc
-                )
-                date_filter["$gte"] = start_dt
+                date_filter["$gte"] = date_to_utc_start(start_date)
             if end_date:
-                end_dt = datetime.combine(
-                    end_date, datetime.max.time(), tzinfo=timezone.utc
-                )
-                date_filter["$lte"] = end_dt
+                date_filter["$lt"] = date_to_utc_end(end_date)
             filter_dict["create_at"] = date_filter
 
         total = await Delivery.find(filter_dict).count()

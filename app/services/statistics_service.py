@@ -8,8 +8,9 @@ from app.schemas.statistics_schema import (
     DailyStatisticsInfo,
     TaskProgressInfo,
 )
-from datetime import datetime, date, timezone, timedelta
+from datetime import date
 from beanie import PydanticObjectId
+from app.utils.utc_util import date_to_utc_start, date_to_utc_end, date_to_utc_range
 
 
 class StatisticsService:
@@ -26,13 +27,7 @@ class StatisticsService:
             filter_conditions["tenant_id"] = tenant_id
 
         if target_date is not None:
-            start_of_day = datetime.combine(
-                target_date, datetime.min.time().replace(tzinfo=timezone.utc)
-            )
-            next_day_start = datetime.combine(
-                target_date + timedelta(days=1),
-                datetime.min.time().replace(tzinfo=timezone.utc),
-            )
+            start_of_day, next_day_start = date_to_utc_range(target_date)
             filter_conditions["created_at"] = {
                 "$gte": start_of_day,
                 "$lt": next_day_start,
@@ -40,15 +35,9 @@ class StatisticsService:
         elif start_date is not None or end_date is not None:
             date_range_filter = {}
             if start_date is not None:
-                start_datetime = datetime.combine(
-                    start_date, datetime.min.time().replace(tzinfo=timezone.utc)
-                )
-                date_range_filter["$gte"] = start_datetime
+                date_range_filter["$gte"] = date_to_utc_start(start_date)
             if end_date is not None:
-                end_datetime = datetime.combine(
-                    end_date, datetime.min.time().replace(tzinfo=timezone.utc)
-                )
-                date_range_filter["$lt"] = end_datetime
+                date_range_filter["$lt"] = date_to_utc_end(end_date)
             if date_range_filter:
                 filter_conditions["created_at"] = date_range_filter
 
@@ -100,13 +89,8 @@ class StatisticsService:
     async def get_daily_statistics(
         start_date: date, end_date: date, tenant_id: PydanticObjectId = None
     ) -> List[DailyStatisticsInfo]:
-        start_datetime = datetime.combine(
-            start_date, datetime.min.time().replace(tzinfo=timezone.utc)
-        )
-        end_datetime = datetime.combine(
-            end_date + timedelta(days=1),
-            datetime.min.time().replace(tzinfo=timezone.utc),
-        )
+        start_datetime = date_to_utc_start(start_date)
+        end_datetime = date_to_utc_end(end_date)
 
         filter_conditions = {
             "created_at": {"$gte": start_datetime, "$lt": end_datetime},

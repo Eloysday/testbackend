@@ -18,13 +18,13 @@ from app.schemas.sub_task_schema import (
     SubTaskTinyOut,
     SubTaskRead,
 )
-from datetime import datetime, date, timezone, time, timedelta
+from datetime import datetime, date
 from app.core.logging_config import logger
 import pandas as pd
 import io
 import numpy as np
 import json
-import pytz
+from app.utils.utc_util import date_to_utc_range, today_utc_range
 
 
 class SubTaskService:
@@ -71,10 +71,9 @@ class SubTaskService:
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
     ) -> list[SubTaskWithDetails]:
+        start, end = date_to_utc_range(start_date)
         match_conditions = {
-            "start_date": datetime.combine(
-                start_date, datetime.min.time().replace(tzinfo=timezone.utc)
-            ),
+            "start_date": {"$gte": start, "$lt": end},
             "status": {"$ne": "DELETE"},
             "tenant_id": tenant_id,
         }
@@ -230,12 +229,7 @@ class SubTaskService:
     async def list_today_tasks(
         tenant_id: PydanticObjectId, workstation: str, email: str
     ) -> list[TaskWithDetails]:
-        BJ_TZ = pytz.timezone("Asia/Shanghai")
-        bj_today = datetime.now(BJ_TZ).date()
-        naive_start = datetime.combine(bj_today, time(0, 0))
-        starta = BJ_TZ.localize(naive_start)
-        start = starta.astimezone(timezone.utc)
-        end = start + timedelta(days=1)
+        start, end = today_utc_range()
         pipeline = [
             {
                 "$match": {
@@ -408,10 +402,9 @@ class SubTaskService:
         from_date: date,
         to_date: date,
     ) -> dict:
+        start, end = date_to_utc_range(from_date)
         match_conditions = {
-            "start_date": datetime.combine(
-                from_date, datetime.min.time().replace(tzinfo=timezone.utc)
-            ),
+            "start_date": {"$gte": start, "$lt": end},
             "status": {"$ne": "DELETE"},
             "tenant_id": tenant_id,
         }
@@ -432,14 +425,11 @@ class SubTaskService:
                 }
             },
         ]
-        start_date = datetime.combine(
-            to_date, datetime.min.time().replace(tzinfo=timezone.utc)
-        )
         new_sub_tasks_to_insert = []
         origin_subtasks = await SubTask.aggregate(pipeline).to_list()
         for o in origin_subtasks:
             n = o.copy()
-            n["start_date"] = start_date
+            n["start_date"] = to_date
             subtask_instance = SubTask(**n)
             new_sub_tasks_to_insert.append(subtask_instance)
         if new_sub_tasks_to_insert:
@@ -529,6 +519,7 @@ class SubTaskService:
             try:
                 out_task_id = row.get("taskid")
                 if out_task_id is None:
+                    row["失败原因"] = "任务ID为空"
                     failed_rows.append(row)
                     logger.error(f"任务ID {out_task_id} 为空")
                     continue
@@ -538,6 +529,7 @@ class SubTaskService:
                     tenant_id, out_task_id, ["id"]
                 )
                 if not t:
+                    row["失败原因"] = "任务ID不存在"
                     failed_rows.append(row)
                     logger.error(f"任务ID {out_task_id} 不存在")
                 else:
@@ -568,6 +560,7 @@ class SubTaskService:
                     await SubTaskService.create_subtask(t)
             except Exception as e:
                 logger.error(e)
+                row["失败原因"] = str(e)
                 failed_rows.append(row)
         return failed_rows
 

@@ -315,10 +315,12 @@ class TaskService:
             try:
                 out_task_id = row.get("taskid")
                 if out_task_id is None:
+                    row["失败原因"] = "任务ID为空"
                     failed_rows.append(row)
                     logger.error(f"任务ID {out_task_id} 为空")
                     continue
                 if await TaskService.out_task_id_is_exist(out_task_id, tenant_id):
+                    row["失败原因"] = "任务ID已存在"
                     failed_rows.append(row)
                     logger.error(f"任务ID {out_task_id} 已存在")
                 else:
@@ -342,5 +344,6 @@ class TaskService:
                     await TaskService.create_task(t)
             except Exception as e:
                 logger.error(e)
+                row["失败原因"] = str(e)
                 failed_rows.append(row)
         return failed_rows

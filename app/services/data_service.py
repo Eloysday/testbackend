@@ -13,12 +13,13 @@ from app.schemas.data_schema import (
 )
 from app.services.task_service import TaskService
 from app.services.sub_task_service import SubTaskService
-from datetime import datetime, date, timezone, timedelta
+from datetime import datetime, date
 from app.core.logging_config import logger
 import asyncio
 from fastapi import HTTPException, status
 import re
 from app.utils.tos_util2 import tos_transcode_hand_videos_async
+from app.utils.utc_util import date_to_utc_range
 
 
 class DataService:
@@ -181,13 +182,7 @@ class DataService:
         if scene_type:
             filter_dict["scene_type"] = scene_type
         if start_date:
-            start_of_day = datetime.combine(
-                start_date, datetime.min.time().replace(tzinfo=timezone.utc)
-            )
-            next_day_start = datetime.combine(
-                start_date + timedelta(days=1),
-                datetime.min.time().replace(tzinfo=timezone.utc),
-            )
+            start_of_day, next_day_start = date_to_utc_range(start_date)
             filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
             filter_dict["user"] = email
@@ -238,13 +233,7 @@ class DataService:
         if scene_type:
             filter_dict["scene_type"] = scene_type
         if start_date:
-            start_of_day = datetime.combine(
-                start_date, datetime.min.time().replace(tzinfo=timezone.utc)
-            )
-            next_day_start = datetime.combine(
-                start_date + timedelta(days=1),
-                datetime.min.time().replace(tzinfo=timezone.utc),
-            )
+            start_of_day, next_day_start = date_to_utc_range(start_date)
             filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
             filter_dict["user"] = email
@@ -318,17 +307,12 @@ class DataService:
     async def export(
         target_date: date, workstation: str, tenant_id: PydanticObjectId
     ) -> dict:
-        start_of_day = datetime.combine(
-            target_date, datetime.min.time().replace(tzinfo=timezone.utc)
-        )
-        next_day_start = datetime.combine(
-            target_date + timedelta(days=1),
-            datetime.min.time().replace(tzinfo=timezone.utc),
-        )
+        start_of_day, next_day_start = date_to_utc_range(target_date)
         filter_dict: dict = {
             "created_at": {"$gte": start_of_day, "$lt": next_day_start},
             "workstation": workstation,
         }
+        logger.info(filter_dict)
         filter_dict["tenant_id"] = tenant_id
         pipeline = [
             {"$match": filter_dict},
