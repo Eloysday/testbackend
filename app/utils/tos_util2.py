@@ -741,7 +741,7 @@ class TOSDeliveryUtil:
         """生成签名URL（默认1小时有效期）"""
         try:
             url = self.client.pre_signed_url(
-                HttpMethodType.Http_Method_Get, bucket=bucket, key=key
+                HttpMethodType.Http_Method_Get, bucket=bucket, key=key, expires=600
             )
             return url.signed_url
         except Exception as e:
