@@ -343,6 +343,26 @@ class TaskService:
         if not task:
             return None
         update_data = data.model_dump(exclude_unset=True)
+        if (
+            "out_task_id" in update_data
+            and update_data["out_task_id"] != task.out_task_id
+        ):
+            if task.current_data_count > 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="任务已产生数据，不能修改任务ID",
+                )
+            if update_data["out_task_id"]:
+                if await TaskService.out_task_id_is_exist(
+                    update_data["out_task_id"], task.tenant_id
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"任务ID '{update_data['out_task_id']}' 已存在",
+                    )
+                update_data["group_id"] = update_data["out_task_id"][:12]
+            else:
+                update_data["group_id"] = None
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await Task.get(task.id)

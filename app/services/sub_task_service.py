@@ -26,6 +26,7 @@ import numpy as np
 import json
 from app.utils.utc_util import date_to_utc_range, today_utc_range
 from app.services.tag_service import TagService
+from fastapi import HTTPException, status
 
 
 class SubTaskService:
@@ -444,6 +445,15 @@ class SubTaskService:
         if not task:
             return None
         update_data = data.model_dump(exclude_unset=True)
+        if (
+            "task_id" in update_data
+            and update_data["task_id"] != task.task_id
+            and task.current_data_count > 0
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="排期已开始，不能修改任务",
+            )
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await SubTask.get(task.id)

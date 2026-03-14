@@ -47,6 +47,9 @@ class TaskRead(BaseModel):
         ..., description="任务英文名称", example="Cabinet_Door_Storage_Calculator"
     )
     remark: Optional[str] = Field(None, description="擦杯子")
+    out_task_id: Optional[str] = Field(
+        None, description="外部任务id", example="20251221W001"
+    )
     arm_count: Optional[int] = Field(None, description="手臂数量")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
