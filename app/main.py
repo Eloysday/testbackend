@@ -45,6 +45,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_ipaddr
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.errors import RateLimitExceeded
+from app.core.scheduled_jobs import start_scheduler, shutdown_scheduler
 
 
 @asynccontextmanager
@@ -73,9 +74,10 @@ async def lifespan(app: FastAPI):
         ],
     )
     logger.info("Database initialized.")
-
+    start_scheduler()
     yield
     client.close()
+    shutdown_scheduler()
     logger.info("Application is shutting down.")
 
 

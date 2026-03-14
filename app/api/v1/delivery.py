@@ -17,7 +17,7 @@ from app.api.v1.auth import current_active_user
 from app.models.user import User
 from app.services.delivery_service import DeliveryService
 from app.core.permissions import require_permissions
-from app.utils.tos_util2 import tos_delivery, tos_rename_delivery, tos_delete_delivery
+from app.utils.tos_util2 import tos_delivery2, tos_rename_delivery, tos_delete_delivery
 import asyncio
 
 router = APIRouter(prefix="/delivery", tags=["交付管理"])
@@ -49,7 +49,7 @@ async def test():
             },
         ]
         r = await asyncio.to_thread(
-            tos_delivery, DELIVERY_ID, FOLDER_PATHS, products, True
+            tos_delivery2, DELIVERY_ID, FOLDER_PATHS, products, True
         )
         return ResponseModel.ok(r)
     except Exception as e:
@@ -120,6 +120,7 @@ async def execute_delivery(
     delivery_id: PydanticObjectId,
     background_tasks: BackgroundTasks,
     update_data: DeliveryUpdate,
+    is_zip: bool = Query(False, description="是否使用打包交付模式"),
     current_user: User = Depends(require_permissions("delivery:exec")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
@@ -138,7 +139,7 @@ async def execute_delivery(
             delivery_id, update_data, current_user.email
         )
         result = await DeliveryService.execute_delivery(
-            delivery_id, background_tasks, current_user.email
+            delivery_id, background_tasks, current_user.email, is_zip
         )
         return ResponseModel.ok(result, msg="交付任务已提交后台执行")
     except HTTPException as e:

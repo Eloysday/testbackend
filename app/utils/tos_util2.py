@@ -902,7 +902,7 @@ class TOSDeliveryUtil:
 # ==================== 对外接口函数 ====================
 
 
-def tos_delivery(
+def tos_delivery2(
     delivery_id: str,
     session_path_list: List[str],
     task_info_list: Optional[List[Dict]] = None,

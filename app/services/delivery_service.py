@@ -6,7 +6,13 @@ from pymongo.errors import BulkWriteError
 import asyncio
 import traceback
 
-from app.models.delivery import Delivery, DeliveryRecord, DeliveryProduct
+from app.models.delivery import (
+    Delivery,
+    DeliveryRecord,
+    DeliveryProduct,
+    DeliveryResult,
+    DeliveryZipResult,
+)
 from app.schemas.delivery_schema import (
     DeliveryCreate,
     DeliveryRead,
@@ -21,6 +27,7 @@ from app.services.data_service import DataService
 from app.core.logging_config import logger
 from concurrent.futures import ThreadPoolExecutor
 from app.utils.tos_util import tos_delivery
+from app.utils.tos_util2 import tos_delivery2
 from app.utils.utc_util import date_to_utc_start, date_to_utc_end
 
 # TOS发布线程池
@@ -53,7 +60,10 @@ class DeliveryService:
 
     @staticmethod
     async def execute_delivery(
-        delivery_id: PydanticObjectId, background_tasks: BackgroundTasks, email: str
+        delivery_id: PydanticObjectId,
+        background_tasks: BackgroundTasks,
+        email: str,
+        is_zip: bool = False,
     ) -> DeliveryRead:
         """触发交付执行（后台任务）"""
         delivery = await Delivery.get(delivery_id)
@@ -78,13 +88,15 @@ class DeliveryService:
         logger.info(f"交付订单 {delivery_id} 开始后台执行，操作人: {email}")
 
         background_tasks.add_task(
-            DeliveryService._background_execute, delivery_id, email
+            DeliveryService._background_execute, delivery_id, email, is_zip
         )
 
         return DeliveryRead.model_validate(delivery)
 
     @staticmethod
-    async def _background_execute(delivery_id: PydanticObjectId, email: str):
+    async def _background_execute(
+        delivery_id: PydanticObjectId, email: str, is_zip: bool = False
+    ):
         """
         后台执行实际交付逻辑（状态机模式）
         1. 写入 DeliveryRecord（状态：pending）
@@ -207,16 +219,32 @@ class DeliveryService:
             try:
                 # 在线程池中执行并等待结果
                 loop = asyncio.get_event_loop()
-                tos_result = await loop.run_in_executor(
-                    TOS_THREAD_POOL,
-                    DeliveryService._sync_tos_delivery,
-                    str(delivery_id),
-                    all_paths,
-                )
+                if is_zip:
+                    task_info_list = [
+                        {"out_task_id": p.out_task_id, "name": p.name}
+                        for p in delivery.products
+                    ]
+                    tos_result = await loop.run_in_executor(
+                        TOS_THREAD_POOL,
+                        DeliveryService._sync_tos_delivery_zip,
+                        str(delivery_id),
+                        all_paths,
+                        task_info_list,
+                    )
+                else:
+                    tos_result = await loop.run_in_executor(
+                        TOS_THREAD_POOL,
+                        DeliveryService._sync_tos_delivery,
+                        str(delivery_id),
+                        all_paths,
+                    )
 
                 if tos_result.get("success"):
                     tos_success = True
-                    tos_success_msg = f"cost_time {tos_result.get('cost_time')} complete_file_count {tos_result.get('complete_count')} unexist_data_count {tos_result.get('unexist_data_count')}"
+                    if is_zip:
+                        tos_success_msg = f"cost_time {tos_result.get('total_time_sec')} complete_file_count {tos_result.get('success_files')} unexist_data_count {tos_result.get('failed_count')}"
+                    else:
+                        tos_success_msg = f"cost_time {tos_result.get('cost_time')} complete_file_count {tos_result.get('complete_count')} unexist_data_count {tos_result.get('unexist_data_count')}"
                     logger.success(f"订单 {delivery_id} TOS 发布成功")
                 else:
                     tos_error_msg = tos_result.get("msg", "TOS返回失败")
@@ -243,6 +271,12 @@ class DeliveryService:
                 delivery.delivery_status = "success"
                 delivery.total_count = total_delivered
                 delivery.remark = f"交付成功: {tos_success_msg}"
+
+                if is_zip:
+                    delivery.delivery_result = (
+                        DeliveryService._build_delivery_result_from_zip(tos_result)
+                    )
+                    delivery.delivery_result_stage = "NORMAL"
 
             else:
                 # TOS 失败：更新所有记录为 tos_failed（可重试）
@@ -401,6 +435,47 @@ class DeliveryService:
             return result
         except Exception as e:
             return {"success": False, "msg": str(e), "total_count": 0}
+
+    @staticmethod
+    def _sync_tos_delivery_zip(
+        delivery_id: str,
+        session_paths: List[str],
+        task_info_list: Optional[List[Dict]] = None,
+    ) -> Dict:
+        """
+        同步TOS发布（打包模式，在线程池中执行）
+        返回: {"success": bool, "msg": str, ...}
+        """
+        try:
+            result = tos_delivery2(delivery_id, session_paths, task_info_list, True)
+            return result
+        except Exception as e:
+            return {"success": False, "msg": str(e)}
+
+    @staticmethod
+    def _build_delivery_result_from_zip(tos_result: Dict) -> DeliveryResult:
+        zip_packages = []
+        for item in tos_result.get("zip_packages", []):
+            zip_packages.append(
+                DeliveryZipResult(
+                    out_task_id=item.get("taskid", ""),
+                    filename=item.get("filename", ""),
+                    name=item.get("name", ""),
+                    cdn_url=item.get("cdn_url", ""),
+                    size_mb=item.get("size_mb", 0),
+                    session_count=item.get("session_count", 0),
+                    file_count=item.get("file_count", 0),
+                )
+            )
+
+        return DeliveryResult(
+            total_time_sec=tos_result.get("total_time_sec", 0),
+            total_files=tos_result.get("total_files", 0),
+            failed_count=tos_result.get("failed_count", 0),
+            success_files=tos_result.get("success_files", 0),
+            zip_packages=zip_packages,
+            package_total_size_mb=tos_result.get("package_total_size_mb", 0),
+        )
 
     # ==================== TOS 失败重试接口 ====================
 

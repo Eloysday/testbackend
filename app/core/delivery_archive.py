@@ -25,7 +25,12 @@ class DeliveryArchiver:
         async for delivery in Delivery.find(query).limit(500):
             try:
                 # 功能1：执行你的业务操作
-                await self._perform_backup_operation(delivery)
+                ok = await self._perform_backup_operation(delivery)
+                if not ok:
+                    errors.append(
+                        {"id": str(delivery.id), "error": "备份操作失败，未更新状态"}
+                    )
+                    continue
 
                 # 原子更新（推荐，并发安全）
                 # 使用 update_one 配合条件，防止并发修改
@@ -70,7 +75,12 @@ class DeliveryArchiver:
         async for delivery in Delivery.find(query).limit(500):
             try:
                 # 功能2：执行清理操作
-                await self._perform_close_operation(delivery)
+                ok = await self._perform_close_operation(delivery)
+                if not ok:
+                    errors.append(
+                        {"id": str(delivery.id), "error": "清理操作失败，未更新状态"}
+                    )
+                    continue
 
                 # 原子更新
                 update_result = await Delivery.find_one(
@@ -97,29 +107,32 @@ class DeliveryArchiver:
 
         return {"success": processed, "errors": errors}
 
-    async def _perform_backup_operation(self, delivery: Delivery):
+    async def _perform_backup_operation(self, delivery: Delivery) -> bool:
         """功能1：在这里实现你的备份逻辑"""
         logger.info(f"备份 {delivery.id}")
-        r = await asyncio.to_thread(tos_rename_delivery, delivery.id)
-        if r["success"]:
-            logger.success(f"备份 {delivery.id}")
+        r = await asyncio.to_thread(tos_rename_delivery, str(delivery.id))
+        if r.get("success"):
+            logger.success(f"备份成功 {r}")
+            return True
         else:
-            logger.error(f"备份失败 {r['msg']}")
+            logger.error(f"备份失败 {r}")
+            return False
 
-    async def _perform_close_operation(self, delivery: Delivery):
+    async def _perform_close_operation(self, delivery: Delivery) -> bool:
         """功能2：在这里实现你的清理逻辑"""
-        r = await asyncio.to_thread(tos_delete_delivery, delivery.id)
-        if r["success"]:
+        r = await asyncio.to_thread(tos_delete_delivery, str(delivery.id))
+        if r.get("success"):
             logger.success(f"删除 {delivery.id}")
+            return True
         else:
             logger.error(f"删除失败 {r['msg']}")
+            return False
         await asyncio.sleep(0.05)
 
     async def run(self):
         """执行完整归档流程"""
         start_time = datetime.utcnow()
-        logger.info(f"开始归档任务: {start_time}")
-
+        logger.info("开始归档任务")
         try:
             # 阶段1
             result1 = await self.process_normal_to_backup()
@@ -138,7 +151,8 @@ class DeliveryArchiver:
 
             duration = (datetime.utcnow() - start_time).total_seconds()
 
-            return {"backup": result1, "close": result2, "duration": duration}
+            all_result = {"backup": result1, "close": result2, "duration": duration}
+            logger.info(f"归档任务结束: {all_result}")
 
         except Exception as e:
             logger.error(f"归档任务异常: {e}")
