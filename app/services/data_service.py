@@ -5,6 +5,7 @@ from app.models.data import (
 )
 from app.models.task import Task
 from app.models.user import User
+from app.models.project import Project
 from app.schemas.response import PaginationModel
 from app.schemas.data_schema import (
     DataCreate,
@@ -118,10 +119,11 @@ class DataService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
             )
         try:
+            project_future = Project.get(d.project_id)
             task_future = Task.get(d.task_id)
             user_future = User.find_one({"email": d.user})
-            task_doc, user_doc = await asyncio.gather(
-                task_future, user_future, return_exceptions=True
+            task_doc, user_doc, project_doc = await asyncio.gather(
+                task_future, user_future, project_future, return_exceptions=True
             )
             if isinstance(task_doc, Exception):
                 logger.warning(f"Error fetching task {d.task_id}: {task_doc}")
@@ -133,26 +135,22 @@ class DataService:
                 user_name = None
             else:
                 user_name = getattr(user_doc, "nickname", None)
+            if isinstance(project_doc, Exception):
+                logger.warning(f"Error fetching user {d.project_id}: {project_doc}")
+                project_name = None
+            else:
+                project_name = getattr(project_doc, "name", None)
         except Exception as e:
             logger.warning(f"Error during concurrent fetch for task/user: {e}")
             task_name = None
             user_name = None
+            project_name = None
 
         return DataRead(
-            id=data_id,
-            task_id=d.task_id,
+            **d.model_dump(),
             task_name=task_name,
-            sub_task_id=d.sub_task_id,
-            workstation=d.workstation,
-            computer_sn=d.computer_sn,
-            user=d.user,
             user_name=user_name,
-            created_at=d.created_at,
-            session_path=d.session_path,
-            arms=d.arms,
-            duration=d.duration,
-            evaluate_status=d.evaluate_status,
-            project_id=d.project_id,
+            project_name=project_name,
         )
 
     @staticmethod

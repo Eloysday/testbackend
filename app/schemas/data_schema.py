@@ -78,6 +78,9 @@ class DataRead(BaseModel):
     project_id: Optional[PydanticObjectId] = Field(
         None, description="所属项目id", example="64b2f9a8d65f9a0012345678"
     )
+    project_name: Optional[str] = Field(
+        None, description="所属项目名称", example="电信"
+    )
     workstation: Optional[str] = Field(None, description="工位号")
     computer_sn: Optional[str] = Field(None, description="主机号")
     user: Optional[str] = Field(None, description="采集员邮箱")
