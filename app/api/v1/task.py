@@ -27,6 +27,7 @@ import pandas as pd
 import io
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from app.core.file_util import save_video_file_to_storage
+from app.services.tag_service import TagService
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
@@ -130,10 +131,17 @@ async def list_tasks(
     out_task_id: str = Query(None, description="任务id", example="20260202"),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
+    tag_ids: Optional[list[PydanticObjectId]] = Query(
+        None, description="标签ID(支持多值)"
+    ),
+    include_child_tags: bool = Query(True, description="包含子标签"),
+    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:list")),
 ):
     try:
+        if tag_ids and include_child_tags:
+            tag_ids = await TagService.expand_tag_ids(tenant_id, tag_ids)
         data = await TaskService.list_tasks(
             tenant_id=tenant_id,
             size=size,
@@ -143,6 +151,8 @@ async def list_tasks(
             priority=priority,
             complete=complete,
             out_task_id=out_task_id,
+            tag_ids=tag_ids,
+            include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)
     except Exception as e:
@@ -159,6 +169,7 @@ async def filter_task(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:list")),
 ):
@@ -168,6 +179,7 @@ async def filter_task(
             current=current,
             size=size,
             kw=kw,
+            include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)
     except Exception as e:

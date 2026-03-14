@@ -40,9 +40,11 @@ class SubTask(Document):
     )
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
     image_ids: Optional[List[str]] = Field(None, description="采集上传的图")
+    tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
 
     class Settings:
         name = "sub_task"
         indexes = [
             "task_id",
+            "tag_ids",
         ]

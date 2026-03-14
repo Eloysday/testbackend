@@ -33,6 +33,7 @@ from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from app.core.logging_config import logger
 from app.core.file_util import save_image_file_to_storage
 import traceback
+from app.services.tag_service import TagService
 
 router = APIRouter(prefix="/subtask", tags=["任务排期"])
 
@@ -114,16 +115,33 @@ async def list_sub_tasks(
     ),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
+    task_tag_ids: Optional[list[PydanticObjectId]] = Query(
+        None, description="任务标签ID(支持多值)"
+    ),
+    subtask_tag_ids: Optional[list[PydanticObjectId]] = Query(
+        None, description="排期标签ID(支持多值)"
+    ),
+    include_child_tags: bool = Query(True, description="包含子标签"),
+    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
 ):
     try:
+        if task_tag_ids and include_child_tags:
+            task_tag_ids = await TagService.expand_tag_ids(tenant_id, task_tag_ids)
+        if subtask_tag_ids and include_child_tags:
+            subtask_tag_ids = await TagService.expand_tag_ids(
+                tenant_id, subtask_tag_ids
+            )
         data = await SubTaskService.list_sub_tasks_detail(
             tenant_id=tenant_id,
             start_date=start_date,
             project_id=project_id,
             priority=priority,
             complete=complete,
+            task_tag_ids=task_tag_ids,
+            subtask_tag_ids=subtask_tag_ids,
+            include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)
     except Exception as e:
@@ -140,6 +158,7 @@ async def filter_subtask(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
 ):
@@ -149,6 +168,7 @@ async def filter_subtask(
             current=current,
             size=size,
             kw=kw,
+            include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)
     except Exception as e:
@@ -217,11 +237,14 @@ async def export_data(
 )
 async def list_today_tasks(
     workstation: str = Query(..., description="工位sn", example="1"),
+    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:read")),
 ):
     try:
-        data = await SubTaskService.list_today_tasks(tenant_id, workstation, user.email)
+        data = await SubTaskService.list_today_tasks(
+            tenant_id, workstation, user.email, include_tag_detail
+        )
         return ResponseModel.ok(data)
     except Exception as e:
         logger.error(traceback.format_exc())

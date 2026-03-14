@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
 from app.models.task import DeviceType
@@ -24,6 +24,7 @@ class TaskCreate(BaseModel):
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001"
     )
+    tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
@@ -78,6 +79,9 @@ class TaskRead(BaseModel):
         description="示例视频, 最终访问地址：http://<ip:port>/videos/<video_id>",
         example="video_d1fb8529-b138-4335-b5ad-7b68d872fe88.mp4",
     )
+    tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
+    tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
+    tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
@@ -100,6 +104,9 @@ class TaskTinyOut(BaseModel):
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
     )
+    tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
+    tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
+    tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
@@ -123,6 +130,7 @@ class TaskUpdate(BaseModel):
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"
     )
+    tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
 
 
 class SubTaskWithDetails(BaseModel):

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, List
 from beanie import Document, PydanticObjectId
 from pydantic import Field
 from enum import Enum
@@ -67,8 +67,9 @@ class Task(Document):
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
+    tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
 
     class Settings:
         name = "task"
-        indexes = ["project_id", "created_at", "priority"]
+        indexes = ["project_id", "created_at", "priority", "tag_ids"]

@@ -7,6 +7,7 @@ from app.models.task import (
 from app.models.project import Project
 from app.schemas.response import PaginationModel
 from app.services.sub_task_service import SubTaskService
+from app.services.tag_service import TagService
 from app.schemas.task_schema import (
     TaskCreate,
     TaskRead,
@@ -61,10 +62,38 @@ class TaskService:
 
         project = await Project.get(task.project_id)
         sub_tasks = await SubTaskService.list_subtasks(task_id)
+        subtask_tag_ids: List[PydanticObjectId] = []
+        for st in sub_tasks:
+            subtask_tag_ids.extend(st.get("tag_ids") or [])
+        subtask_tag_path_map = await TagService.get_tag_path_map(
+            task.tenant_id, subtask_tag_ids
+        )
+        for st in sub_tasks:
+            paths = [
+                subtask_tag_path_map.get(str(tid), "")
+                for tid in (st.get("tag_ids") or [])
+                if subtask_tag_path_map.get(str(tid), "")
+            ]
+            st["tag_paths"] = paths
+            st["tag_names"] = [p.split("/")[-1] for p in paths]
+        tag_paths = []
+        tag_names = []
+        if task.tag_ids:
+            tag_path_map = await TagService.get_tag_path_map(
+                task.tenant_id, task.tag_ids
+            )
+            tag_paths = [
+                tag_path_map.get(str(tid), "")
+                for tid in task.tag_ids
+                if tag_path_map.get(str(tid), "")
+            ]
+            tag_names = [p.split("/")[-1] for p in tag_paths]
         return TaskRead(
             **task.model_dump(exclude_none=True),
             project_name=project.name if project else None,
             sub_tasks=sub_tasks,
+            tag_paths=tag_paths,
+            tag_names=tag_names,
         )
 
     @staticmethod
@@ -105,6 +134,8 @@ class TaskService:
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
         out_task_id: Optional[str] = None,
+        tag_ids: Optional[List[PydanticObjectId]] = None,
+        include_tag_detail: bool = False,
     ) -> PaginationModel[TaskRead]:
         match_conditions = {"tenant_id": tenant_id}
 
@@ -119,6 +150,8 @@ class TaskService:
             match_conditions["project_id"] = project_id
         if out_task_id:
             match_conditions["out_task_id"] = out_task_id
+        if tag_ids is not None:
+            match_conditions["tag_ids"] = {"$in": tag_ids}
         if priority is not None:
             match_conditions["priority"] = priority
         if complete is True:
@@ -215,6 +248,21 @@ class TaskService:
         paginated_docs_data = aggregation_result[0]["paginated_results"]
         total_count_list = aggregation_result[0]["total_count"]
         total = total_count_list[0]["count"] if total_count_list else 0
+
+        if include_tag_detail:
+            tag_ids_all: List[PydanticObjectId] = []
+            for doc in paginated_docs_data:
+                tag_ids_all.extend(doc.get("tag_ids") or [])
+            tag_path_map = await TagService.get_tag_path_map(tenant_id, tag_ids_all)
+            for doc in paginated_docs_data:
+                paths = [
+                    tag_path_map.get(str(tid), "")
+                    for tid in (doc.get("tag_ids") or [])
+                    if tag_path_map.get(str(tid), "")
+                ]
+                doc["tag_paths"] = paths
+                doc["tag_names"] = [p.split("/")[-1] for p in paths]
+
         items: List[TaskRead] = [
             TaskRead.model_validate(doc) for doc in paginated_docs_data
         ]
@@ -226,6 +274,7 @@ class TaskService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
+        include_tag_detail: bool = False,
     ) -> PaginationModel[TaskTinyOut]:
         match_conditions: dict = {"tenant_id": tenant_id}
 
@@ -267,6 +316,20 @@ class TaskService:
         total_count_list = aggregation_result[0]["total_count"]
         total = total_count_list[0]["count"] if total_count_list else 0
 
+        if include_tag_detail:
+            tag_ids_all: List[PydanticObjectId] = []
+            for doc in paginated_docs_data:
+                tag_ids_all.extend(doc.get("tag_ids") or [])
+            tag_path_map = await TagService.get_tag_path_map(tenant_id, tag_ids_all)
+            for doc in paginated_docs_data:
+                paths = [
+                    tag_path_map.get(str(tid), "")
+                    for tid in (doc.get("tag_ids") or [])
+                    if tag_path_map.get(str(tid), "")
+                ]
+                doc["tag_paths"] = paths
+                doc["tag_names"] = [p.split("/")[-1] for p in paths]
+
         items: List[TaskTinyOut] = [
             TaskTinyOut.model_validate(doc) for doc in paginated_docs_data
         ]
@@ -283,7 +346,23 @@ class TaskService:
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await Task.get(task.id)
-        return TaskRead(**task.model_dump(exclude_none=True))
+        tag_paths = []
+        tag_names = []
+        if task.tag_ids:
+            tag_path_map = await TagService.get_tag_path_map(
+                task.tenant_id, task.tag_ids
+            )
+            tag_paths = [
+                tag_path_map.get(str(tid), "")
+                for tid in task.tag_ids
+                if tag_path_map.get(str(tid), "")
+            ]
+            tag_names = [p.split("/")[-1] for p in tag_paths]
+        return TaskRead(
+            **task.model_dump(exclude_none=True),
+            tag_paths=tag_paths,
+            tag_names=tag_names,
+        )
 
     @staticmethod
     async def associate_video_with_task(
@@ -295,7 +374,23 @@ class TaskService:
         update_data = {"video_id": generated_file_id, "updated_at": datetime.utcnow()}
         await task.set(update_data)
         task = await Task.get(task.id)
-        return TaskRead(**task.model_dump(exclude_none=True))
+        tag_paths = []
+        tag_names = []
+        if task.tag_ids:
+            tag_path_map = await TagService.get_tag_path_map(
+                task.tenant_id, task.tag_ids
+            )
+            tag_paths = [
+                tag_path_map.get(str(tid), "")
+                for tid in task.tag_ids
+                if tag_path_map.get(str(tid), "")
+            ]
+            tag_names = [p.split("/")[-1] for p in tag_paths]
+        return TaskRead(
+            **task.model_dump(exclude_none=True),
+            tag_paths=tag_paths,
+            tag_names=tag_names,
+        )
 
     @staticmethod
     async def delete_task(task_id: PydanticObjectId) -> bool:

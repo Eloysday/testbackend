@@ -19,6 +19,7 @@ from app.models.scene import Scene
 from app.models.company import Company
 from app.models.tenant import Tenant
 from app.models.delivery import Delivery, DeliveryRecord
+from app.models.tag import Tag
 from app.api.v1 import (
     auth,
     workstation,
@@ -35,6 +36,7 @@ from app.api.v1 import (
     company,
     tenant,
     delivery,
+    tag,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -71,6 +73,7 @@ async def lifespan(app: FastAPI):
             Tenant,
             Delivery,
             DeliveryRecord,
+            Tag,
         ],
     )
     logger.info("Database initialized.")
@@ -122,6 +125,7 @@ app.include_router(sub_task.router, prefix="/api/v1")
 app.include_router(data.router, prefix="/api/v1")
 app.include_router(statistics.router, prefix="/api/v1")
 app.include_router(delivery.router, prefix="/api/v1")
+app.include_router(tag.router, prefix="/api/v1")
 
 video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")

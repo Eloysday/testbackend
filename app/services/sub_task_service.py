@@ -25,6 +25,7 @@ import io
 import numpy as np
 import json
 from app.utils.utc_util import date_to_utc_range, today_utc_range
+from app.services.tag_service import TagService
 
 
 class SubTaskService:
@@ -51,6 +52,7 @@ class SubTaskService:
                 "$addFields": {
                     "id": "$_id",
                     "user_name": "$user_info.nickname",
+                    "tag_ids": "$tag_ids",
                 }
             },
             {
@@ -70,6 +72,9 @@ class SubTaskService:
         project_id: Optional[PydanticObjectId] = None,
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
+        task_tag_ids: Optional[List[PydanticObjectId]] = None,
+        subtask_tag_ids: Optional[List[PydanticObjectId]] = None,
+        include_tag_detail: bool = False,
     ) -> list[SubTaskWithDetails]:
         start, end = date_to_utc_range(start_date)
         match_conditions = {
@@ -77,6 +82,8 @@ class SubTaskService:
             "status": {"$ne": "DELETE"},
             "tenant_id": tenant_id,
         }
+        if subtask_tag_ids is not None:
+            match_conditions["tag_ids"] = {"$in": subtask_tag_ids}
 
         if complete is not None:
             expr_condition = {
@@ -109,6 +116,8 @@ class SubTaskService:
             pipeline.append({"$match": {"task_doc.project_id": project_id}})
         if priority is not None:
             pipeline.append({"$match": {"task_doc.priority": priority}})
+        if task_tag_ids is not None:
+            pipeline.append({"$match": {"task_doc.tag_ids": {"$in": task_tag_ids}}})
 
         pipeline.extend(
             [
@@ -170,6 +179,7 @@ class SubTaskService:
                             "current_data_duration": "$current_data_duration",
                             "current_pass_data_duration": "$current_pass_data_duration",
                             "image_ids": "$image_ids",
+                            "tag_ids": "$tag_ids",
                         },
                         "task": {
                             "id": "$task_doc._id",
@@ -194,6 +204,7 @@ class SubTaskService:
                             "current_pass_data_count": "$task_doc.current_pass_data_count",
                             "current_data_duration": "$task_doc.current_data_duration",
                             "current_pass_data_duration": "$task_doc.current_pass_data_duration",
+                            "tag_ids": "$task_doc.tag_ids",
                         },
                         "user": {
                             "$cond": {
@@ -222,12 +233,37 @@ class SubTaskService:
         )
 
         results = await SubTask.aggregate(pipeline).to_list()
-        return [SubTaskWithDetails.model_validate(r) for r in results]
+        items = [SubTaskWithDetails.model_validate(r) for r in results]
+        if include_tag_detail:
+            tag_ids_all: List[PydanticObjectId] = []
+            for item in items:
+                tag_ids_all.extend(item.task.tag_ids or [])
+                tag_ids_all.extend(item.subtask.tag_ids or [])
+            tag_path_map = await TagService.get_tag_path_map(tenant_id, tag_ids_all)
+            for item in items:
+                task_paths = [
+                    tag_path_map.get(str(tid), "")
+                    for tid in (item.task.tag_ids or [])
+                    if tag_path_map.get(str(tid), "")
+                ]
+                subtask_paths = [
+                    tag_path_map.get(str(tid), "")
+                    for tid in (item.subtask.tag_ids or [])
+                    if tag_path_map.get(str(tid), "")
+                ]
+                item.task.tag_paths = task_paths
+                item.task.tag_names = [p.split("/")[-1] for p in task_paths]
+                item.subtask.tag_paths = subtask_paths
+                item.subtask.tag_names = [p.split("/")[-1] for p in subtask_paths]
+        return items
 
     # 采集员查询今日任务, 只查找今天的排期
     @staticmethod
     async def list_today_tasks(
-        tenant_id: PydanticObjectId, workstation: str, email: str
+        tenant_id: PydanticObjectId,
+        workstation: str,
+        email: str,
+        include_tag_detail: bool = False,
     ) -> list[TaskWithDetails]:
         start, end = today_utc_range()
         pipeline = [
@@ -307,12 +343,27 @@ class SubTaskService:
                     "task_data_count": "$task_doc.data_count",
                     "task_current_data_count": "$task_doc.current_data_count",
                     "task_current_pass_data_count": "$task_doc.current_pass_data_count",
+                    "tag_ids": "$task_doc.tag_ids",
                     "_id": 0,
                 }
             },
         ]
         results = await SubTask.aggregate(pipeline).to_list()
-        return [TaskWithDetails.model_validate(r) for r in results]
+        items = [TaskWithDetails.model_validate(r) for r in results]
+        if include_tag_detail:
+            tag_ids_all: List[PydanticObjectId] = []
+            for item in items:
+                tag_ids_all.extend(item.tag_ids or [])
+            tag_path_map = await TagService.get_tag_path_map(tenant_id, tag_ids_all)
+            for item in items:
+                paths = [
+                    tag_path_map.get(str(tid), "")
+                    for tid in (item.tag_ids or [])
+                    if tag_path_map.get(str(tid), "")
+                ]
+                item.tag_paths = paths
+                item.tag_names = [p.split("/")[-1] for p in paths]
+        return items
 
     @staticmethod
     async def filter_subtask(
@@ -320,6 +371,7 @@ class SubTaskService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
+        include_tag_detail: bool = False,
     ) -> PaginationModel[SubTaskTinyOut]:
         filter_dict: dict = {"tenant_id": tenant_id}
 
@@ -338,9 +390,27 @@ class SubTaskService:
             .sort([("created_at", -1)])
             .to_list()
         )
-        items: List[SubTaskTinyOut] = [
-            SubTaskTinyOut.model_validate(doc) for doc in docs
-        ]
+        if include_tag_detail:
+            tag_ids_all: List[PydanticObjectId] = []
+            for doc in docs:
+                tag_ids_all.extend(doc.tag_ids or [])
+            tag_path_map = await TagService.get_tag_path_map(tenant_id, tag_ids_all)
+            enriched_docs = []
+            for doc in docs:
+                doc_dict = doc.model_dump(exclude_none=True)
+                paths = [
+                    tag_path_map.get(str(tid), "")
+                    for tid in (doc.tag_ids or [])
+                    if tag_path_map.get(str(tid), "")
+                ]
+                doc_dict["tag_paths"] = paths
+                doc_dict["tag_names"] = [p.split("/")[-1] for p in paths]
+                enriched_docs.append(doc_dict)
+            items: List[SubTaskTinyOut] = [
+                SubTaskTinyOut.model_validate(doc) for doc in enriched_docs
+            ]
+        else:
+            items = [SubTaskTinyOut.model_validate(doc) for doc in docs]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
