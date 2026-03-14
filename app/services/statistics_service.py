@@ -3,14 +3,24 @@ from app.models.data import (
     Data,
 )
 from app.models.task import Task
+from app.models.sub_task import SubTask
 from app.schemas.statistics_schema import (
     StatisticsInfo,
     DailyStatisticsInfo,
     TaskProgressInfo,
+    DateProgressInfo,
+    TodayAvgDurationInfo,
+    PassRateInfo,
+    ProjectDataCountInfo,
 )
 from datetime import date
 from beanie import PydanticObjectId
-from app.utils.utc_util import date_to_utc_start, date_to_utc_end, date_to_utc_range
+from app.utils.utc_util import (
+    date_to_utc_start,
+    date_to_utc_end,
+    date_to_utc_range,
+    today_utc_range,
+)
 
 
 class StatisticsService:
@@ -158,9 +168,233 @@ class StatisticsService:
         filter_conditions = {"status": "NORMAL"}
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
-        total = await Task.find(filter_conditions).count()
-        filter_conditions["$expr"] = {
-            "$gte": ["$current_pass_data_count", "$data_count"]
+        pipeline = [
+            {"$match": filter_conditions},
+            {
+                "$group": {
+                    "_id": None,
+                    "total_target": {"$sum": "$data_count"},
+                    "total_passed": {"$sum": "$current_pass_data_count"},
+                }
+            },
+        ]
+        result = await Task.aggregate(pipeline).to_list()
+        if result:
+            total_target = result[0].get("total_target", 0) or 0
+            total_passed = result[0].get("total_passed", 0) or 0
+        else:
+            total_target = 0
+            total_passed = 0
+        pass_rate = total_passed / total_target if total_target > 0 else 0.0
+        return TaskProgressInfo.model_validate(
+            {
+                "total_target": int(total_target),
+                "total_passed": int(total_passed),
+                "pass_rate": float(pass_rate),
+            }
+        )
+
+    @staticmethod
+    async def get_progress_by_date(
+        target_date: Optional[date] = None,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+        tenant_id: PydanticObjectId = None,
+    ) -> DateProgressInfo:
+        base_subtask_filter = {"status": {"$ne": "DELETE"}}
+        if tenant_id:
+            base_subtask_filter["tenant_id"] = tenant_id
+        if target_date is not None:
+            start_of_day, next_day_start = date_to_utc_range(target_date)
+            base_subtask_filter["start_date"] = {
+                "$gte": start_of_day,
+                "$lt": next_day_start,
+            }
+        elif start_date is not None or end_date is not None:
+            date_range_filter = {}
+            if start_date is not None:
+                date_range_filter["$gte"] = date_to_utc_start(start_date)
+            if end_date is not None:
+                date_range_filter["$lt"] = date_to_utc_end(end_date)
+            if date_range_filter:
+                base_subtask_filter["start_date"] = date_range_filter
+
+        pipeline = [
+            {"$match": base_subtask_filter},
+            {
+                "$group": {
+                    "_id": None,
+                    "total_target": {"$sum": "$data_count"},
+                    "total_passed": {"$sum": "$current_pass_data_count"},
+                }
+            },
+        ]
+        result = await SubTask.aggregate(pipeline).to_list()
+        if result:
+            total_target = result[0].get("total_target", 0) or 0
+            total_passed = result[0].get("total_passed", 0) or 0
+        else:
+            total_target = 0
+            total_passed = 0
+        pass_rate = total_passed / total_target if total_target > 0 else 0.0
+
+        return DateProgressInfo(
+            statistic_date=target_date,
+            start_date=start_date,
+            end_date=end_date,
+            task=TaskProgressInfo(
+                total_target=int(total_target),
+                total_passed=int(total_passed),
+                pass_rate=float(pass_rate),
+            ),
+        )
+
+    @staticmethod
+    async def get_today_avg_duration(
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> TodayAvgDurationInfo:
+        start_dt, end_dt = today_utc_range()
+        filter_conditions = {
+            "created_at": {"$gte": start_dt, "$lt": end_dt},
+            "status": {"$ne": "DELETE"},
+            "duration": {"$ne": None},
         }
-        completed = await Task.find(filter_conditions).count()
-        return TaskProgressInfo.model_validate({"total": total, "completed": completed})
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
+
+        pipeline = [
+            {"$match": filter_conditions},
+            {"$group": {"_id": "$user", "total_duration": {"$sum": "$duration"}}},
+            {
+                "$group": {
+                    "_id": None,
+                    "total_duration": {"$sum": "$total_duration"},
+                    "user_count": {"$sum": 1},
+                }
+            },
+        ]
+        result = await Data.aggregate(pipeline).to_list()
+        if result:
+            total_duration = result[0].get("total_duration", 0) or 0
+            user_count = result[0].get("user_count", 0) or 0
+        else:
+            total_duration = 0
+            user_count = 0
+
+        avg_duration = total_duration / user_count if user_count > 0 else 0.0
+        return TodayAvgDurationInfo(
+            statistic_date=start_dt.date(),
+            total_duration=int(total_duration),
+            user_count=int(user_count),
+            avg_duration=float(avg_duration),
+        )
+
+    @staticmethod
+    async def get_total_pass_rate(
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> PassRateInfo:
+        filter_conditions = {"status": {"$ne": "DELETE"}}
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
+
+        pipeline = [
+            {"$match": filter_conditions},
+            {
+                "$group": {
+                    "_id": None,
+                    "total_count": {"$sum": 1},
+                    "passed_count": {
+                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                    },
+                }
+            },
+        ]
+        result = await Data.aggregate(pipeline).to_list()
+        if result:
+            total = result[0].get("total_count", 0) or 0
+            passed = result[0].get("passed_count", 0) or 0
+        else:
+            total = 0
+            passed = 0
+        pass_rate = passed / total if total > 0 else 0.0
+        return PassRateInfo(
+            total_count=int(total), passed_count=int(passed), pass_rate=float(pass_rate)
+        )
+
+    @staticmethod
+    async def get_today_pass_rate(
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> PassRateInfo:
+        start_dt, end_dt = today_utc_range()
+        filter_conditions = {
+            "created_at": {"$gte": start_dt, "$lt": end_dt},
+            "status": {"$ne": "DELETE"},
+        }
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
+
+        pipeline = [
+            {"$match": filter_conditions},
+            {
+                "$group": {
+                    "_id": None,
+                    "total_count": {"$sum": 1},
+                    "passed_count": {
+                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                    },
+                }
+            },
+        ]
+        result = await Data.aggregate(pipeline).to_list()
+        if result:
+            total = result[0].get("total_count", 0) or 0
+            passed = result[0].get("passed_count", 0) or 0
+        else:
+            total = 0
+            passed = 0
+        pass_rate = passed / total if total > 0 else 0.0
+        return PassRateInfo(
+            total_count=int(total), passed_count=int(passed), pass_rate=float(pass_rate)
+        )
+
+    @staticmethod
+    async def get_project_total_counts(
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> List[ProjectDataCountInfo]:
+        filter_conditions = {"status": {"$ne": "DELETE"}}
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
+
+        pipeline = [
+            {"$match": {**filter_conditions, "project_id": {"$ne": None}}},
+            {"$group": {"_id": "$project_id", "total_count": {"$sum": 1}}},
+            {
+                "$lookup": {
+                    "from": "project",
+                    "localField": "_id",
+                    "foreignField": "_id",
+                    "as": "project_info",
+                }
+            },
+            {
+                "$addFields": {
+                    "project_name": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$project_info.name", 0]},
+                            None,
+                        ]
+                    }
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "project_id": {"$toString": "$_id"},
+                    "project_name": 1,
+                    "total_count": 1,
+                }
+            },
+            {"$sort": {"total_count": -1}},
+        ]
+        results = await Data.aggregate(pipeline).to_list()
+        return [ProjectDataCountInfo.model_validate(r) for r in results]

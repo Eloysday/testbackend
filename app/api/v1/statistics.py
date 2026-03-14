@@ -3,6 +3,10 @@ from app.schemas.statistics_schema import (
     StatisticsInfo,
     DailyStatisticsInfo,
     TaskProgressInfo,
+    DateProgressInfo,
+    TodayAvgDurationInfo,
+    PassRateSummaryInfo,
+    ProjectDataCountInfo,
 )
 from app.schemas.response import ResponseModel
 from app.services.statistics_service import StatisticsService
@@ -73,6 +77,83 @@ async def task_progress(
 ):
     try:
         data = await StatisticsService.get_task_progress(tenant_id)
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/progress_by_date",
+    summary="任务进度统计",
+    description="支持指定日期或日期区间，不传参数统计全部。权限要求：`statistics:total`",
+    response_model=ResponseModel[DateProgressInfo],
+)
+async def progress_by_date(
+    target_date: date = Query(None, description="指定日期", example="2026-01-22"),
+    start_date: date = Query(None, description="指定起始日期", example="2026-01-22"),
+    end_date: date = Query(None, description="指定截止日期", example="2026-01-29"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("statistics:daily_total")),
+):
+    try:
+        data = await StatisticsService.get_progress_by_date(
+            target_date=target_date,
+            start_date=start_date,
+            end_date=end_date,
+            tenant_id=tenant_id,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/today_avg_duration",
+    summary="今日人均采集时长",
+    description="统计今日人均采集时长。权限要求：`statistics:total`",
+    response_model=ResponseModel[TodayAvgDurationInfo],
+)
+async def today_avg_duration(
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("statistics:daily_total")),
+):
+    try:
+        data = await StatisticsService.get_today_avg_duration(tenant_id)
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/pass_rate",
+    summary="合格率汇总",
+    description="统计总合格率与今日合格率。权限要求：`statistics:total`",
+    response_model=ResponseModel[PassRateSummaryInfo],
+)
+async def pass_rate_summary(
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("statistics:daily_total")),
+):
+    try:
+        total = await StatisticsService.get_total_pass_rate(tenant_id)
+        today = await StatisticsService.get_today_pass_rate(tenant_id)
+        return ResponseModel.ok({"total": total, "today": today})
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/project_total_counts",
+    summary="按项目统计采集总数",
+    description="统计各项目采集总数。权限要求：`statistics:total`",
+    response_model=ResponseModel[list[ProjectDataCountInfo]],
+)
+async def project_total_counts(
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("statistics:daily_total")),
+):
+    try:
+        data = await StatisticsService.get_project_total_counts(tenant_id)
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

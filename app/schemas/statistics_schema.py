@@ -1,5 +1,6 @@
 from datetime import date
 from pydantic import BaseModel, Field
+from typing import Optional
 
 
 class StatisticsInfo(BaseModel):
@@ -20,5 +21,37 @@ class DailyStatisticsInfo(StatisticsInfo):
 
 
 class TaskProgressInfo(BaseModel):
-    total: int = Field(..., description="总任务数", example=100)
-    completed: int = Field(..., description="已完成任务数", example=10)
+    total_target: int = Field(..., description="任务总目标条数", example=10000)
+    total_passed: int = Field(..., description="任务已合格条数", example=8000)
+    pass_rate: float = Field(..., description="任务合格率(0-1)", example=0.8)
+
+
+class DateProgressInfo(BaseModel):
+    statistic_date: Optional[date] = Field(None, description="指定日期")
+    start_date: Optional[date] = Field(None, description="起始日期")
+    end_date: Optional[date] = Field(None, description="截止日期")
+    task: TaskProgressInfo
+
+
+class TodayAvgDurationInfo(BaseModel):
+    statistic_date: date = Field(..., description="日期")
+    total_duration: int = Field(..., description="总采集时长(秒)", example=3600)
+    user_count: int = Field(..., description="采集人数", example=12)
+    avg_duration: float = Field(..., description="人均采集时长(秒)", example=300.5)
+
+
+class PassRateInfo(BaseModel):
+    total_count: int = Field(..., description="总数据条数", example=1000)
+    passed_count: int = Field(..., description="合格数据条数", example=800)
+    pass_rate: float = Field(..., description="合格率(0-1)", example=0.8)
+
+
+class PassRateSummaryInfo(BaseModel):
+    total: PassRateInfo
+    today: PassRateInfo
+
+
+class ProjectDataCountInfo(BaseModel):
+    project_id: str = Field(..., description="项目ID")
+    project_name: Optional[str] = Field(None, description="项目名称")
+    total_count: int = Field(..., description="采集总数", example=1000)
