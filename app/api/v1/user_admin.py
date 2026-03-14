@@ -98,8 +98,11 @@ async def admin_update_user(
         ...,
         description="要修改的账户信息",
     ),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_user_tenant_id_or_None),
     user_manager: UserManager = Depends(get_user_manager),
 ):
+    if tenant_id is not None:
+        data.tenant_id = tenant_id
     user = await UserService.admin_update_user(user_id, data, user_manager)
     return ResponseModel.ok(user)
 
