@@ -296,6 +296,7 @@ async def accept_sub_task(
         task = await SubTaskService.update_subtask(
             subtask_id, SubTaskUpdate(user=user.email)
         )
+        logger.info(f"{user.email} 接收排期 {subtask_id}")
         return ResponseModel.ok(task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
