@@ -9,13 +9,22 @@ MAPPING_XLSX = os.environ.get("MAPPING_XLSX", "mapping.xlsx")
 TENANT_ID = os.environ.get("TENANT_ID")  # optional
 DRY_RUN = os.environ.get("DRY_RUN", "1") == "1"
 
+PMAP = {
+    "中国电信": "6982f6f4a214d3b693787231",
+    "百万数据": "69ad24ddd9684be5177a84d1",
+    "模型-张泽豪": "69ae7386d9684be5177a99e8",
+    "百万数据(非平动)": "69b2af5ec2f2d5d528879bf9",
+    # "Lumos数采库": "69b7cf08938d448a416b5102"
+    "Lumos数采库": "69b7d66495a80313a7033baa",
+}
+
 
 def main():
     if not MAPPING_XLSX:
         raise SystemExit("Missing MAPPING_XLSX env var")
 
     df = pd.read_excel(MAPPING_XLSX, dtype=str).fillna("")
-    if "out_task_id" not in df.columns or "project_id" not in df.columns:
+    if "task_id" not in df.columns or "数据归属" not in df.columns:
         raise SystemExit("Excel must contain columns: out_task_id, project_id")
 
     client = MongoClient(MONGO_URL)
@@ -23,9 +32,12 @@ def main():
 
     updated = 0
     for _, row in df.iterrows():
-        out_task_id = str(row.get("out_task_id", "")).strip()
-        project_id = str(row.get("project_id", "")).strip()
+        out_task_id = str(row.get("task_id", "")).strip()
+        project_name = str(row.get("数据归属", "")).strip()
+        if project_name:
+            project_id = PMAP.get(project_name)
         if not out_task_id or not project_id:
+            print(f"project_id 不存在, {project_name}")
             continue
 
         query = {"out_task_id": out_task_id}

@@ -12,21 +12,36 @@ def main():
 
     project_ids = set(db.project.distinct("_id"))
 
-    data_project_ids = [
-        d["project_id"]
-        for d in db.data.find({"project_id": {"$ne": None}}, {"project_id": 1})
-    ]
+    data_project_ids = set()
+    orphan_counts = Counter()
+    orphan_out_task_counts = Counter()
 
-    orphan_ids = [pid for pid in data_project_ids if pid not in project_ids]
-    orphan_counts = Counter(orphan_ids)
+    cursor = db.data.find(
+        {"project_id": {"$ne": None}},
+        {"project_id": 1, "out_task_id": 1},
+    )
+    for d in cursor:
+        project_id = d.get("project_id")
+        if project_id is None:
+            continue
+        data_project_ids.add(project_id)
+        if project_id in project_ids:
+            continue
+        orphan_counts[project_id] += 1
+        out_task_id = d.get("out_task_id")
+        if out_task_id:
+            orphan_out_task_counts[out_task_id] += 1
 
     print(f"Total distinct project ids in project collection: {len(project_ids)}")
-    print(f"Total distinct project ids in data: {len(set(data_project_ids))}")
+    print(f"Total distinct project ids in data: {len(data_project_ids)}")
     print(f"Orphan project ids in data: {len(orphan_counts)}")
 
     print("\nTop orphan project_ids:")
     for pid, cnt in orphan_counts.most_common(50):
         print(f"{pid}\t{cnt}")
+    print("\nOrphan out_task_ids:")
+    for out_task_id, cnt in orphan_out_task_counts.most_common():
+        print(f"{out_task_id}\t{cnt}")
 
     client.close()
 
