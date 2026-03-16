@@ -1,6 +1,6 @@
 from fastapi import Depends, Query, HTTPException
 from app.models.user import User
-from app.api.v1.auth import current_active_user
+from app.api.v1.auth import current_active_user, current_active_user_optional
 from typing import Optional
 from beanie import PydanticObjectId
 
@@ -52,6 +52,19 @@ async def get_tenant_id_or_None(
     if tenant_id:
         return tenant_id
     return None
+
+
+async def get_tenant_id_allow_anonymous(
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID"),
+    current_user: Optional[User] = Depends(current_active_user_optional),
+) -> PydanticObjectId:
+    if current_user:
+        user_tenant_id = getattr(current_user, "tenant_id", None)
+        if user_tenant_id is not None:
+            return user_tenant_id
+    if tenant_id:
+        return tenant_id
+    raise HTTPException(status_code=400, detail="未指定 tenant_id")
 
 
 async def get_user_tenant_id_or_None(

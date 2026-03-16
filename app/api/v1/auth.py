@@ -138,3 +138,4 @@ router.include_router(fastapi_users.get_register_router(UserRead, UserCreate))
 router.include_router(fastapi_users.get_users_router(UserRead, UserUpdate))
 
 current_active_user = fastapi_users.current_user(active=True)
+current_active_user_optional = fastapi_users.current_user(active=True, optional=True)
