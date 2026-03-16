@@ -107,12 +107,6 @@ class DataService:
                 d["task_id"] = task.id
                 d["project_id"] = task.project_id
                 d["scene_type"] = task.scene_type
-        if "out_task_id" not in d and d.get("task_id"):
-            task = await Task.get(d["task_id"])
-            if task:
-                d["out_task_id"] = task.out_task_id
-                d["project_id"] = task.project_id
-                d["scene_type"] = task.scene_type
         # 缺少 duration 时，使用任务 time_limit 作为兜底
         if "duration" not in d and task and task.time_limit is not None:
             d["duration"] = task.time_limit
