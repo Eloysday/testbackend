@@ -4,6 +4,7 @@ from app.models.data import (
     Data,
 )
 from app.models.task import Task
+from app.models.sub_task import SubTask
 from app.models.user import User
 from app.models.project import Project
 from app.schemas.response import PaginationModel
@@ -86,6 +87,44 @@ class DataService:
     async def insert_data(data: DataCreate) -> DataRead:
         d = data.model_dump(exclude_none=True)
         session_path = d.pop("session_path")
+        if not session_path.startswith("all_raw_data"):
+            pattern = r"multi_session_(\d{8})"
+            match = re.search(pattern, session_path)
+            if match:
+                datestr = match.group(1)
+                session_path = "all_raw_data/" + datestr + "/" + session_path
+            else:
+                logger.error("Date not found in the expected format.")
+        # 补齐 task_id / out_task_id / project_id / scene_type
+        task = None
+        if "task_id" not in d and d.get("out_task_id") and d.get("tenant_id"):
+            task = await Task.find_one(
+                Task.out_task_id == d["out_task_id"], Task.tenant_id == d["tenant_id"]
+            )
+            if task:
+                d["task_id"] = task.id
+                d["project_id"] = task.project_id
+                d["scene_type"] = task.scene_type
+        if "out_task_id" not in d and d.get("task_id"):
+            task = await Task.get(d["task_id"])
+            if task:
+                d["out_task_id"] = task.out_task_id
+                d["project_id"] = task.project_id
+                d["scene_type"] = task.scene_type
+        # 缺少 duration 时，使用任务 time_limit 作为兜底
+        if "duration" not in d and task and task.time_limit is not None:
+            d["duration"] = task.time_limit
+        # 导入数据默认视为已上传
+        if "upload_tos" not in d:
+            d["upload_tos"] = True
+        # 缺少 created_at 时，尽量从路径推断
+        if "created_at" not in d:
+            dt_utc, _ = DataService._parse_datetime_from_path(session_path)
+            if dt_utc:
+                d["created_at"] = dt_utc
+        # 补 evaluate_status
+        if "evaluate_status" not in d:
+            d["evaluate_status"] = DataService.check_evaluate_status(d.get("arms", []))
         existing = await Data.find_one(Data.session_path == session_path)
         if existing:
             for key, value in d.items():
@@ -97,6 +136,125 @@ class DataService:
             datadoc = Data(**d)
             await datadoc.insert()
             return DataRead.model_validate(datadoc)
+
+    @staticmethod
+    async def recompute_task_stats(
+        tenant_id: PydanticObjectId, include_subtask: bool = False
+    ) -> Dict[str, int]:
+        # Reset task counters
+        await Task.find({"tenant_id": tenant_id}).update_many(
+            {
+                "$set": {
+                    "current_data_count": 0,
+                    "current_pass_data_count": 0,
+                    "current_data_duration": 0,
+                    "current_pass_data_duration": 0,
+                }
+            }
+        )
+
+        pipeline = [
+            {
+                "$match": {
+                    "tenant_id": tenant_id,
+                    "status": {"$ne": "DELETE"},
+                    "task_id": {"$ne": None},
+                }
+            },
+            {
+                "$group": {
+                    "_id": "$task_id",
+                    "data_count": {"$sum": 1},
+                    "pass_count": {
+                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                    },
+                    "data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
+                    "pass_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$evaluate_status", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                }
+            },
+        ]
+        task_groups = await Data.aggregate(pipeline).to_list()
+        for g in task_groups:
+            await Task.find_one(Task.id == g["_id"]).update(
+                {
+                    "$set": {
+                        "current_data_count": g["data_count"],
+                        "current_pass_data_count": g["pass_count"],
+                        "current_data_duration": g["data_duration"],
+                        "current_pass_data_duration": g["pass_duration"],
+                    }
+                }
+            )
+
+        subtask_updated = 0
+        if include_subtask:
+            await SubTask.find({"tenant_id": tenant_id}).update_many(
+                {
+                    "$set": {
+                        "current_data_count": 0,
+                        "current_pass_data_count": 0,
+                        "current_data_duration": 0,
+                        "current_pass_data_duration": 0,
+                    }
+                }
+            )
+            sub_pipeline = [
+                {
+                    "$match": {
+                        "tenant_id": tenant_id,
+                        "status": {"$ne": "DELETE"},
+                        "sub_task_id": {"$ne": None},
+                    }
+                },
+                {
+                    "$group": {
+                        "_id": "$sub_task_id",
+                        "data_count": {"$sum": 1},
+                        "pass_count": {
+                            "$sum": {
+                                "$cond": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    1,
+                                    0,
+                                ]
+                            }
+                        },
+                        "data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
+                        "pass_duration": {
+                            "$sum": {
+                                "$cond": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$ifNull": ["$duration", 0]},
+                                    0,
+                                ]
+                            }
+                        },
+                    }
+                },
+            ]
+            sub_groups = await Data.aggregate(sub_pipeline).to_list()
+            for g in sub_groups:
+                await SubTask.find_one(SubTask.id == g["_id"]).update(
+                    {
+                        "$set": {
+                            "current_data_count": g["data_count"],
+                            "current_pass_data_count": g["pass_count"],
+                            "current_data_duration": g["data_duration"],
+                            "current_pass_data_duration": g["pass_duration"],
+                        }
+                    }
+                )
+            subtask_updated = len(sub_groups)
+
+        return {"task_updated": len(task_groups), "subtask_updated": subtask_updated}
 
     @staticmethod
     async def update_data(d: DataUpdate) -> DataRead:

@@ -434,27 +434,35 @@ class TaskService:
                     failed_rows.append(row)
                     logger.error(f"任务ID {out_task_id} 为空")
                     continue
-                if await TaskService.out_task_id_is_exist(out_task_id, tenant_id):
-                    row["失败原因"] = "任务ID已存在"
-                    failed_rows.append(row)
-                    logger.error(f"任务ID {out_task_id} 已存在")
-                else:
-                    en_name = await asyncio.to_thread(translate_text, row["name"])
-                    task_data = {
-                        "out_task_id": row["taskid"],
-                        "name": row["name"],
-                        "en_name": en_name,
-                        "remark": row.get("remark", ""),
-                        "project_id": row["project_id"],
-                        "time_limit": row["time_limit"],
-                        "data_count": row["data_count"],
-                        "priority": row["priority"],
-                        "expected_day_count": row["expected_day_count"],
-                        "scene_type": row["scene_type"],
-                        "device_type": row["device_type"],
-                        "arm_count": row["arm_count"],
-                        "tenant_id": tenant_id,
+                existing_task = await Task.find_one(
+                    Task.out_task_id == out_task_id, Task.tenant_id == tenant_id
+                )
+                en_name = await asyncio.to_thread(translate_text, row["name"])
+                task_data = {
+                    "out_task_id": row["taskid"],
+                    "name": row["name"],
+                    "en_name": en_name,
+                    "remark": row.get("remark", None),
+                    "project_id": row["project_id"],
+                    "time_limit": row["time_limit"],
+                    "data_count": row["data_count"],
+                    "priority": row["priority"],
+                    "expected_day_count": row["expected_day_count"],
+                    "scene_type": row["scene_type"],
+                    "device_type": row["device_type"],
+                    "arm_count": row["arm_count"],
+                    "tenant_id": tenant_id,
+                }
+                if existing_task:
+                    update_data = {
+                        **task_data,
+                        "group_id": task_data["out_task_id"][:12],
+                        "updated_at": datetime.utcnow(),
                     }
+                    if task_data["remark"] is None:
+                        update_data.pop("remark", None)
+                    await existing_task.set(update_data)
+                else:
                     t = TaskCreate(**task_data)
                     await TaskService.create_task(t)
             except Exception as e:

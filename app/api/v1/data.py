@@ -10,6 +10,7 @@ import pandas as pd
 import io
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from typing import Optional
+from app.core.logging_config import logger
 
 router = APIRouter(prefix="/data", tags=["数据管理"])
 
@@ -197,4 +198,25 @@ async def update_data(
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
     except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/recompute_stats",
+    summary="重算任务统计",
+    description="按Data重新计算任务统计（可选排期）。权限要求：`data:add`",
+    response_model=ResponseModel[dict],
+    dependencies=[Depends(require_permissions("data:add"))],
+)
+async def recompute_stats(
+    include_subtask: bool = Query(False, description="是否重算排期统计"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        result = await DataService.recompute_task_stats(
+            tenant_id, include_subtask=include_subtask
+        )
+        return ResponseModel.ok(result)
+    except Exception as e:
+        logger.error(e)
         return ResponseModel.err(str(e))

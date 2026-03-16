@@ -613,6 +613,27 @@ class SubTaskService:
                     failed_rows.append(row)
                     logger.error(f"任务ID {out_task_id} 不存在")
                 else:
+                    # 幂等：按组合键去重（任务+日期+工位+主机+目标数）
+                    start_date = row.get("start_date")
+                    workstation = str(row.get("workstation"))
+                    computer_sn = str(row.get("computer_sn"))
+                    data_count = row.get("data_count")
+                    if start_date is not None:
+                        existing = await SubTask.find_one(
+                            {
+                                "task_id": t["id"],
+                                "tenant_id": tenant_id,
+                                "start_date": start_date,
+                                "workstation": workstation,
+                                "computer_sn": computer_sn,
+                                "data_count": data_count,
+                                "status": {"$ne": "DELETE"},
+                            }
+                        )
+                        if existing:
+                            row["失败原因"] = "类似排期已存在"
+                            failed_rows.append(row)
+                            continue
                     bgs = []
                     bgs_value = row.get("bgs")
                     if isinstance(bgs_value, str):
