@@ -53,7 +53,9 @@ class DataService:
             else:
                 logger.error("Date not found in the expected format.")
 
-        t = await TaskService.get_task_ks(d["task_id"], ["project_id", "out_task_id"])
+        t = await TaskService.get_task_ks(
+            d["task_id"], ["project_id", "out_task_id", "scene_type"]
+        )
         if t:
             d["project_id"] = t.get("project_id")
             d["out_task_id"] = t.get("out_task_id")
@@ -117,6 +119,16 @@ class DataService:
         # 导入数据默认视为已上传
         if "upload_tos" not in d:
             d["upload_tos"] = True
+        # 如果已有 sub_task_id 且缺少工位信息，补齐 workstation / computer_sn
+        if (d.get("sub_task_id") is not None) and (
+            "workstation" not in d or "computer_sn" not in d
+        ):
+            subtask = await SubTask.get(d["sub_task_id"])
+            if subtask:
+                if "workstation" not in d:
+                    d["workstation"] = subtask.workstation
+                if "computer_sn" not in d:
+                    d["computer_sn"] = subtask.computer_sn
         # 缺少 created_at 时，尽量从路径推断
         if "created_at" not in d:
             dt_utc, _ = DataService._parse_datetime_from_path(session_path)
@@ -141,18 +153,6 @@ class DataService:
     async def recompute_task_stats(
         tenant_id: PydanticObjectId, include_subtask: bool = False
     ) -> Dict[str, int]:
-        # Reset task counters
-        await Task.find({"tenant_id": tenant_id}).update_many(
-            {
-                "$set": {
-                    "current_data_count": 0,
-                    "current_pass_data_count": 0,
-                    "current_data_duration": 0,
-                    "current_pass_data_duration": 0,
-                }
-            }
-        )
-
         pipeline = [
             {
                 "$match": {
@@ -182,6 +182,31 @@ class DataService:
             },
         ]
         task_groups = await Data.aggregate(pipeline).to_list()
+        task_ids = [g["_id"] for g in task_groups]
+        old_values = {}
+        if task_ids:
+            tasks = await Task.find({"_id": {"$in": task_ids}}).to_list()
+            for t in tasks:
+                old_values[str(t.id)] = {
+                    "out_task_id": t.out_task_id,
+                    "current_data_count": t.current_data_count,
+                    "current_pass_data_count": t.current_pass_data_count,
+                    "current_data_duration": t.current_data_duration,
+                    "current_pass_data_duration": t.current_pass_data_duration,
+                }
+
+        # Reset task counters
+        await Task.find({"tenant_id": tenant_id}).update_many(
+            {
+                "$set": {
+                    "current_data_count": 0,
+                    "current_pass_data_count": 0,
+                    "current_data_duration": 0,
+                    "current_pass_data_duration": 0,
+                }
+            }
+        )
+
         for g in task_groups:
             await Task.find_one(Task.id == g["_id"]).update(
                 {
@@ -193,19 +218,17 @@ class DataService:
                     }
                 }
             )
+            old = old_values.get(str(g["_id"]), {})
+            logger.info(
+                f"Task {g['_id']} (out_task_id={old.get('out_task_id', '')}) stats: "
+                f"data_count {old.get('current_data_count', 0)} -> {g['data_count']}, "
+                f"pass_count {old.get('current_pass_data_count', 0)} -> {g['pass_count']}, "
+                f"data_duration {old.get('current_data_duration', 0)} -> {g['data_duration']}, "
+                f"pass_duration {old.get('current_pass_data_duration', 0)} -> {g['pass_duration']}"
+            )
 
         subtask_updated = 0
         if include_subtask:
-            await SubTask.find({"tenant_id": tenant_id}).update_many(
-                {
-                    "$set": {
-                        "current_data_count": 0,
-                        "current_pass_data_count": 0,
-                        "current_data_duration": 0,
-                        "current_pass_data_duration": 0,
-                    }
-                }
-            )
             sub_pipeline = [
                 {
                     "$match": {
@@ -241,6 +264,28 @@ class DataService:
                 },
             ]
             sub_groups = await Data.aggregate(sub_pipeline).to_list()
+            subtask_ids = [g["_id"] for g in sub_groups]
+            old_sub_values = {}
+            if subtask_ids:
+                subtasks = await SubTask.find({"_id": {"$in": subtask_ids}}).to_list()
+                for st in subtasks:
+                    old_sub_values[str(st.id)] = {
+                        "current_data_count": st.current_data_count,
+                        "current_pass_data_count": st.current_pass_data_count,
+                        "current_data_duration": st.current_data_duration,
+                        "current_pass_data_duration": st.current_pass_data_duration,
+                    }
+            # Reset subtask counters (for subtasks without data)
+            await SubTask.find({"tenant_id": tenant_id}).update_many(
+                {
+                    "$set": {
+                        "current_data_count": 0,
+                        "current_pass_data_count": 0,
+                        "current_data_duration": 0,
+                        "current_pass_data_duration": 0,
+                    }
+                }
+            )
             for g in sub_groups:
                 await SubTask.find_one(SubTask.id == g["_id"]).update(
                     {
@@ -251,6 +296,14 @@ class DataService:
                             "current_pass_data_duration": g["pass_duration"],
                         }
                     }
+                )
+                old = old_sub_values.get(str(g["_id"]), {})
+                logger.info(
+                    f"SubTask {g['_id']} stats: "
+                    f"data_count {old.get('current_data_count', 0)} -> {g['data_count']}, "
+                    f"pass_count {old.get('current_pass_data_count', 0)} -> {g['pass_count']}, "
+                    f"data_duration {old.get('current_data_duration', 0)} -> {g['data_duration']}, "
+                    f"pass_duration {old.get('current_pass_data_duration', 0)} -> {g['pass_duration']}"
                 )
             subtask_updated = len(sub_groups)
 

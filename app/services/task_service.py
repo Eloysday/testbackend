@@ -438,6 +438,12 @@ class TaskService:
                     Task.out_task_id == out_task_id, Task.tenant_id == tenant_id
                 )
                 en_name = await asyncio.to_thread(translate_text, row["name"])
+                project = await Project.get(row["project_id"])
+                if not project:
+                    row["失败原因"] = "项目ID不存在"
+                    failed_rows.append(row)
+                    logger.error(f"项目ID {row['project_id']} 不存在")
+                    continue
                 task_data = {
                     "out_task_id": row["taskid"],
                     "name": row["name"],
