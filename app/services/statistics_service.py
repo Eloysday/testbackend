@@ -376,6 +376,8 @@ class StatisticsService:
                     "as": "project_info",
                 }
             },
+            {"$match": {"project_info.0": {"$exists": True}}},
+            {"$match": {"project_info.status": {"$ne": "DELETE"}}},
             {
                 "$addFields": {
                     "project_name": {

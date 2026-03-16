@@ -3,11 +3,9 @@ import pandas as pd
 from pymongo import MongoClient
 from bson import ObjectId
 
-MONGO_URL = os.environ.get(
-    "MONGO_URL", "mongodb://localhost:27017/lumos_fastumi_manager"
-)
+MONGO_URL = os.environ.get("MONGO_URL", "mongodb://mongo:27017/lumos_fastumi_manager")
 DB_NAME = os.environ.get("MONGO_DB", "lumos_fastumi_manager")
-MAPPING_XLSX = os.environ.get("MAPPING_XLSX")
+MAPPING_XLSX = os.environ.get("MAPPING_XLSX", "mapping.xlsx")
 TENANT_ID = os.environ.get("TENANT_ID")  # optional
 DRY_RUN = os.environ.get("DRY_RUN", "1") == "1"
 
