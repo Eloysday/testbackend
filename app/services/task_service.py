@@ -134,6 +134,7 @@ class TaskService:
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
         out_task_id: Optional[str] = None,
+        task_type: Optional[str] = None,
         tag_ids: Optional[List[PydanticObjectId]] = None,
         include_tag_detail: bool = False,
     ) -> PaginationModel[TaskRead]:
@@ -150,6 +151,8 @@ class TaskService:
             match_conditions["project_id"] = project_id
         if out_task_id:
             match_conditions["out_task_id"] = out_task_id
+        if task_type:
+            match_conditions["task_type"] = task_type
         if tag_ids is not None:
             match_conditions["tag_ids"] = {"$in": tag_ids}
         if priority is not None:
@@ -274,6 +277,7 @@ class TaskService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
+        task_type: Optional[str] = None,
         include_tag_detail: bool = False,
     ) -> PaginationModel[TaskTinyOut]:
         match_conditions: dict = {"tenant_id": tenant_id}
@@ -284,6 +288,8 @@ class TaskService:
                 {"en_name": {"$regex": kw.strip(), "$options": "i"}},
                 {"remark": {"$regex": kw.strip(), "$options": "i"}},
             ]
+        if task_type:
+            match_conditions["task_type"] = task_type
 
         pipeline = [
             {"$match": match_conditions},
@@ -458,6 +464,7 @@ class TaskService:
                     "device_type": row["device_type"],
                     "arm_count": row["arm_count"],
                     "tenant_id": tenant_id,
+                    "task_type": row.get("task_type", "PRO"),
                 }
                 if existing_task:
                     update_data = {

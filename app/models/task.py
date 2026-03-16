@@ -32,6 +32,7 @@ class DeviceType(str, Enum):
 class Task(Document):
     project_id: PydanticObjectId = Field(..., description="归属项目id")
     scene_type: str = Field(..., description="场景代号")
+    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
     device_type: Optional[DeviceType] = Field(None, description="设备类型")
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001A"

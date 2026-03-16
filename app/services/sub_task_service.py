@@ -71,6 +71,7 @@ class SubTaskService:
         tenant_id: PydanticObjectId,
         start_date: date,
         project_id: Optional[PydanticObjectId] = None,
+        task_type: Optional[str] = None,
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
         task_tag_ids: Optional[List[PydanticObjectId]] = None,
@@ -115,6 +116,8 @@ class SubTaskService:
 
         if project_id is not None:
             pipeline.append({"$match": {"task_doc.project_id": project_id}})
+        if task_type is not None:
+            pipeline.append({"$match": {"task_doc.task_type": task_type}})
         if priority is not None:
             pipeline.append({"$match": {"task_doc.priority": priority}})
         if task_tag_ids is not None:
@@ -206,6 +209,7 @@ class SubTaskService:
                             "current_data_duration": "$task_doc.current_data_duration",
                             "current_pass_data_duration": "$task_doc.current_pass_data_duration",
                             "tag_ids": "$task_doc.tag_ids",
+                            "task_type": "$task_doc.task_type",
                         },
                         "user": {
                             "$cond": {
@@ -264,6 +268,7 @@ class SubTaskService:
         tenant_id: PydanticObjectId,
         workstation: str,
         email: str,
+        task_type: Optional[str] = None,
         include_tag_detail: bool = False,
     ) -> list[TaskWithDetails]:
         start, end = today_utc_range()
@@ -285,6 +290,11 @@ class SubTaskService:
                 }
             },
             {"$unwind": "$task_doc"},
+            *(
+                [{"$match": {"task_doc.task_type": task_type}}]
+                if task_type is not None
+                else []
+            ),
             {
                 "$lookup": {
                     "from": "scene",
@@ -345,6 +355,7 @@ class SubTaskService:
                     "task_current_data_count": "$task_doc.current_data_count",
                     "task_current_pass_data_count": "$task_doc.current_pass_data_count",
                     "tag_ids": "$task_doc.tag_ids",
+                    "task_type": "$task_doc.task_type",
                     "_id": 0,
                 }
             },
@@ -372,6 +383,7 @@ class SubTaskService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
+        task_type: Optional[str] = None,
         include_tag_detail: bool = False,
     ) -> PaginationModel[SubTaskTinyOut]:
         filter_dict: dict = {"tenant_id": tenant_id}
@@ -383,25 +395,61 @@ class SubTaskService:
                 {"start_date": {"$regex": kw.strip(), "$options": "i"}},
             ]
 
-        total = await SubTask.find(filter_dict).count()
-        docs = (
-            await SubTask.find(filter_dict)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("created_at", -1)])
-            .to_list()
-        )
+        if task_type:
+            pipeline = [
+                {"$match": filter_dict},
+                {
+                    "$lookup": {
+                        "from": "task",
+                        "localField": "task_id",
+                        "foreignField": "_id",
+                        "as": "task_doc",
+                    }
+                },
+                {"$unwind": "$task_doc"},
+                {"$match": {"task_doc.task_type": task_type}},
+                {"$set": {"id": "$_id"}},
+                {"$unset": ["_id", "task_doc"]},
+                {"$sort": {"created_at": -1}},
+                {
+                    "$facet": {
+                        "paginated_results": [
+                            {"$skip": size * (current - 1)},
+                            {"$limit": size},
+                        ],
+                        "total_count": [{"$count": "count"}],
+                    }
+                },
+            ]
+            aggregation_result = await SubTask.aggregate(pipeline).to_list()
+            docs = aggregation_result[0]["paginated_results"]
+            total_count_list = aggregation_result[0]["total_count"]
+            total = total_count_list[0]["count"] if total_count_list else 0
+        else:
+            total = await SubTask.find(filter_dict).count()
+            docs = (
+                await SubTask.find(filter_dict)
+                .skip(size * (current - 1))
+                .limit(size)
+                .sort([("created_at", -1)])
+                .to_list()
+            )
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
             for doc in docs:
-                tag_ids_all.extend(doc.tag_ids or [])
+                if isinstance(doc, dict):
+                    tag_ids_all.extend(doc.get("tag_ids") or [])
+                else:
+                    tag_ids_all.extend(doc.tag_ids or [])
             tag_path_map = await TagService.get_tag_path_map(tenant_id, tag_ids_all)
             enriched_docs = []
             for doc in docs:
-                doc_dict = doc.model_dump(exclude_none=True)
+                doc_dict = (
+                    doc if isinstance(doc, dict) else doc.model_dump(exclude_none=True)
+                )
                 paths = [
                     tag_path_map.get(str(tid), "")
-                    for tid in (doc.tag_ids or [])
+                    for tid in (doc_dict.get("tag_ids") or [])
                     if tag_path_map.get(str(tid), "")
                 ]
                 doc_dict["tag_paths"] = paths

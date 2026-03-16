@@ -75,6 +75,7 @@ async def list_data(
     start_date: date = Query(None, description="日期", example="2026-01-11"),
     email: str = Query(None, description="采集员邮箱", example="xxx@qq.com"),
     scene_type: str = Query(None, description="场景", example="O"),
+    task_type: str = Query(None, description="任务类型", example="PRO"),
     user=Depends(require_permissions("data:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     out_task_id: str = Query(None, description="任务ID", example="20260202W001"),
@@ -88,6 +89,7 @@ async def list_data(
             start_date=start_date,
             email=email,
             scene_type=scene_type,
+            task_type=task_type,
             tenant_id=tenant_id,
             out_task_id=out_task_id,
         )

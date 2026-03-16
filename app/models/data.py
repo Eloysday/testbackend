@@ -28,6 +28,7 @@ class Data(Document):
     task_id: Optional[PydanticObjectId] = Field(None, description="归属任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
     scene_type: Optional[str] = Field(None, description="场景代号")
+    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     user: Optional[str] = Field(None, description="采集员邮箱")
     data_type: str = Field(
@@ -78,4 +79,5 @@ class Data(Document):
             "created_at",
             "out_task_id",
             "session_path",
+            "task_type",
         ]

@@ -107,6 +107,7 @@ class TaskWithDetails(BaseModel):
     device_type: Optional[DeviceType] = Field(
         None, description="设备类型", example="Portable"
     )
+    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"
     )

@@ -54,12 +54,13 @@ class DataService:
                 logger.error("Date not found in the expected format.")
 
         t = await TaskService.get_task_ks(
-            d["task_id"], ["project_id", "out_task_id", "scene_type"]
+            d["task_id"], ["project_id", "out_task_id", "scene_type", "task_type"]
         )
         if t:
             d["project_id"] = t.get("project_id")
             d["out_task_id"] = t.get("out_task_id")
             d["scene_type"] = t.get("scene_type")
+            d["task_type"] = t.get("task_type")
         datadoc = Data(**d)
         await datadoc.insert()
         if datadoc.status != "DELETE":
@@ -97,7 +98,7 @@ class DataService:
                 session_path = "all_raw_data/" + datestr + "/" + session_path
             else:
                 logger.error("Date not found in the expected format.")
-        # 补齐 task_id / out_task_id / project_id / scene_type
+        # 补齐 task_id / out_task_id / project_id / scene_type / task_type
         task = None
         if "task_id" not in d and d.get("out_task_id") and d.get("tenant_id"):
             task = await Task.find_one(
@@ -107,6 +108,7 @@ class DataService:
                 d["task_id"] = task.id
                 d["project_id"] = task.project_id
                 d["scene_type"] = task.scene_type
+                d["task_type"] = task.task_type
         # 缺少 duration 时，使用任务 time_limit 作为兜底
         if "duration" not in d and task and task.time_limit is not None:
             d["duration"] = task.time_limit
@@ -368,6 +370,7 @@ class DataService:
         start_date: date = None,
         email: str = None,
         scene_type: Optional[str] = None,
+        task_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
     ) -> PaginationModel[DataRead]:
@@ -384,6 +387,8 @@ class DataService:
             filter_dict["project_id"] = project_id
         if scene_type:
             filter_dict["scene_type"] = scene_type
+        if task_type:
+            filter_dict["task_type"] = task_type
         if start_date:
             start_of_day, next_day_start = date_to_utc_range(start_date)
             filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
@@ -419,6 +424,7 @@ class DataService:
         start_date: date = None,
         email: str = None,
         scene_type: Optional[str] = None,
+        task_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
     ) -> PaginationModel[DataRead]:
@@ -435,6 +441,8 @@ class DataService:
             filter_dict["project_id"] = project_id
         if scene_type:
             filter_dict["scene_type"] = scene_type
+        if task_type:
+            filter_dict["task_type"] = task_type
         if start_date:
             start_of_day, next_day_start = date_to_utc_range(start_date)
             filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
@@ -482,6 +490,7 @@ class DataService:
                     "bg": 1,
                     "duration": 1,
                     "evaluate_status": 1,
+                    "task_type": 1,
                     "_id": 0,
                 }
             },

@@ -131,6 +131,7 @@ async def list_tasks(
     out_task_id: str = Query(None, description="任务id", example="20260202"),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
+    task_type: str = Query(None, description="任务类型", example="PRO"),
     tag_ids: Optional[list[PydanticObjectId]] = Query(
         None, description="标签ID(支持多值)"
     ),
@@ -151,6 +152,7 @@ async def list_tasks(
             priority=priority,
             complete=complete,
             out_task_id=out_task_id,
+            task_type=task_type,
             tag_ids=tag_ids,
             include_tag_detail=include_tag_detail,
         )
@@ -169,6 +171,7 @@ async def filter_task(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    task_type: str = Query(None, description="任务类型", example="PRO"),
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:list")),
@@ -179,6 +182,7 @@ async def filter_task(
             current=current,
             size=size,
             kw=kw,
+            task_type=task_type,
             include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)

@@ -113,6 +113,7 @@ async def list_sub_tasks(
         description="项目id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    task_type: str = Query(None, description="任务类型", example="PRO"),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
     task_tag_ids: Optional[list[PydanticObjectId]] = Query(
@@ -137,6 +138,7 @@ async def list_sub_tasks(
             tenant_id=tenant_id,
             start_date=start_date,
             project_id=project_id,
+            task_type=task_type,
             priority=priority,
             complete=complete,
             task_tag_ids=task_tag_ids,
@@ -158,6 +160,7 @@ async def filter_subtask(
     current: int = Query(1, ge=1, description="第几页"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
+    task_type: str = Query(None, description="任务类型", example="PRO"),
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
@@ -168,6 +171,7 @@ async def filter_subtask(
             current=current,
             size=size,
             kw=kw,
+            task_type=task_type,
             include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)
@@ -237,13 +241,14 @@ async def export_data(
 )
 async def list_today_tasks(
     workstation: str = Query(..., description="工位sn", example="1"),
+    task_type: str = Query(None, description="任务类型", example="PRO"),
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:read")),
 ):
     try:
         data = await SubTaskService.list_today_tasks(
-            tenant_id, workstation, user.email, include_tag_detail
+            tenant_id, workstation, user.email, task_type, include_tag_detail
         )
         return ResponseModel.ok(data)
     except Exception as e:
