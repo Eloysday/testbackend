@@ -256,6 +256,31 @@ async def list_today_tasks(
         return ResponseModel.err(str(e))
 
 
+@router.get(
+    "/today_tasks_by_user",
+    summary="今日任务(按账户)",
+    description="按账户查询今日任务。权限要求：`subtask:read`",
+    response_model=ResponseModel[list[TaskWithDetails]],
+)
+async def list_today_tasks_by_user(
+    task_type: str = Query(None, description="任务类型", example="PRO"),
+    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user=Depends(require_permissions("subtask:read")),
+):
+    try:
+        data = await SubTaskService.list_today_tasks_by_user(
+            tenant_id=tenant_id,
+            email=user.email,
+            task_type=task_type,
+            include_tag_detail=include_tag_detail,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return ResponseModel.err(str(e))
+
+
 @router.put(
     "/{subtask_id}",
     summary="修改分配任务信息",
@@ -295,11 +320,15 @@ async def accept_sub_task(
         description="排期id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    workstation: Optional[str] = Query(None, description="工位号"),
     user=Depends(current_active_user),
 ):
     try:
+        update_payload = {"user": user.email}
+        if workstation:
+            update_payload["workstation"] = workstation
         task = await SubTaskService.update_subtask(
-            subtask_id, SubTaskUpdate(user=user.email)
+            subtask_id, SubTaskUpdate(**update_payload)
         )
         logger.info(f"{user.email} 接收排期 {subtask_id}")
         return ResponseModel.ok(task)

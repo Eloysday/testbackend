@@ -377,6 +377,121 @@ class SubTaskService:
                 item.tag_names = [p.split("/")[-1] for p in paths]
         return items
 
+    # 根据账户查询今日任务
+    @staticmethod
+    async def list_today_tasks_by_user(
+        tenant_id: PydanticObjectId,
+        email: str,
+        task_type: Optional[str] = None,
+        include_tag_detail: bool = False,
+    ) -> list[TaskWithDetails]:
+        start, end = today_utc_range()
+        pipeline = [
+            {
+                "$match": {
+                    "start_date": {"$gte": start, "$lt": end},
+                    "user": email,
+                    "status": {"$ne": "DELETE"},
+                    "tenant_id": tenant_id,
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_doc",
+                }
+            },
+            {"$unwind": "$task_doc"},
+            *(
+                [{"$match": {"task_doc.task_type": task_type}}]
+                if task_type is not None
+                else []
+            ),
+            {
+                "$lookup": {
+                    "from": "scene",
+                    "let": {
+                        "scene_code": "$task_doc.scene_type",
+                        "current_tenant_id": "$tenant_id",
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$eq": ["$code", "$$scene_code"]},
+                                        {
+                                            "$eq": [
+                                                "$tenant_id",
+                                                "$$current_tenant_id",
+                                            ]
+                                        },
+                                    ]
+                                }
+                            }
+                        }
+                    ],
+                    "as": "scene_info",
+                }
+            },
+            {"$unwind": "$scene_info"},
+            {
+                "$project": {
+                    "sub_task_id": "$_id",
+                    "data_count": "$data_count",
+                    "workstation": "$workstation",
+                    "computer_sn": "$computer_sn",
+                    "start_date": "$start_date",
+                    "bgs": "$bgs",
+                    "manual_performance_level": "$manual_performance_level",
+                    "task_id": "$task_doc._id",
+                    "project_id": "$task_doc.project_id",
+                    "scene_type": "$task_doc.scene_type",
+                    "scene_name": "$scene_info.name",
+                    "device_type": "$task_doc.device_type",
+                    "out_task_id": "$task_doc.out_task_id",
+                    "group_id": "$task_doc.group_id",
+                    "name": "$task_doc.name",
+                    "en_name": "$task_doc.en_name",
+                    "remark": "$task_doc.remark",
+                    "arm_count": "$task_doc.arm_count",
+                    "video_id": "$task_doc.video_id",
+                    "time_limit": "$task_doc.time_limit",
+                    "priority": "$task_doc.priority",
+                    "expected_day_count": "$task_doc.expected_day_count",
+                    "current_data_count": "$current_data_count",
+                    "current_pass_data_count": "$current_pass_data_count",
+                    "current_data_duration": "$current_data_duration",
+                    "current_pass_data_duration": "$current_pass_data_duration",
+                    "image_ids": "$image_ids",
+                    "task_data_count": "$task_doc.data_count",
+                    "task_current_data_count": "$task_doc.current_data_count",
+                    "task_current_pass_data_count": "$task_doc.current_pass_data_count",
+                    "tag_ids": "$task_doc.tag_ids",
+                    "task_type": "$task_doc.task_type",
+                    "_id": 0,
+                }
+            },
+        ]
+        results = await SubTask.aggregate(pipeline).to_list()
+        items = [TaskWithDetails.model_validate(r) for r in results]
+        if include_tag_detail:
+            tag_ids_all: List[PydanticObjectId] = []
+            for item in items:
+                tag_ids_all.extend(item.tag_ids or [])
+            tag_path_map = await TagService.get_tag_path_map(tenant_id, tag_ids_all)
+            for item in items:
+                paths = [
+                    tag_path_map.get(str(tid), "")
+                    for tid in (item.tag_ids or [])
+                    if tag_path_map.get(str(tid), "")
+                ]
+                item.tag_paths = paths
+                item.tag_names = [p.split("/")[-1] for p in paths]
+        return items
+
     @staticmethod
     async def filter_subtask(
         tenant_id: PydanticObjectId,
