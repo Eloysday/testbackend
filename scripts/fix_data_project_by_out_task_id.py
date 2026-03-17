@@ -5,7 +5,7 @@ from bson import ObjectId
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://mongo:27017/lumos_fastumi_manager")
 DB_NAME = os.environ.get("MONGO_DB", "lumos_fastumi_manager")
-MAPPING_XLSX = os.environ.get("MAPPING_XLSX", "tasks_dev.xlsx")
+MAPPING_XLSX = os.environ.get("MAPPING_XLSX", "tasks_106.xlsx")
 TENANT_ID = os.environ.get("TENANT_ID")  # optional
 DRY_RUN = os.environ.get("DRY_RUN", "1") == "1"
 
