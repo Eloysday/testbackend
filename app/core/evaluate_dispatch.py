@@ -1,11 +1,11 @@
 import asyncio
 from typing import List
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from app.core.config import settings
 from app.core.logging_config import logger
 from app.models.data import Data
-from app.utils.utc_util import today_utc_range
 
 
 def _split_paths(paths: List[str], group_count: int) -> List[List[str]]:
@@ -50,11 +50,14 @@ async def evaluate_dispatch_job():
         if not urls:
             logger.warning("evaluate_dispatch 请求地址未配置，跳过调用")
             return
-        start, end = today_utc_range()
+        now = datetime.now(timezone.utc)
+        start = datetime.combine(
+            (now - timedelta(days=1)).date(), datetime.min.time(), tzinfo=timezone.utc
+        )
         query = {
             "status": {"$ne": "DELETE"},
             "upload_tos": True,
-            "created_at": {"$gte": start, "$lt": end},
+            "created_at": {"$gte": start},
             "$or": [
                 {"urdf_acone": {"$exists": False}},
                 {"urdf_acone": None},
@@ -63,6 +66,7 @@ async def evaluate_dispatch_job():
         }
         docs = (
             await Data.find(query, {"session_path": 1})
+            .sort("created_at")
             .limit(settings.evaluate_per_machine_per_hour * len(urls))
             .to_list()
         )
