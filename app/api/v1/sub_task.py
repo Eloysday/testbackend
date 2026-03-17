@@ -361,6 +361,52 @@ async def delete_task(
         return ResponseModel.err(str(e))
 
 
+@router.put(
+    "/close/{subtask_id}",
+    summary="关闭排期",
+    description="关闭指定排期。权限要求：`subtask:update`",
+    response_model=ResponseModel[str],
+)
+async def close_subtask(
+    subtask_id: PydanticObjectId = Path(
+        ...,
+        description="排期id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("subtask:update")),
+):
+    try:
+        r = await SubTaskService.close_subtask(subtask_id)
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("subtask not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/reopen/{subtask_id}",
+    summary="重新打开排期",
+    description="重新打开指定排期。权限要求：`subtask:update`",
+    response_model=ResponseModel[str],
+)
+async def reopen_subtask(
+    subtask_id: PydanticObjectId = Path(
+        ...,
+        description="排期id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("subtask:update")),
+):
+    try:
+        r = await SubTaskService.reopen_subtask(subtask_id)
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("subtask not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
 @router.post(
     "/batch_delete",
     summary="批量删除排期",

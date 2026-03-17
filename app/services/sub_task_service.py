@@ -175,7 +175,30 @@ class SubTaskService:
                             "workstation": "$workstation",
                             "computer_sn": "$computer_sn",
                             "start_date": "$start_date",
-                            "status": "$status",
+                            "status": {
+                                "$cond": [
+                                    {"$eq": ["$task_doc.status", "CLOSE"]},
+                                    "CLOSE",
+                                    {
+                                        "$cond": [
+                                            {"$eq": ["$status", "NORMAL"]},
+                                            {
+                                                "$cond": [
+                                                    {
+                                                        "$lt": [
+                                                            "$current_pass_data_count",
+                                                            "$data_count",
+                                                        ]
+                                                    },
+                                                    "UNCOMPLETE",
+                                                    "COMPLETE",
+                                                ]
+                                            },
+                                            "$status",
+                                        ]
+                                    },
+                                ]
+                            },
                             "bgs": "$bgs",
                             "manual_performance_level": "$manual_performance_level",
                             "current_data_count": "$current_data_count",
@@ -203,7 +226,24 @@ class SubTaskService:
                             "data_count": "$task_doc.data_count",
                             "priority": "$task_doc.priority",
                             "expected_day_count": "$task_doc.expected_day_count",
-                            "status": "$task_doc.status",
+                            "status": {
+                                "$cond": [
+                                    {"$eq": ["$task_doc.status", "NORMAL"]},
+                                    {
+                                        "$cond": [
+                                            {
+                                                "$lt": [
+                                                    "$task_doc.current_pass_data_count",
+                                                    "$task_doc.data_count",
+                                                ]
+                                            },
+                                            "UNCOMPLETE",
+                                            "COMPLETE",
+                                        ]
+                                    },
+                                    "$task_doc.status",
+                                ]
+                            },
                             "current_data_count": "$task_doc.current_data_count",
                             "current_pass_data_count": "$task_doc.current_pass_data_count",
                             "current_data_duration": "$task_doc.current_data_duration",
@@ -356,6 +396,48 @@ class SubTaskService:
                     "task_current_pass_data_count": "$task_doc.current_pass_data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "task_status": {
+                        "$cond": [
+                            {"$eq": ["$task_doc.status", "NORMAL"]},
+                            {
+                                "$cond": [
+                                    {
+                                        "$lt": [
+                                            "$task_doc.current_pass_data_count",
+                                            "$task_doc.data_count",
+                                        ]
+                                    },
+                                    "UNCOMPLETE",
+                                    "COMPLETE",
+                                ]
+                            },
+                            "$task_doc.status",
+                        ]
+                    },
+                    "subtask_status": {
+                        "$cond": [
+                            {"$eq": ["$task_doc.status", "CLOSE"]},
+                            "CLOSE",
+                            {
+                                "$cond": [
+                                    {"$eq": ["$status", "NORMAL"]},
+                                    {
+                                        "$cond": [
+                                            {
+                                                "$lt": [
+                                                    "$current_pass_data_count",
+                                                    "$data_count",
+                                                ]
+                                            },
+                                            "UNCOMPLETE",
+                                            "COMPLETE",
+                                        ]
+                                    },
+                                    "$status",
+                                ]
+                            },
+                        ]
+                    },
                     "_id": 0,
                 }
             },
@@ -471,6 +553,48 @@ class SubTaskService:
                     "task_current_pass_data_count": "$task_doc.current_pass_data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "subtask_status": {
+                        "$cond": [
+                            {"$eq": ["$task_doc.status", "CLOSE"]},
+                            "CLOSE",
+                            {
+                                "$cond": [
+                                    {"$eq": ["$status", "NORMAL"]},
+                                    {
+                                        "$cond": [
+                                            {
+                                                "$lt": [
+                                                    "$current_pass_data_count",
+                                                    "$data_count",
+                                                ]
+                                            },
+                                            "UNCOMPLETE",
+                                            "COMPLETE",
+                                        ]
+                                    },
+                                    "$status",
+                                ]
+                            },
+                        ]
+                    },
+                    "task_status": {
+                        "$cond": [
+                            {"$eq": ["$task_doc.status", "NORMAL"]},
+                            {
+                                "$cond": [
+                                    {
+                                        "$lt": [
+                                            "$task_doc.current_pass_data_count",
+                                            "$task_doc.data_count",
+                                        ]
+                                    },
+                                    "UNCOMPLETE",
+                                    "COMPLETE",
+                                ]
+                            },
+                            "$task_doc.status",
+                        ]
+                    },
                     "_id": 0,
                 }
             },
@@ -523,6 +647,34 @@ class SubTaskService:
                 },
                 {"$unwind": "$task_doc"},
                 {"$match": {"task_doc.task_type": task_type}},
+                {
+                    "$addFields": {
+                        "status": {
+                            "$cond": [
+                                {"$eq": ["$task_doc.status", "CLOSE"]},
+                                "CLOSE",
+                                {
+                                    "$cond": [
+                                        {"$eq": ["$status", "NORMAL"]},
+                                        {
+                                            "$cond": [
+                                                {
+                                                    "$lt": [
+                                                        "$current_pass_data_count",
+                                                        "$data_count",
+                                                    ]
+                                                },
+                                                "UNCOMPLETE",
+                                                "COMPLETE",
+                                            ]
+                                        },
+                                        "$status",
+                                    ]
+                                },
+                            ]
+                        }
+                    }
+                },
                 {"$set": {"id": "$_id"}},
                 {"$unset": ["_id", "task_doc"]},
                 {"$sort": {"created_at": -1}},
@@ -541,14 +693,62 @@ class SubTaskService:
             total_count_list = aggregation_result[0]["total_count"]
             total = total_count_list[0]["count"] if total_count_list else 0
         else:
-            total = await SubTask.find(filter_dict).count()
-            docs = (
-                await SubTask.find(filter_dict)
-                .skip(size * (current - 1))
-                .limit(size)
-                .sort([("created_at", -1)])
-                .to_list()
-            )
+            pipeline = [
+                {"$match": filter_dict},
+                {
+                    "$lookup": {
+                        "from": "task",
+                        "localField": "task_id",
+                        "foreignField": "_id",
+                        "as": "task_doc",
+                    }
+                },
+                {"$unwind": "$task_doc"},
+                {
+                    "$addFields": {
+                        "status": {
+                            "$cond": [
+                                {"$eq": ["$task_doc.status", "CLOSE"]},
+                                "CLOSE",
+                                {
+                                    "$cond": [
+                                        {"$eq": ["$status", "NORMAL"]},
+                                        {
+                                            "$cond": [
+                                                {
+                                                    "$lt": [
+                                                        "$current_pass_data_count",
+                                                        "$data_count",
+                                                    ]
+                                                },
+                                                "UNCOMPLETE",
+                                                "COMPLETE",
+                                            ]
+                                        },
+                                        "$status",
+                                    ]
+                                },
+                            ]
+                        }
+                    }
+                },
+                {"$set": {"id": "$_id"}},
+                {"$unset": ["_id", "task_doc"]},
+                {"$sort": {"created_at": -1}},
+                {
+                    "$facet": {
+                        "paginated_results": [
+                            {"$skip": size * (current - 1)},
+                            {"$limit": size},
+                        ],
+                        "total_count": [{"$count": "count"}],
+                    }
+                },
+            ]
+            aggregation_result = await SubTask.aggregate(pipeline).to_list()
+            docs = aggregation_result[0]["paginated_results"]
+            total_count_list = aggregation_result[0]["total_count"]
+            total = total_count_list[0]["count"] if total_count_list else 0
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
             for doc in docs:
@@ -629,6 +829,29 @@ class SubTaskService:
             return False
         await task.set({"status": "DELETE"})
         return True
+
+    @staticmethod
+    async def close_subtask(sub_task_id: PydanticObjectId) -> bool:
+        task = await SubTask.get(sub_task_id)
+        if not task:
+            return False
+        await task.set({"status": "CLOSE", "updated_at": datetime.utcnow()})
+        return True
+
+    @staticmethod
+    async def reopen_subtask(sub_task_id: PydanticObjectId) -> bool:
+        task = await SubTask.get(sub_task_id)
+        if not task:
+            return False
+        await task.set({"status": "NORMAL", "updated_at": datetime.utcnow()})
+        return True
+
+    @staticmethod
+    async def close_subtasks_by_task(task_id: PydanticObjectId) -> int:
+        res = await SubTask.find(
+            {"task_id": task_id, "status": {"$ne": "DELETE"}}
+        ).update_many({"$set": {"status": "CLOSE", "updated_at": datetime.utcnow()}})
+        return res.modified_count
 
     @staticmethod
     async def batch_delete_subtasks(sub_task_ids: List[PydanticObjectId]) -> bool:

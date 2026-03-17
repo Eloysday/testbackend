@@ -41,6 +41,7 @@ class SubTaskRead(BaseModel):
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
+    status: Optional[str] = Field(None, description="状态")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
@@ -108,12 +109,14 @@ class TaskWithDetails(BaseModel):
         None, description="设备类型", example="Portable"
     )
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_status: Optional[str] = Field(None, description="任务状态")
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"
     )
     sub_task_id: PydanticObjectId = Field(
         ..., description="子任务id", example="64b2f9a8d65f9a0012345678"
     )
+    subtask_status: Optional[str] = Field(None, description="排期状态")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     workstation: str = Field(..., description="工位号", example="1")
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
@@ -156,6 +159,7 @@ class SubTaskTinyOut(BaseModel):
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
     start_date: date = Field(default_factory=date.today)
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
+    status: Optional[str] = Field(None, description="状态")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"
     )

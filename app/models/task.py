@@ -52,7 +52,8 @@ class Task(Document):
     priority: int = Field(..., description="优先级", example="0")
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
     status: str = Field(
-        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+        default="NORMAL",
+        description="状态(NORMAL, UNCOMPLETE, COMPLETE, CANCEL, CLOSE, DELETE)",
     )
     current_data_count: int = Field(
         default=0, description="已采集的数据条数", example=1000

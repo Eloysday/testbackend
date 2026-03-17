@@ -51,6 +51,7 @@ class TaskRead(BaseModel):
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001"
     )
+    status: Optional[str] = Field(None, description="状态")
     arm_count: Optional[int] = Field(None, description="手臂数量")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
@@ -105,6 +106,7 @@ class TaskTinyOut(BaseModel):
     group_id: Optional[str] = Field(
         None, description="外部任务组id", example="20251221W001"
     )
+    status: Optional[str] = Field(None, description="状态")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="已评估通过的数据条数", example="1000"

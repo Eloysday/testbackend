@@ -22,7 +22,10 @@ class SubTask(Document):
     bgs: list[Bg] = Field(
         default_factory=lambda: [Bg(bg="default", bg_count=50)], description="背景列表"
     )
-    status: str = Field(default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL)")
+    status: str = Field(
+        default="NORMAL",
+        description="状态(NORMAL, UNCOMPLETE, COMPLETE, CANCEL, CLOSE, DELETE)",
+    )
     current_data_count: int = Field(
         default=0, description="已采集的数据条数", example=1000
     )

@@ -62,8 +62,24 @@ class TaskService:
 
         project = await Project.get(task.project_id)
         sub_tasks = await SubTaskService.list_subtasks(task_id)
+        task_status = task.status
+        if task_status == "NORMAL":
+            task_status = (
+                "UNCOMPLETE"
+                if task.current_pass_data_count < task.data_count
+                else "COMPLETE"
+            )
         subtask_tag_ids: List[PydanticObjectId] = []
         for st in sub_tasks:
+            if task.status == "CLOSE":
+                st["status"] = "CLOSE"
+            elif st.get("status") == "NORMAL":
+                st["status"] = (
+                    "UNCOMPLETE"
+                    if (st.get("current_pass_data_count", 0) or 0)
+                    < (st.get("data_count", 0) or 0)
+                    else "COMPLETE"
+                )
             subtask_tag_ids.extend(st.get("tag_ids") or [])
         subtask_tag_path_map = await TagService.get_tag_path_map(
             task.tenant_id, subtask_tag_ids
@@ -92,6 +108,7 @@ class TaskService:
             **task.model_dump(exclude_none=True),
             project_name=project.name if project else None,
             sub_tasks=sub_tasks,
+            status=task_status,
             tag_paths=tag_paths,
             tag_names=tag_names,
         )
@@ -224,6 +241,28 @@ class TaskService:
                     }
                 }
             },
+            {
+                "$addFields": {
+                    "status": {
+                        "$cond": [
+                            {"$eq": ["$status", "NORMAL"]},
+                            {
+                                "$cond": [
+                                    {
+                                        "$lt": [
+                                            "$current_pass_data_count",
+                                            "$data_count",
+                                        ]
+                                    },
+                                    "UNCOMPLETE",
+                                    "COMPLETE",
+                                ]
+                            },
+                            "$status",
+                        ]
+                    }
+                }
+            },
             {"$set": {"id": "$_id"}},
             {"$unset": ["project_info", "scene_info", "_id"]},
             {"$sort": {"group_id": 1, "created_at": -1}},
@@ -293,6 +332,28 @@ class TaskService:
 
         pipeline = [
             {"$match": match_conditions},
+            {
+                "$addFields": {
+                    "status": {
+                        "$cond": [
+                            {"$eq": ["$status", "NORMAL"]},
+                            {
+                                "$cond": [
+                                    {
+                                        "$lt": [
+                                            "$current_pass_data_count",
+                                            "$data_count",
+                                        ]
+                                    },
+                                    "UNCOMPLETE",
+                                    "COMPLETE",
+                                ]
+                            },
+                            "$status",
+                        ]
+                    }
+                }
+            },
             {"$set": {"id": "$_id"}},
             {"$unset": ["_id"]},
             {"$sort": {"group_id": 1, "created_at": -1}},
@@ -424,6 +485,22 @@ class TaskService:
         if not task:
             return False
         await task.set({"status": "DELETE"})
+        return True
+
+    @staticmethod
+    async def close_task(task_id: PydanticObjectId) -> bool:
+        task = await Task.get(task_id)
+        if not task:
+            return False
+        await task.set({"status": "CLOSE", "updated_at": datetime.utcnow()})
+        return True
+
+    @staticmethod
+    async def reopen_task(task_id: PydanticObjectId) -> bool:
+        task = await Task.get(task_id)
+        if not task:
+            return False
+        await task.set({"status": "NORMAL", "updated_at": datetime.utcnow()})
         return True
 
     @staticmethod
