@@ -19,8 +19,15 @@ def main():
         ("idx_urdf_acone_created_at", [("urdf_acone", 1), ("created_at", -1)]),
     ]
 
+    existing = list(col.list_indexes())
+    existing_keys = {tuple(idx["key"].items()): idx["name"] for idx in existing}
+
     print("Creating indexes on data collection...")
     for name, keys in indexes:
+        key_tuple = tuple(keys)
+        if key_tuple in existing_keys:
+            print(f"Skip {name}: already exists as {existing_keys[key_tuple]}")
+            continue
         col.create_index(keys, name=name)
         print(f"Created {name}")
 
