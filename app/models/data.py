@@ -45,16 +45,28 @@ class Data(Document):
     bg: str = Field(default="default", description="背景", example="background_01")
     duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
     arms: list[ArmData] = Field([], description="手臂数据")
-    evaluate_status: str = Field(
-        default="UNKNOW",
-        description="多臂合并总结果：PASS, FAIL, UNKNOW",
-        example="PASS",
-    )
     project_id: Optional[PydanticObjectId] = Field(None, description="归属项目id")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001A"
+    )
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传火山云tos", example="true/false"
+    )
+
+    evaluate_status: str = Field(
+        default="UNKNOW",
+        description="评估总结果：PASS, FAIL, UNKNOW",
+        example="PASS",
+    )
+    baseline1: Optional[str] = Field(
+        None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline1_bad_reason: Optional[str] = Field(
+        None,
+        description="离线评估没过的原因",
+        example="VideoQuality-video_path:,Frequency_Consistency,FilterBadData_IntraArmPair",
     )
     urdf_acone: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
@@ -65,9 +77,17 @@ class Data(Document):
     urdf_galaxea: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
-    upload_tos: Optional[bool] = Field(
-        None, description="是否已上传火山云tos", example="true/false"
+    layout: Optional[str] = Field(
+        None, description="单双臂：dual/single", example="dual"
     )
+    baseline0: Optional[str] = Field(
+        None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    merged_status: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    left_fusion: Optional[int] = Field(None, description="", example=100)
+    right_fusion: Optional[int] = Field(None, description="", example=100)
 
     class Settings:
         name = "data"

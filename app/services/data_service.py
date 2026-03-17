@@ -12,6 +12,7 @@ from app.schemas.data_schema import (
     DataCreate,
     DataRead,
     DataUpdate,
+    DataEvaluateUpdate,
 )
 from app.services.task_service import TaskService
 from app.services.sub_task_service import SubTaskService
@@ -317,6 +318,54 @@ class DataService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
             )
+
+    @staticmethod
+    async def update_evaluate_data(d: DataEvaluateUpdate) -> DataRead:
+        update_data = d.model_dump(exclude_unset=True)
+        update_data["updated_at"] = datetime.utcnow()
+        existing = await Data.find_one({"session_path": d.session_path})
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
+            )
+
+        old_status = getattr(existing, "evaluate_status", None)
+        new_status = update_data.get("evaluate_status", old_status)
+
+        await existing.set(update_data)
+
+        # 兼容老数据：无 task_id 时不更新统计
+        if existing.task_id is None:
+            return DataRead(**existing.model_dump(exclude_none=True))
+
+        if old_status == new_status:
+            return DataRead(**existing.model_dump(exclude_none=True))
+
+        duration = getattr(existing, "duration", 0) or 0
+        passed_delta = 0
+        duration_delta = 0
+
+        if old_status == "PASS" and new_status != "PASS":
+            passed_delta = -1
+            duration_delta = -duration
+        elif old_status != "PASS" and new_status == "PASS":
+            passed_delta = 1
+            duration_delta = duration
+
+        if passed_delta != 0 or duration_delta != 0:
+            update_task = {
+                "$inc": {
+                    "current_pass_data_count": passed_delta,
+                    "current_pass_data_duration": duration_delta,
+                }
+            }
+            await Task.find_one(Task.id == existing.task_id).update(update_task)
+            if existing.sub_task_id is not None:
+                await SubTask.find_one(SubTask.id == existing.sub_task_id).update(
+                    update_task
+                )
+
+        return DataRead(**existing.model_dump(exclude_none=True))
 
     @staticmethod
     async def get_data(data_id: PydanticObjectId) -> DataRead:

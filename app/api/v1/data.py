@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
-from app.schemas.data_schema import DataCreate, DataRead, DataUpdate
+from app.schemas.data_schema import DataCreate, DataRead, DataUpdate, DataEvaluateUpdate
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.data_service import DataService
 from app.core.permissions import require_permissions
@@ -196,6 +196,27 @@ async def update_data(
 ):
     try:
         data = await DataService.update_data(data)
+        return ResponseModel.ok(data)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/evaluate",
+    summary="更新评估结果数据信息",
+    description="更新评估结果数据信息。",
+    response_model=ResponseModel[DataRead],
+)
+async def update_evaluate_data(
+    data: DataEvaluateUpdate = Body(
+        ...,
+        description="要修改的数据信息",
+    ),
+):
+    try:
+        data = await DataService.update_evaluate_data(data)
         return ResponseModel.ok(data)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

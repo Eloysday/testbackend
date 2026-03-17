@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     tos_cdn: str = "https://delivery.lumosbot.tech"
     tos_region: str = "cn-beijing"
     tos_endpoint: str = "https://tos-cn-beijing.volces.com"
+    evaluate_dispatch_urls: str = ""
+    evaluate_per_machine_per_hour: int = 100
 
     class Config:
         env_file = ".env"
