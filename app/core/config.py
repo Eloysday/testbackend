@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     mongo_url: str = "mongodb://localhost:27017/lumos_fastumi_manager"
     jwt_secret: str = "CHANGE_ME"
     jwt_lifetime: int = 3600 * 16
+    jwt_refresh_lifetime: int = 3600 * 24 * 30
     jwt_algorithm: str = "HS256"
     baidu_key: str = ""
     baidu_appid: str = ""

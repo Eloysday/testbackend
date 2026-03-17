@@ -16,6 +16,7 @@ from datetime import datetime, timezone, timedelta
 from app.core.logging_config import logger
 from app.schemas.response import ResponseModel
 from typing import List
+from pydantic import BaseModel
 
 
 class UserManager(BaseUserManager[User, PydanticObjectId]):
@@ -63,6 +64,9 @@ async def get_user_manager(user_db=Depends(get_user_db)):
 
 jwt_strategy = JWTStrategy(
     secret=settings.jwt_secret, lifetime_seconds=settings.jwt_lifetime
+)
+refresh_jwt_strategy = JWTStrategy(
+    secret=settings.jwt_secret, lifetime_seconds=settings.jwt_refresh_lifetime
 )
 
 bearer_transport = BearerTransport(tokenUrl="auth/bearer/login")
@@ -120,7 +124,7 @@ async def login_with_profile(
             {
                 "accessToken": access_token,
                 "tokenType": "bearer",
-                "refreshToken": await jwt_strategy.write_token(user),
+                "refreshToken": await refresh_jwt_strategy.write_token(user),
                 "expires": expires_str,
                 "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
                 "avatar": getattr(user, "avatar", ""),
@@ -139,3 +143,63 @@ router.include_router(fastapi_users.get_users_router(UserRead, UserUpdate))
 
 current_active_user = fastapi_users.current_user(active=True)
 current_active_user_optional = fastapi_users.current_user(active=True, optional=True)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+@router.post(
+    "/refresh",
+    summary="刷新令牌",
+    description="使用刷新令牌获取新的 accessToken。",
+    response_model=ResponseModel[dict],
+)
+async def refresh_token(
+    data: RefreshRequest,
+    user_manager: UserManager = Depends(get_user_manager),
+):
+    try:
+        user = await refresh_jwt_strategy.read_token(data.refresh_token, user_manager)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
+            )
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user"
+            )
+        access_token = await jwt_strategy.write_token(user)
+        refresh_token_value = await refresh_jwt_strategy.write_token(user)
+        expires_utc = datetime.now(timezone.utc) + timedelta(
+            seconds=settings.jwt_lifetime
+        )
+        expires_str = expires_utc.isoformat(timespec="seconds")
+        roles: List[str] = getattr(user, "roles", [])
+        permissions = []
+        for role_code in roles:
+            role = await Role.find_one(Role.code == role_code)
+            if role:
+                permissions.extend(role.permissions)
+        permissions = list(set(permissions))
+        if user.is_superuser:
+            roles = ["admin"]
+            permissions = ["*:*:*"]
+        return ResponseModel.ok(
+            {
+                "accessToken": access_token,
+                "tokenType": "bearer",
+                "refreshToken": refresh_token_value,
+                "expires": expires_str,
+                "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
+                "avatar": getattr(user, "avatar", ""),
+                "username": user.email,
+                "nickname": getattr(user, "nickname", user.email),
+                "roles": roles,
+                "permissions": permissions,
+            }
+        )
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(str(e))
