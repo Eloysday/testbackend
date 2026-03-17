@@ -432,7 +432,10 @@ class TaskService:
     ) -> List[dict]:
         df = pd.read_excel(io.BytesIO(file_content)).replace({np.nan: None})
         failed_rows = []
+        c = 0
         for row in df.to_dict(orient="records"):
+            c += 1
+            logger.info(f"insert task {c}")
             try:
                 out_task_id = row.get("taskid")
                 if out_task_id is None:
@@ -443,19 +446,60 @@ class TaskService:
                 existing_task = await Task.find_one(
                     Task.out_task_id == out_task_id, Task.tenant_id == tenant_id
                 )
-                en_name = await asyncio.to_thread(translate_text, row["name"])
-                project = await Project.get(row["project_id"])
+                en_name = ""
+                if not existing_task:
+                    en_name = await asyncio.to_thread(translate_text, row["name"])
+                raw_project_id = row.get("project_id")
+                project_name = row.get("project_name") or row.get("project")
+                project = None
+                project_id = None
+                if raw_project_id:
+                    try:
+                        project_id = PydanticObjectId(raw_project_id)
+                        project = await Project.get(project_id)
+                    except Exception:
+                        project = await Project.find_one(
+                            Project.name == str(raw_project_id),
+                            Project.tenant_id == tenant_id,
+                        )
+                        if project:
+                            project_id = project.id
+                        else:
+                            row["失败原因"] = "项目ID格式不正确且未找到匹配项目名称"
+                            failed_rows.append(row)
+                            logger.error(
+                                f"项目ID格式不正确且未找到匹配项目名称: {raw_project_id}"
+                            )
+                            continue
+                else:
+                    if project_name:
+                        project = await Project.find_one(
+                            Project.name == str(project_name),
+                            Project.tenant_id == tenant_id,
+                        )
+                        if project:
+                            project_id = project.id
+                        else:
+                            row["失败原因"] = "项目名称不存在"
+                            failed_rows.append(row)
+                            logger.error(f"项目名称 {project_name} 不存在")
+                            continue
+                    else:
+                        row["失败原因"] = "项目ID为空"
+                        failed_rows.append(row)
+                        logger.error("项目ID为空")
+                        continue
                 if not project:
-                    row["失败原因"] = "项目ID不存在"
+                    row["失败原因"] = "项目不存在"
                     failed_rows.append(row)
-                    logger.error(f"项目ID {row['project_id']} 不存在")
+                    logger.error("项目不存在")
                     continue
                 task_data = {
                     "out_task_id": row["taskid"],
                     "name": row["name"],
                     "en_name": en_name,
                     "remark": row.get("remark", None),
-                    "project_id": row["project_id"],
+                    "project_id": project_id,
                     "time_limit": row["time_limit"],
                     "data_count": row["data_count"],
                     "priority": row["priority"],
@@ -472,6 +516,7 @@ class TaskService:
                         "group_id": task_data["out_task_id"][:12],
                         "updated_at": datetime.utcnow(),
                     }
+                    update_data.pop("en_name", None)
                     if task_data["remark"] is None:
                         update_data.pop("remark", None)
                     await existing_task.set(update_data)

@@ -399,4 +399,4 @@ class StatisticsService:
             {"$sort": {"total_count": -1}},
         ]
         results = await Data.aggregate(pipeline).to_list()
-        return [ProjectDataCountInfo.model_validate(r) for r in results]
+        return [ProjectDataCountInfo.model_validate(r) for r in results[:6]]
