@@ -75,6 +75,7 @@ async def lifespan(app: FastAPI):
             DeliveryRecord,
             Tag,
         ],
+        skip_indexes=not settings.debug,
     )
     logger.info("Database initialized.")
     start_scheduler()

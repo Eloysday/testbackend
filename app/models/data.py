@@ -100,4 +100,10 @@ class Data(Document):
             "out_task_id",
             "session_path",
             "task_type",
+            [("tenant_id", 1), ("created_at", -1)],
+            [("out_task_id", 1), ("tenant_id", 1)],
+            [("task_id", 1), ("tenant_id", 1)],
+            [("sub_task_id", 1), ("tenant_id", 1)],
+            [("evaluate_status", 1), ("created_at", -1)],
+            [("urdf_acone", 1), ("created_at", -1)],
         ]
