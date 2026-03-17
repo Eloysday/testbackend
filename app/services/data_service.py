@@ -1,4 +1,4 @@
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 from beanie import PydanticObjectId
 from app.models.data import (
     Data,
@@ -14,15 +14,16 @@ from app.schemas.data_schema import (
     DataUpdate,
     DataEvaluateUpdate,
 )
+from app.schemas.data_query_schema import DataQueryRequest, DataQueryResponse
 from app.services.task_service import TaskService
 from app.services.sub_task_service import SubTaskService
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from app.core.logging_config import logger
 import asyncio
 from fastapi import HTTPException, status
 import re
 from app.utils.tos_util2 import tos_transcode_hand_videos_async
-from app.utils.utc_util import date_to_utc_range
+from app.utils.utc_util import date_to_utc_range, parse_datetime_to_utc
 
 
 class DataService:
@@ -366,6 +367,164 @@ class DataService:
                 )
 
         return DataRead(**existing.model_dump(exclude_none=True))
+
+    @staticmethod
+    async def query_public_data(
+        tenant_id: PydanticObjectId, params: DataQueryRequest
+    ) -> DataQueryResponse:
+        query: Dict[str, Any] = {"tenant_id": tenant_id, "status": {"$ne": "DELETE"}}
+
+        task_ids = params.task_id_query or []
+        if task_ids:
+            query["out_task_id"] = {"$in": task_ids}
+
+        if params.time_range_query and len(params.time_range_query) == 2:
+            start = parse_datetime_to_utc(params.time_range_query[0])
+            end = parse_datetime_to_utc(params.time_range_query[1])
+            if start or end:
+                time_filter: Dict[str, Any] = {}
+                if start:
+                    time_filter["$gte"] = start
+                if end:
+                    time_filter["$lte"] = end
+                query["created_at"] = time_filter
+
+        if params.arm_type_query:
+            query["layout"] = {"$in": params.arm_type_query}
+        if params.scene_type_query:
+            query["scene_type"] = {"$in": params.scene_type_query}
+        if params.task_type_query:
+            task_type_values = params.task_type_query
+            if "PRO" in task_type_values:
+                query["$and"] = query.get("$and", []) + [
+                    {
+                        "$or": [
+                            {"task_type": {"$in": task_type_values}},
+                            {"task_type": {"$exists": False}},
+                            {"task_type": None},
+                            {"task_type": ""},
+                        ]
+                    }
+                ]
+            else:
+                query["task_type"] = {"$in": task_type_values}
+        if params.evaluate_status_query:
+            query["evaluate_status"] = {"$in": params.evaluate_status_query}
+
+        if params.urdf_evaluation:
+            or_conditions = []
+            field_map = {
+                "acone": "urdf_acone",
+                "realman": "urdf_realman",
+                "galaxea": "urdf_galaxea",
+            }
+            for cond in params.urdf_evaluation:
+                and_conditions = []
+                for t in cond.urdf_type_query:
+                    field = field_map.get(t.strip().lower())
+                    if not field:
+                        continue
+                    if cond.passed:
+                        and_conditions.append({field: "PASS"})
+                    else:
+                        and_conditions.append({field: {"$ne": "PASS"}})
+                if and_conditions:
+                    or_conditions.append({"$and": and_conditions})
+            if or_conditions:
+                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+
+        docs = await Data.find(query).to_list()
+
+        total_records = len(docs)
+        urdf_distribution: Dict[str, int] = {
+            "acone": 0,
+            "realman": 0,
+            "galaxea": 0,
+        }
+        evaluate_distribution: Dict[str, int] = {"PASS": 0, "FAIL": 0, "UNKNOW": 0}
+        arm_distribution: Dict[str, int] = {}
+
+        min_time = None
+        max_time = None
+        data_items = []
+        for d in docs:
+            created_at = getattr(d, "created_at", None)
+            if created_at:
+                min_time = created_at if min_time is None else min(min_time, created_at)
+                max_time = created_at if max_time is None else max(max_time, created_at)
+
+            for k, field in {
+                "acone": "urdf_acone",
+                "realman": "urdf_realman",
+                "galaxea": "urdf_galaxea",
+            }.items():
+                if getattr(d, field, None) == "PASS":
+                    urdf_distribution[k] += 1
+
+            at = getattr(d, "layout", None)
+            if at:
+                arm_distribution[at] = arm_distribution.get(at, 0) + 1
+            es = getattr(d, "evaluate_status", None)
+            if es in evaluate_distribution:
+                evaluate_distribution[es] += 1
+
+            data_items.append(
+                {
+                    "data_id": str(d.id),
+                    "session_path": d.session_path,
+                    "created_at": d.created_at,
+                    "out_task_id": getattr(d, "out_task_id", None),
+                    "task_id": str(d.task_id) if d.task_id else None,
+                    "project_id": str(d.project_id) if d.project_id else None,
+                    "scene_type": getattr(d, "scene_type", None),
+                    "task_type": getattr(d, "task_type", None),
+                    "user": getattr(d, "user", None),
+                    "data_type": getattr(d, "data_type", None),
+                    "workstation": getattr(d, "workstation", None),
+                    "computer_sn": getattr(d, "computer_sn", None),
+                    "bg": getattr(d, "bg", None),
+                    "duration": getattr(d, "duration", None),
+                    "upload_tos": getattr(d, "upload_tos", None),
+                    "arm_type": getattr(d, "layout", None),
+                    "quality_info": {
+                        "evaluate_status": getattr(d, "evaluate_status", None),
+                        "baseline1": getattr(d, "baseline1", None),
+                        "baseline1_bad_reason": getattr(
+                            d, "baseline1_bad_reason", None
+                        ),
+                        "urdf_acone": getattr(d, "urdf_acone", None),
+                        "urdf_realman": getattr(d, "urdf_realman", None),
+                        "urdf_galaxea": getattr(d, "urdf_galaxea", None),
+                        "baseline0": getattr(d, "baseline0", None),
+                        "merged_status": getattr(d, "merged_status", None),
+                        "left_fusion": getattr(d, "left_fusion", None),
+                        "right_fusion": getattr(d, "right_fusion", None),
+                    },
+                }
+            )
+
+        time_range = None
+        if min_time and max_time:
+            time_range = [
+                min_time.isoformat(timespec="seconds"),
+                max_time.isoformat(timespec="seconds"),
+            ]
+
+        return DataQueryResponse(
+            metadata={
+                "generated_at": datetime.now(timezone.utc),
+                "query_params": params.model_dump(),
+                "api_version": "1.0.0",
+            },
+            summary={
+                "total_records": total_records,
+                "evaluate_distribution": evaluate_distribution,
+                "urdf_distribution": urdf_distribution,
+                "arm_distribution": arm_distribution or None,
+                "time_range": time_range,
+            },
+            data_items=data_items,
+        )
 
     @staticmethod
     async def get_data(data_id: PydanticObjectId) -> DataRead:

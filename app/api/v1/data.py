@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
 from app.schemas.data_schema import DataCreate, DataRead, DataUpdate, DataEvaluateUpdate
+from app.schemas.data_query_schema import DataQueryRequest, DataQueryResponse
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.data_service import DataService
 from app.core.permissions import require_permissions
@@ -152,6 +153,25 @@ async def get_data(
     try:
         r = await DataService.get_data(data_id)
         return ResponseModel.ok(r)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/query_public",
+    summary="数据查询(给算法)",
+    description="数据查询接口。",
+    response_model=ResponseModel[DataQueryResponse],
+)
+async def query_public_data(
+    params: DataQueryRequest = Body(..., description="查询条件"),
+    tenant_id: PydanticObjectId = Query(..., description="租户ID"),
+):
+    try:
+        result = await DataService.query_public_data(tenant_id, params)
+        return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
     except Exception as e:

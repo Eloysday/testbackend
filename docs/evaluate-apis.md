@@ -26,7 +26,7 @@
 
 **调度规则**
 - 调度地址通过环境变量 `EVALUATE_DISPATCH_URLS` 配置（英文逗号分隔多个地址）。
-- 每次调度的最大数量：`evaluate_per_machine_per_hour * URL数量`。 暂定每台机器每小时上限100条
+- 每次调度的最大数量：`evaluate_per_machine_per_hour * URL数量`。 暂定每台机器每小时上限400条
 - **查询范围限定为当天数据（UTC 日范围）**。
 - 数据条件：
   - `status != DELETE`

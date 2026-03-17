@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     tos_region: str = "cn-beijing"
     tos_endpoint: str = "https://tos-cn-beijing.volces.com"
     evaluate_dispatch_urls: str = ""
-    evaluate_per_machine_per_hour: int = 100
+    evaluate_per_machine_per_hour: int = 400
 
     class Config:
         env_file = ".env"

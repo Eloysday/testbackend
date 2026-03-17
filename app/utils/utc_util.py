@@ -97,3 +97,26 @@ def date_to_utc_end(
     local_dt = tz.localize(datetime.combine(target_date, time(0, 0)))
     next_day = local_dt + timedelta(days=1)
     return next_day.astimezone(timezone.utc)
+
+
+def parse_datetime_to_utc(
+    value: str, timezone_name: str = "Asia/Shanghai"
+) -> datetime | None:
+    """
+    解析日期/时间字符串并转换为UTC。
+    支持 ISO 格式 或 YYYY-MM-DD。
+    """
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value)
+    except Exception:
+        try:
+            d = datetime.strptime(value, "%Y-%m-%d").date()
+            dt = datetime.combine(d, time(0, 0))
+        except Exception:
+            return None
+    if dt.tzinfo is None:
+        tz = pytz.timezone(timezone_name)
+        dt = tz.localize(dt)
+    return dt.astimezone(timezone.utc)
