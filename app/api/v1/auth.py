@@ -8,6 +8,7 @@ from fastapi_users.authentication import (
 )
 from app.models.user import User
 from app.models.role import Role
+from app.models.tenant import Tenant
 from app.schemas.user_schema import UserCreate, UserUpdate, UserRead
 from app.core.user_db import get_user_db
 from app.core.config import settings
@@ -89,6 +90,14 @@ router.include_router(
 )
 
 
+async def _get_tenant_name(user: User) -> str | None:
+    tenant_id = getattr(user, "tenant_id", None)
+    if not tenant_id:
+        return None
+    tenant = await Tenant.find_one(Tenant.id == tenant_id)
+    return tenant.name if tenant else None
+
+
 @router.post(
     "/login", summary="登录", description="登录接口", response_model=ResponseModel[dict]
 )
@@ -120,6 +129,7 @@ async def login_with_profile(
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
+        tenant_name = await _get_tenant_name(user)
         return ResponseModel.ok(
             {
                 "accessToken": access_token,
@@ -127,6 +137,7 @@ async def login_with_profile(
                 "refreshToken": await refresh_jwt_strategy.write_token(user),
                 "expires": expires_str,
                 "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
+                "tenant_name": tenant_name,
                 "avatar": getattr(user, "avatar", ""),
                 "username": user.email,
                 "nickname": getattr(user, "nickname", user.email),
@@ -185,6 +196,7 @@ async def refresh_token(
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
+        tenant_name = await _get_tenant_name(user)
         return ResponseModel.ok(
             {
                 "accessToken": access_token,
@@ -192,6 +204,7 @@ async def refresh_token(
                 "refreshToken": refresh_token_value,
                 "expires": expires_str,
                 "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
+                "tenant_name": tenant_name,
                 "avatar": getattr(user, "avatar", ""),
                 "username": user.email,
                 "nickname": getattr(user, "nickname", user.email),
