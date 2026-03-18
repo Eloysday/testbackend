@@ -55,6 +55,9 @@ class DataService:
                 d["session_path"] = "all_raw_data/" + datestr + "/" + d["session_path"]
             else:
                 logger.error("Date not found in the expected format.")
+        existing = await Data.find_one(Data.session_path == d["session_path"])
+        if existing:
+            return DataRead.model_validate(existing)
 
         t = await TaskService.get_task_ks(
             d["task_id"], ["project_id", "out_task_id", "scene_type", "task_type"]
