@@ -459,15 +459,15 @@ class SubTaskService:
                 item.tag_names = [p.split("/")[-1] for p in paths]
         return items
 
-    # 根据账户查询今日任务
     @staticmethod
-    async def list_today_tasks_by_user(
+    async def _list_tasks_by_user_in_range(
         tenant_id: PydanticObjectId,
         email: str,
+        start: datetime,
+        end: datetime,
         task_type: Optional[str] = None,
         include_tag_detail: bool = False,
     ) -> list[TaskWithDetails]:
-        start, end = today_utc_range()
         pipeline = [
             {
                 "$match": {
@@ -615,6 +615,43 @@ class SubTaskService:
                 item.tag_paths = paths
                 item.tag_names = [p.split("/")[-1] for p in paths]
         return items
+
+    # 根据账户查询今日任务
+    @staticmethod
+    async def list_today_tasks_by_user(
+        tenant_id: PydanticObjectId,
+        email: str,
+        task_type: Optional[str] = None,
+        include_tag_detail: bool = False,
+    ) -> list[TaskWithDetails]:
+        start, end = today_utc_range()
+        return await SubTaskService._list_tasks_by_user_in_range(
+            tenant_id=tenant_id,
+            email=email,
+            start=start,
+            end=end,
+            task_type=task_type,
+            include_tag_detail=include_tag_detail,
+        )
+
+    # 根据账户查询指定日期历史排期
+    @staticmethod
+    async def list_history_tasks_by_user(
+        tenant_id: PydanticObjectId,
+        email: str,
+        target_date: date,
+        task_type: Optional[str] = None,
+        include_tag_detail: bool = False,
+    ) -> list[TaskWithDetails]:
+        start, end = date_to_utc_range(target_date)
+        return await SubTaskService._list_tasks_by_user_in_range(
+            tenant_id=tenant_id,
+            email=email,
+            start=start,
+            end=end,
+            task_type=task_type,
+            include_tag_detail=include_tag_detail,
+        )
 
     @staticmethod
     async def filter_subtask(

@@ -281,6 +281,33 @@ async def list_today_tasks_by_user(
         return ResponseModel.err(str(e))
 
 
+@router.get(
+    "/history_tasks_by_user",
+    summary="历史排期(按账户)",
+    description="按账户查询指定日期历史排期。权限要求：`subtask:read`",
+    response_model=ResponseModel[list[TaskWithDetails]],
+)
+async def list_history_tasks_by_user(
+    target_date: date = Query(..., description="指定日期", example="2026-01-22"),
+    task_type: str = Query(None, description="任务类型", example="PRO"),
+    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user=Depends(require_permissions("subtask:read")),
+):
+    try:
+        data = await SubTaskService.list_history_tasks_by_user(
+            tenant_id=tenant_id,
+            email=user.email,
+            target_date=target_date,
+            task_type=task_type,
+            include_tag_detail=include_tag_detail,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        logger.error(traceback.format_exc())
+        return ResponseModel.err(str(e))
+
+
 @router.put(
     "/{subtask_id}",
     summary="修改分配任务信息",
