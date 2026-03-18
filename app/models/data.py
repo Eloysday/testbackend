@@ -94,8 +94,8 @@ class Data(Document):
     merged_status: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
-    left_fusion: Optional[int] = Field(None, description="", example=100)
-    right_fusion: Optional[int] = Field(None, description="", example=100)
+    left_fusion: Optional[float] = Field(None, description="", example=100.0)
+    right_fusion: Optional[float] = Field(None, description="", example=100.0)
 
     class Settings:
         name = "data"

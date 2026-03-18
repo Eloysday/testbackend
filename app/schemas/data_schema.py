@@ -34,6 +34,34 @@ class DataCreate(BaseModel):
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    baseline1: Optional[str] = Field(
+        None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline1_bad_reason: Optional[str] = Field(
+        None,
+        description="离线评估没过的原因",
+        example="VideoQuality-video_path:,Frequency_Consistency,FilterBadData_IntraArmPair",
+    )
+    urdf_acone: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_realman: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_galaxea: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    layout: Optional[str] = Field(
+        None, description="单双臂：dual/single", example="dual"
+    )
+    baseline0: Optional[str] = Field(
+        None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    merged_status: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    left_fusion: Optional[float] = Field(None, description="", example=100.0)
+    right_fusion: Optional[float] = Field(None, description="", example=100.0)
 
 
 class DataUpdate(BaseModel):
@@ -43,7 +71,7 @@ class DataUpdate(BaseModel):
         example="all_raw_data/20260303/task_20260302H047B_Take_down_the_dustproof_curtain_and_wipe_the_appliance__background2_microwave_oven/background_01/multi_sessions_20260303_174658/session_010",
     )
     upload_tos: Optional[bool] = Field(
-        None, description="是否已上传火山云tos", example="true/false"
+        None, description="是否已上传火山云tos", example=True
     )
     upload_size_bytes: Optional[int] = Field(
         None, description="上传大小(字节)", example=10485760
@@ -92,8 +120,8 @@ class DataEvaluateUpdate(BaseModel):
     merged_status: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
-    left_fusion: Optional[int] = Field(None, description="", example=100)
-    right_fusion: Optional[int] = Field(None, description="", example=100)
+    left_fusion: Optional[float] = Field(None, description="", example=100.0)
+    right_fusion: Optional[float] = Field(None, description="", example=100.0)
 
 
 class DataRead(BaseModel):

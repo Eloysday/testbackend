@@ -59,8 +59,8 @@ class QualityInfo(BaseModel):
     urdf_galaxea: Optional[str] = None
     baseline0: Optional[str] = None
     merged_status: Optional[str] = None
-    left_fusion: Optional[int] = None
-    right_fusion: Optional[int] = None
+    left_fusion: Optional[float] = None
+    right_fusion: Optional[float] = None
 
 
 class DataItem(BaseModel):

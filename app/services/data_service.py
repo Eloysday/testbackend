@@ -45,6 +45,7 @@ class DataService:
     async def create_data(data: DataCreate, email: str) -> DataRead:
         d = data.model_dump(exclude_none=True)
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
+        d["baseline0"] = d["evaluate_status"]
         d["user"] = email
         if not d["session_path"].startswith("all_raw_data"):
             pattern = r"multi_session_(\d{8})"
