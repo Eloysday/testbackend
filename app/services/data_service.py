@@ -139,6 +139,8 @@ class DataService:
         existing = await Data.find_one(Data.session_path == session_path)
         if existing:
             for key, value in d.items():
+                if key == "created_at":
+                    continue
                 setattr(existing, key, value)
             await existing.save()
             return DataRead.model_validate(existing)
