@@ -41,7 +41,7 @@
 
 **请求**
 - 方法：`PUT`
-- 路径：`/data/evaluate`
+- 路径：`http://192.168.32.64/api/v1/data/evaluate`
 - Content-Type：`application/json`
 - 请求体：
 

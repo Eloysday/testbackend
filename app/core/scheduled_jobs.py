@@ -8,14 +8,14 @@ scheduler = AsyncIOScheduler()
 
 
 def start_scheduler():
-    # 每小时执行一次
+    # 每90分钟执行一次
     scheduler.add_job(
         delivery_archive_job,
-        trigger=IntervalTrigger(hours=1),
+        trigger=IntervalTrigger(minutes=90),
         id="delivery_archive",
         name="Delivery归档任务",
         replace_existing=True,
-        misfire_grace_time=3600,
+        misfire_grace_time=5400,
         max_instances=1,  # 关键：防止任务重叠执行
         coalesce=True,  # 如果错过执行时间，只执行一次
     )
