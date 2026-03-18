@@ -104,11 +104,12 @@ class TaskService:
                 if tag_path_map.get(str(tid), "")
             ]
             tag_names = [p.split("/")[-1] for p in tag_paths]
+        task_data = task.model_dump(exclude_none=True)
+        task_data["status"] = task_status
         return TaskRead(
-            **task.model_dump(exclude_none=True),
+            **task_data,
             project_name=project.name if project else None,
             sub_tasks=sub_tasks,
-            status=task_status,
             tag_paths=tag_paths,
             tag_names=tag_names,
         )
