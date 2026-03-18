@@ -418,6 +418,7 @@ class DataService:
                 "acone": "urdf_acone",
                 "realman": "urdf_realman",
                 "galaxea": "urdf_galaxea",
+                "franka": "urdf_franka",
             }
             for cond in params.urdf_evaluation:
                 and_conditions = []
@@ -441,6 +442,7 @@ class DataService:
             "acone": 0,
             "realman": 0,
             "galaxea": 0,
+            "franka": 0,
         }
         evaluate_distribution: Dict[str, int] = {"PASS": 0, "FAIL": 0, "UNKNOW": 0}
         arm_distribution: Dict[str, int] = {}
@@ -458,6 +460,7 @@ class DataService:
                 "acone": "urdf_acone",
                 "realman": "urdf_realman",
                 "galaxea": "urdf_galaxea",
+                "franka": "urdf_franka",
             }.items():
                 if getattr(d, field, None) == "PASS":
                     urdf_distribution[k] += 1
@@ -496,6 +499,7 @@ class DataService:
                         "urdf_acone": getattr(d, "urdf_acone", None),
                         "urdf_realman": getattr(d, "urdf_realman", None),
                         "urdf_galaxea": getattr(d, "urdf_galaxea", None),
+                        "urdf_franka": getattr(d, "urdf_franka", None),
                         "baseline0": getattr(d, "baseline0", None),
                         "merged_status": getattr(d, "merged_status", None),
                         "left_fusion": getattr(d, "left_fusion", None),

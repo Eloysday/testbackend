@@ -1,18 +1,87 @@
 import asyncio
-from typing import List
-from datetime import datetime, timedelta, timezone
+import re
+from typing import Dict, List
 
 import httpx
+from pydantic import BaseModel
 from app.core.config import settings
 from app.core.logging_config import logger
 from app.models.data import Data
+from app.utils.utc_util import today_utc_range
 
 
-def _split_paths(paths: List[str], group_count: int) -> List[List[str]]:
-    groups = [[] for _ in range(group_count)]
-    for idx, p in enumerate(paths):
-        groups[idx % group_count].append(p)
-    return groups
+class DataSessionPathProjection(BaseModel):
+    session_path: str
+
+
+def _extract_day_prefix(session_path: str) -> str:
+    match = re.match(r"^(all_raw_data/\d{8})/", session_path)
+    if match:
+        return match.group(1)
+    return "unknown"
+
+
+def _group_paths_by_day_prefix(paths: List[str]) -> List[List[str]]:
+    buckets: Dict[str, List[str]] = {}
+    ordered_prefixes: List[str] = []
+    for path in paths:
+        prefix = _extract_day_prefix(path)
+        if prefix not in buckets:
+            buckets[prefix] = []
+            ordered_prefixes.append(prefix)
+        buckets[prefix].append(path)
+    return [buckets[prefix] for prefix in ordered_prefixes]
+
+
+def _split_largest_group(groups: List[List[str]]) -> bool:
+    """Split the largest splittable group into two halves."""
+    split_idx = -1
+    split_len = 1
+    for idx, g in enumerate(groups):
+        if len(g) > split_len:
+            split_len = len(g)
+            split_idx = idx
+    if split_idx < 0:
+        return False
+
+    group = groups[split_idx]
+    mid = len(group) // 2
+    if mid <= 0 or mid >= len(group):
+        return False
+
+    left = group[:mid]
+    right = group[mid:]
+    groups[split_idx] = left
+    groups.insert(split_idx + 1, right)
+    return True
+
+
+def _prepare_dispatch_groups(
+    prefix_groups: List[List[str]], url_count: int
+) -> tuple[List[List[str]], int]:
+    """
+    Dispatch rule:
+    1) groups > urls: only keep first `url_count` groups, extra groups wait next run.
+    2) groups < urls: split existing groups (same prefix within each group) to use more urls.
+    """
+    if url_count <= 0:
+        return [], len(prefix_groups)
+    if not prefix_groups:
+        return [], 0
+
+    groups = [list(g) for g in prefix_groups]
+    dropped = 0
+
+    if len(groups) > url_count:
+        dropped = len(groups) - url_count
+        groups = groups[:url_count]
+        return groups, dropped
+
+    while len(groups) < url_count:
+        changed = _split_largest_group(groups)
+        if not changed:
+            break
+    return groups, dropped
 
 
 def _get_dispatch_urls() -> List[str]:
@@ -29,19 +98,38 @@ async def _post_session_paths(url: str, session_paths: List[str]) -> None:
     if not url:
         logger.warning("evaluate_dispatch 请求地址为空，跳过调用")
         return
+    group_prefix = _extract_day_prefix(session_paths[0])
     logger.info(
-        f"evaluate_dispatch 分发: url={url} count={len(session_paths)} "
-        f"session_paths={session_paths}"
+        f"evaluate_dispatch 分发: url={url} prefix={group_prefix} count={len(session_paths)}"
     )
-    async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post(
-            url,
-            json={"session_paths": session_paths},
-        )
-        if resp.status_code >= 400:
-            logger.error(f"evaluate_dispatch 调用失败: {resp.status_code} {resp.text}")
-        else:
-            logger.info(f"evaluate_dispatch 调用成功: count={len(session_paths)}")
+    max_attempts = 4
+    for attempt in range(1, max_attempts + 1):
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                resp = await client.post(
+                    url,
+                    json={"session_paths": session_paths},
+                )
+            if resp.status_code < 400:
+                logger.info(
+                    f"evaluate_dispatch 调用成功: url={url} count={len(session_paths)} attempt={attempt}"
+                )
+                return
+            logger.error(
+                f"evaluate_dispatch 调用失败: url={url} attempt={attempt} "
+                f"status_code={resp.status_code} body={resp.text}"
+            )
+        except Exception as e:
+            logger.error(
+                f"evaluate_dispatch 请求异常: url={url} attempt={attempt} error={e}"
+            )
+
+        if attempt < max_attempts:
+            await asyncio.sleep(attempt)
+
+    logger.error(
+        f"evaluate_dispatch 最终失败: url={url} count={len(session_paths)} after_retries=3"
+    )
 
 
 async def evaluate_dispatch_job():
@@ -50,10 +138,7 @@ async def evaluate_dispatch_job():
         if not urls:
             logger.warning("evaluate_dispatch 请求地址未配置，跳过调用")
             return
-        now = datetime.now(timezone.utc)
-        start = datetime.combine(
-            (now - timedelta(days=1)).date(), datetime.min.time(), tzinfo=timezone.utc
-        )
+        start, _ = today_utc_range()
         query = {
             "status": {"$ne": "DELETE"},
             "upload_tos": True,
@@ -65,8 +150,9 @@ async def evaluate_dispatch_job():
             ],
         }
         docs = (
-            await Data.find(query, {"session_path": 1})
+            await Data.find(query)
             .sort("created_at")
+            .project(DataSessionPathProjection)
             .limit(settings.evaluate_per_machine_per_hour * len(urls))
             .to_list()
         )
@@ -76,9 +162,20 @@ async def evaluate_dispatch_job():
         if not session_paths:
             logger.info("evaluate_dispatch 无待处理数据")
             return
-        groups = _split_paths(session_paths, len(urls))
+        prefix_groups = _group_paths_by_day_prefix(session_paths)
+        groups, dropped_groups = _prepare_dispatch_groups(prefix_groups, len(urls))
+        if dropped_groups > 0:
+            logger.info(
+                f"evaluate_dispatch 分组超限，已忽略 {dropped_groups} 组，等待下次任务"
+            )
+
         for idx, group in enumerate(groups):
-            await _post_session_paths(urls[idx], group)
+            url = urls[idx]
+            group_prefix = _extract_day_prefix(group[0]) if group else "unknown"
+            logger.info(
+                f"evaluate_dispatch 分配详情: url={url} prefix={group_prefix} count={len(group)}"
+            )
+            await _post_session_paths(url, group)
             await asyncio.sleep(0)  # 让出事件循环
     except Exception as e:
         logger.error(f"evaluate_dispatch 任务执行失败: {e}")

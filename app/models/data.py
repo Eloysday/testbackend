@@ -85,6 +85,9 @@ class Data(Document):
     urdf_galaxea: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_franka: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
     layout: Optional[str] = Field(
         None, description="单双臂：dual/single", example="dual"
     )

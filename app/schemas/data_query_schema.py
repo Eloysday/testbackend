@@ -57,6 +57,7 @@ class QualityInfo(BaseModel):
     urdf_acone: Optional[str] = None
     urdf_realman: Optional[str] = None
     urdf_galaxea: Optional[str] = None
+    urdf_franka: Optional[str] = None
     baseline0: Optional[str] = None
     merged_status: Optional[str] = None
     left_fusion: Optional[float] = None
