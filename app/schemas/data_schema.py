@@ -45,6 +45,14 @@ class DataUpdate(BaseModel):
     upload_tos: Optional[bool] = Field(
         None, description="是否已上传火山云tos", example="true/false"
     )
+    upload_size_bytes: Optional[int] = Field(
+        None, description="上传大小(字节)", example=10485760
+    )
+    upload_started_at: Optional[datetime] = Field(None, description="开始上传时间")
+    upload_finished_at: Optional[datetime] = Field(None, description="完成上传时间")
+    upload_duration_seconds: Optional[float] = Field(
+        None, description="上传总耗时(秒)", example=12.34
+    )
 
 
 class DataEvaluateUpdate(BaseModel):
@@ -148,4 +156,12 @@ class DataRead(BaseModel):
     )
     upload_tos: Optional[bool] = Field(
         None, description="是否已上传火山云tos", example="true/false"
+    )
+    upload_size_bytes: Optional[int] = Field(
+        None, description="上传大小(字节)", example=10485760
+    )
+    upload_started_at: Optional[datetime] = Field(None, description="开始上传时间")
+    upload_finished_at: Optional[datetime] = Field(None, description="完成上传时间")
+    upload_duration_seconds: Optional[float] = Field(
+        None, description="上传总耗时(秒)", example=12.34
     )

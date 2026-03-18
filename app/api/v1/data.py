@@ -203,12 +203,12 @@ async def get_data_preview(
 
 @router.put(
     "/",
-    summary="修改数据信息",
-    description="修改数据信息。权限要求：`data:add`",
+    summary="数据上传tos后结果回传",
+    description="数据上传tos后结果回传。权限要求：`data:add`",
     response_model=ResponseModel[DataRead],
     dependencies=[Depends(require_permissions("data:add"))],
 )
-async def update_data(
+async def upload_tos_callback_data(
     data: DataUpdate = Body(
         ...,
         description="要修改的数据信息",

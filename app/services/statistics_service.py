@@ -12,6 +12,7 @@ from app.schemas.statistics_schema import (
     TodayAvgDurationInfo,
     PassRateInfo,
     ProjectDataCountInfo,
+    TaskUploadSummaryInfo,
 )
 from datetime import date
 from beanie import PydanticObjectId
@@ -400,3 +401,58 @@ class StatisticsService:
         ]
         results = await Data.aggregate(pipeline).to_list()
         return [ProjectDataCountInfo.model_validate(r) for r in results[:6]]
+
+    @staticmethod
+    async def get_task_upload_summary(
+        out_task_id: str,
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> TaskUploadSummaryInfo:
+        match_stage = {
+            "status": {"$ne": "DELETE"},
+            "out_task_id": out_task_id,
+        }
+        if tenant_id:
+            match_stage["tenant_id"] = tenant_id
+
+        pipeline = [
+            {"$match": match_stage},
+            {
+                "$group": {
+                    "_id": "$out_task_id",
+                    "total_data_count": {"$sum": 1},
+                    "upload_started_at": {"$min": "$upload_started_at"},
+                    "upload_finished_at": {"$max": "$upload_finished_at"},
+                    "total_upload_duration_seconds": {
+                        "$sum": {"$ifNull": ["$upload_duration_seconds", 0]}
+                    },
+                }
+            },
+        ]
+        result = await Data.aggregate(pipeline).to_list()
+        if not result:
+            return TaskUploadSummaryInfo(
+                out_task_id=out_task_id,
+                total_data_count=0,
+                upload_started_at=None,
+                upload_finished_at=None,
+                total_upload_duration_seconds=0.0,
+                upload_window_duration_seconds=0.0,
+            )
+
+        doc = result[0]
+        started_at = doc.get("upload_started_at")
+        finished_at = doc.get("upload_finished_at")
+        window_seconds = 0.0
+        if started_at and finished_at:
+            window_seconds = max((finished_at - started_at).total_seconds(), 0.0)
+
+        return TaskUploadSummaryInfo(
+            out_task_id=out_task_id,
+            total_data_count=doc.get("total_data_count", 0) or 0,
+            upload_started_at=started_at,
+            upload_finished_at=finished_at,
+            total_upload_duration_seconds=float(
+                doc.get("total_upload_duration_seconds", 0) or 0
+            ),
+            upload_window_duration_seconds=float(window_seconds),
+        )
