@@ -30,6 +30,7 @@ class TOSDeliveryUtil:
         access_key: Optional[str] = None,
         secret_key: Optional[str] = None,
         endpoint: str = "",
+        endpoint_public: str = "",
         region: str = "",
         src_bucket: str = "",
         distribute_bucket: str = "",
@@ -44,6 +45,7 @@ class TOSDeliveryUtil:
         self.sk = secret_key or os.getenv("TOS_SK")
         self.region = region
         self.endpoint = endpoint
+        self.endpoint_public = endpoint_public
         self.src_bucket = src_bucket
         self.distribute_bucket = distribute_bucket
         self.cdn_domain = cdn_domain
@@ -55,18 +57,21 @@ class TOSDeliveryUtil:
 
         self._validate_config()
         self.client = self._init_tos_client()
+        self.presign_client = self._init_tos_client(
+            self.endpoint_public or self.endpoint
+        )
 
     def _validate_config(self) -> None:
         if not all([self.ak, self.sk, self.distribute_bucket, self.cdn_domain]):
             raise ValueError("配置不完整！请确保AK/SK、分发桶、CDN域名已配置")
 
-    def _init_tos_client(self) -> tos.TosClientV2:
+    def _init_tos_client(self, endpoint: Optional[str] = None) -> tos.TosClientV2:
         try:
             return tos.TosClientV2(
                 ak=self.ak,
                 sk=self.sk,
                 region=self.region,
-                endpoint=self.endpoint,
+                endpoint=endpoint or self.endpoint,
             )
         except TosClientError as e:
             raise RuntimeError(f"TOS客户端初始化失败：{str(e)}")
@@ -740,7 +745,7 @@ class TOSDeliveryUtil:
     ) -> str:
         """生成签名URL（默认1小时有效期）"""
         try:
-            url = self.client.pre_signed_url(
+            url = self.presign_client.pre_signed_url(
                 HttpMethodType.Http_Method_Get, bucket=bucket, key=key, expires=600
             )
             return url.signed_url
@@ -1000,6 +1005,7 @@ async def tos_transcode_hand_videos_async(data_id: str, session_path: str) -> Di
             cdn_domain=settings.tos_cdn,
             region=settings.tos_region,
             endpoint=settings.tos_endpoint,
+            endpoint_public=settings.tos_endpoint_public,
         )
         return await util.transcode_hand_videos_async(data_id, session_path)
     except Exception as e:

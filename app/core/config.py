@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     tos_dis_bucket: str = "lumos-fastumi-manager-publish"
     tos_cdn: str = "https://delivery.lumosbot.tech"
     tos_region: str = "cn-beijing"
-    tos_endpoint: str = "https://tos-cn-beijing.volces.com"
+    tos_endpoint: str = "https://tos-cn-beijing.ivolces.com"
+    tos_endpoint_public: str = "https://tos-cn-beijing.volces.com"
     evaluate_dispatch_urls: str = ""
     evaluate_per_machine_per_hour: int = 400
 
