@@ -42,6 +42,46 @@ class DataService:
             return "FAIL"
 
     @staticmethod
+    def _parse_datetime_from_path(session_path: str) -> tuple[Optional[datetime], str]:
+        """
+        从 session_path 中尽量解析采集时间，返回 UTC 时间和命中的原始片段。
+        优先匹配:
+        - multi_session_YYYYMMDD_HHMMSS
+        - multi_sessions_YYYYMMDD_HHMMSS
+        其次退化为:
+        - all_raw_data/YYYYMMDD -> 当天 00:00:00（北京时间）转 UTC
+        """
+        if not session_path:
+            return None, ""
+
+        dt_match = re.search(
+            r"multi_sessions?_(\d{8})_(\d{6})", session_path, re.IGNORECASE
+        )
+        if dt_match:
+            raw_value = dt_match.group(0)
+            try:
+                local_dt_str = (
+                    f"{dt_match.group(1)[:4]}-{dt_match.group(1)[4:6]}-{dt_match.group(1)[6:8]}"
+                    f"T{dt_match.group(2)[:2]}:{dt_match.group(2)[2:4]}:{dt_match.group(2)[4:6]}"
+                )
+                dt = parse_datetime_to_utc(local_dt_str)
+                return dt, raw_value
+            except Exception:
+                pass
+
+        date_match = re.search(r"all_raw_data/(\d{8})", session_path, re.IGNORECASE)
+        if date_match:
+            raw_value = date_match.group(0)
+            try:
+                local_date_str = f"{date_match.group(1)[:4]}-{date_match.group(1)[4:6]}-{date_match.group(1)[6:8]}"
+                dt = parse_datetime_to_utc(local_date_str)
+                return dt, raw_value
+            except Exception:
+                pass
+
+        return None, ""
+
+    @staticmethod
     async def create_data(data: DataCreate, email: str) -> DataRead:
         d = data.model_dump(exclude_none=True)
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
