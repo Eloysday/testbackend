@@ -33,11 +33,6 @@ class DataCreate(BaseModel):
         description="采集时间。若传日期时间，必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
         example="2026-03-19T09:21:40.000Z",
     )
-    created_at: Optional[datetime] = Field(
-        None,
-        description="采集时间/上传时间。若传日期时间，必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
-        example="2026-03-19T09:21:40.000Z",
-    )
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001A"
     )

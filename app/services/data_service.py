@@ -131,19 +131,17 @@ class DataService:
                     d["workstation"] = subtask.workstation
                 if "computer_sn" not in d:
                     d["computer_sn"] = subtask.computer_sn
-        # 缺少 created_at 时，尽量从路径推断
-        if "created_at" not in d:
+        # 缺少 collect_at 时，尽量从路径推断采集时间
+        if "collect_at" not in d:
             dt_utc, _ = DataService._parse_datetime_from_path(session_path)
             if dt_utc:
-                d["created_at"] = dt_utc
+                d["collect_at"] = dt_utc
         # 补 evaluate_status
         if "evaluate_status" not in d:
             d["evaluate_status"] = DataService.check_evaluate_status(d.get("arms", []))
         existing = await Data.find_one(Data.session_path == session_path)
         if existing:
             for key, value in d.items():
-                if key == "created_at":
-                    continue
                 setattr(existing, key, value)
             await existing.save()
             return DataRead.model_validate(existing)
