@@ -519,6 +519,7 @@ class DataService:
                 {
                     "data_id": str(d.id),
                     "session_path": d.session_path,
+                    "collect_at": getattr(d, "collect_at", None),
                     "created_at": d.created_at,
                     "out_task_id": getattr(d, "out_task_id", None),
                     "scene_type": getattr(d, "scene_type", None),

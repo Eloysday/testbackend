@@ -17,7 +17,7 @@
 - `size`：每页条数，默认 `5000`，最大 `5000`
 - `task_id_query`：任务外部 ID 列表（对应 `out_task_id`，OR 关系，优先级最高）
 - `keyword_query`：关键字，模糊匹配 `task.name` 或 `task.en_name`（仅在 `task_id_query` 为空时生效）
-- `time_range_query`：时间范围 `[start, end]`，支持 ISO 或 `YYYY-MM-DD`；可只传开始或截止
+- `time_range_query`：时间范围 `[start, end]`。传日期时间时必须使用带时区的 ISO 8601 格式，推荐 `2026-03-19T09:21:40.000Z`；传整天范围时可使用 `YYYY-MM-DD`；可只传开始或截止
 - `urdf_evaluation`：URDF 条件列表（外层 OR，单项内 `urdf_type_query` 是 AND）
 - `arm_type_query`：臂类型列表（`single` / `dual`）
 - `scene_type_query`：场景类型列表
@@ -30,6 +30,7 @@
 
 说明：
 - Body 允许为空，等价于默认查询第一页（`current=1,size=5000`）。
+- `time_range_query` 建议统一传带时区时间；如果传纯日期，则按业务日期处理。
 - 当 `task_type_query` 包含 `PRO` 时，会兼容老数据：匹配 `task_type=PRO` 或字段不存在/为空。
 - 过滤优先级：`task_id_query` 有值时，忽略 `keyword_query`。
 - `keyword_query` 保护：
@@ -79,7 +80,7 @@ curl -X POST "http://192.168.32.64/api/v1/data/query_public?tenant_id=67b6f8d3f9
   -d '{
     "current": 2,
     "size": 1000,
-    "time_range_query": ["2026-03-01", "2026-03-10"]
+    "time_range_query": ["2026-03-19T09:21:40.000Z", "2026-03-19T10:21:40.000Z"]
   }'
 ```
 

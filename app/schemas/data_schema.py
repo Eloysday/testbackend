@@ -28,7 +28,16 @@ class DataCreate(BaseModel):
     )
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
-    created_at: Optional[datetime] = Field(None, description="采集时间/上传时间")
+    collect_at: Optional[datetime] = Field(
+        None,
+        description="采集时间。若传日期时间，必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
+        example="2026-03-19T09:21:40.000Z",
+    )
+    created_at: Optional[datetime] = Field(
+        None,
+        description="采集时间/上传时间。若传日期时间，必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
+        example="2026-03-19T09:21:40.000Z",
+    )
     out_task_id: Optional[str] = Field(
         None, description="外部任务id", example="20251221W001A"
     )
@@ -79,8 +88,16 @@ class DataUpdate(BaseModel):
     upload_size_bytes: Optional[int] = Field(
         None, description="上传大小(字节)", example=10485760
     )
-    upload_started_at: Optional[datetime] = Field(None, description="开始上传时间")
-    upload_finished_at: Optional[datetime] = Field(None, description="完成上传时间")
+    upload_started_at: Optional[datetime] = Field(
+        None,
+        description="开始上传时间。必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
+        example="2026-03-19T09:21:40.000Z",
+    )
+    upload_finished_at: Optional[datetime] = Field(
+        None,
+        description="完成上传时间。必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:41.000Z 或 2026-03-19T17:21:41+08:00",
+        example="2026-03-19T09:21:41.000Z",
+    )
     upload_duration_seconds: Optional[float] = Field(
         None, description="上传总耗时(秒)", example=12.34
     )
@@ -155,7 +172,8 @@ class DataRead(BaseModel):
     computer_sn: Optional[str] = Field(None, description="主机号")
     user: Optional[str] = Field(None, description="采集员邮箱")
     user_name: Optional[str] = Field(None, description="采集员名字")
-    created_at: datetime = Field(..., description="创建时间")
+    collect_at: Optional[datetime] = Field(None, description="采集时间（UTC）")
+    created_at: datetime = Field(..., description="创建时间（UTC）")
     bg: Optional[str] = Field(default="default", description="背景")
     session_path: str = Field(
         ...,
@@ -197,8 +215,12 @@ class DataRead(BaseModel):
     upload_size_bytes: Optional[int] = Field(
         None, description="上传大小(字节)", example=10485760
     )
-    upload_started_at: Optional[datetime] = Field(None, description="开始上传时间")
-    upload_finished_at: Optional[datetime] = Field(None, description="完成上传时间")
+    upload_started_at: Optional[datetime] = Field(
+        None, description="开始上传时间（UTC）"
+    )
+    upload_finished_at: Optional[datetime] = Field(
+        None, description="完成上传时间（UTC）"
+    )
     upload_duration_seconds: Optional[float] = Field(
         None, description="上传总耗时(秒)", example=12.34
     )

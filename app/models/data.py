@@ -30,6 +30,7 @@ class Data(Document):
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    collect_at: Optional[datetime] = Field(None, description="采集时间")
     user: Optional[str] = Field(None, description="采集员邮箱")
     data_type: str = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"

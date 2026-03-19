@@ -33,8 +33,8 @@ class DataQueryRequest(BaseModel):
     )
     time_range_query: Optional[List[str]] = Field(
         None,
-        description="时间范围[start, end]。支持ISO时间或YYYY-MM-DD；可只传起始或截止",
-        example=["2026-03-01", "2026-03-10"],
+        description="时间范围[start, end]。传日期时间时必须使用带时区的 ISO 8601 格式，推荐 2026-03-19T09:21:40.000Z；传整天范围时可使用 YYYY-MM-DD；可只传起始或截止",
+        example=["2026-03-19T09:21:40.000Z", "2026-03-19T10:21:40.000Z"],
     )
     urdf_evaluation: Optional[List[UrdfEvaluationQuery]] = Field(
         None,
@@ -96,6 +96,7 @@ class QualityInfo(BaseModel):
 class DataItem(BaseModel):
     data_id: str = Field(..., description="数据ID")
     session_path: str = Field(..., description="数据会话目录路径")
+    collect_at: Optional[datetime] = Field(None, description="采集时间（UTC）")
     created_at: datetime = Field(..., description="数据创建时间（UTC）")
     out_task_id: Optional[str] = Field(None, description="任务外部ID")
     task_id: Optional[str] = Field(None, description="任务ID")
