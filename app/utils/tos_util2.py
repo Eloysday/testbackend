@@ -673,7 +673,13 @@ class TOSDeliveryUtil:
 
     def _find_hand_videos(self, session_path: str) -> Dict[str, str]:
         """
-        查找左右手视频文件
+        查找视频文件。
+        优先匹配双手目录:
+        - session_path/left_hand_*/RGB_Images/*.mp4
+        - session_path/right_hand_*/RGB_Images/*.mp4
+        若未命中，则兼容单手目录:
+        - session_path/RGB_Images/*.mp4
+
         返回: {"left": "key", "right": "key"} 或其中之一
         """
         videos = {}
@@ -697,6 +703,38 @@ class TOSDeliveryUtil:
 
             except Exception as e:
                 logger.warning(f"查找{hand}视频失败: {e}")
+
+        if videos:
+            return videos
+
+        # 兼容单手任务：视频直接位于 session_path/RGB_Images 下
+        single_prefix = f"{session_prefix}RGB_Images/"
+        try:
+            resp = self.client.list_objects(
+                bucket=self.src_bucket,
+                prefix=single_prefix,
+                max_keys=1000,
+                delimiter="",
+            )
+            for obj in resp.contents:
+                if not obj.key.endswith(".mp4"):
+                    continue
+                key_lower = obj.key.lower()
+                if "right" in key_lower:
+                    videos["right"] = obj.key
+                    logger.info(f"发现单手视频(按right识别): {obj.key}")
+                elif "left" in key_lower:
+                    videos["left"] = obj.key
+                    logger.info(f"发现单手视频(按left识别): {obj.key}")
+                elif "left" not in videos:
+                    # 单手历史数据通常只有一个视频，默认映射到 left
+                    videos["left"] = obj.key
+                    logger.info(f"发现单手视频(默认left): {obj.key}")
+
+                if "left" in videos and "right" in videos:
+                    break
+        except Exception as e:
+            logger.warning(f"查找单手视频失败: {e}")
 
         return videos
 
