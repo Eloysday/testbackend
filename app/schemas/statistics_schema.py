@@ -60,6 +60,9 @@ class ProjectDataCountInfo(BaseModel):
 class TaskUploadSummaryInfo(BaseModel):
     out_task_id: str = Field(..., description="任务外部ID")
     total_data_count: int = Field(..., description="任务当前总数据量", example=1000)
+    total_upload_size_bytes: int = Field(
+        ..., description="所有数据上传总大小(字节)", example=104857600
+    )
     upload_started_at: Optional[datetime] = Field(None, description="最早开始上传时间")
     upload_finished_at: Optional[datetime] = Field(None, description="最晚完成上传时间")
     total_upload_duration_seconds: float = Field(

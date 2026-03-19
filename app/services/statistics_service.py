@@ -420,6 +420,9 @@ class StatisticsService:
                 "$group": {
                     "_id": "$out_task_id",
                     "total_data_count": {"$sum": 1},
+                    "total_upload_size_bytes": {
+                        "$sum": {"$ifNull": ["$upload_size_bytes", 0]}
+                    },
                     "upload_started_at": {"$min": "$upload_started_at"},
                     "upload_finished_at": {"$max": "$upload_finished_at"},
                     "total_upload_duration_seconds": {
@@ -433,6 +436,7 @@ class StatisticsService:
             return TaskUploadSummaryInfo(
                 out_task_id=out_task_id,
                 total_data_count=0,
+                total_upload_size_bytes=0,
                 upload_started_at=None,
                 upload_finished_at=None,
                 total_upload_duration_seconds=0.0,
@@ -449,6 +453,7 @@ class StatisticsService:
         return TaskUploadSummaryInfo(
             out_task_id=out_task_id,
             total_data_count=doc.get("total_data_count", 0) or 0,
+            total_upload_size_bytes=doc.get("total_upload_size_bytes", 0) or 0,
             upload_started_at=started_at,
             upload_finished_at=finished_at,
             total_upload_duration_seconds=float(
