@@ -61,7 +61,7 @@ def _prepare_dispatch_groups(
 ) -> tuple[List[List[str]], int]:
     """
     Dispatch rule:
-    1) groups > urls: only keep first `url_count` groups, extra groups wait next run.
+    1) groups > urls: keep the largest `url_count` groups, smaller groups wait next run.
     2) groups < urls: split existing groups (same prefix within each group) to use more urls.
     """
     if url_count <= 0:
@@ -74,7 +74,7 @@ def _prepare_dispatch_groups(
 
     if len(groups) > url_count:
         dropped = len(groups) - url_count
-        groups = groups[:url_count]
+        groups = sorted(groups, key=len, reverse=True)[:url_count]
         return groups, dropped
 
     while len(groups) < url_count:
