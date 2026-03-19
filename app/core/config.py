@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     tos_region: str = "cn-beijing"
     tos_endpoint: str = "https://tos-cn-beijing.ivolces.com"
     tos_endpoint_public: str = "https://tos-cn-beijing.volces.com"
-    evaluate_dispatch_urls: str = ""
+    evaluate_dispatch_urls: str = "http://192.168.65.86:2870/evaluate"
     evaluate_per_machine_per_hour: int = 400
 
     class Config:
