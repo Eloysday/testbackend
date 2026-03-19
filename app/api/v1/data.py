@@ -166,10 +166,12 @@ async def get_data(
     response_model=ResponseModel[DataQueryResponse],
 )
 async def query_public_data(
-    params: DataQueryRequest = Body(..., description="查询条件"),
-    tenant_id: PydanticObjectId = Query(..., description="租户ID"),
+    params: Optional[DataQueryRequest] = Body(None, description="查询条件"),
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID(可选)"),
 ):
     try:
+        if params is None:
+            params = DataQueryRequest()
         result = await DataService.query_public_data(tenant_id, params)
         return ResponseModel.ok(result)
     except HTTPException as e:

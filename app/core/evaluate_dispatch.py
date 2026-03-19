@@ -15,7 +15,7 @@ class DataSessionPathProjection(BaseModel):
 
 
 def _extract_day_prefix(session_path: str) -> str:
-    match = re.match(r"^(all_raw_data/\d{8})/", session_path)
+    match = re.match(r"^(all_raw_data/\d{8}/[^/]+)/", session_path)
     if match:
         return match.group(1)
     return "unknown"
@@ -110,14 +110,18 @@ async def _post_session_paths(url: str, session_paths: List[str]) -> None:
                     url,
                     json={"session_paths": session_paths},
                 )
+            resp_text = (resp.text or "").replace("\n", " ").strip()
+            if len(resp_text) > 1000:
+                resp_text = resp_text[:1000] + "...(truncated)"
             if resp.status_code < 400:
                 logger.info(
-                    f"evaluate_dispatch 调用成功: url={url} count={len(session_paths)} attempt={attempt}"
+                    f"evaluate_dispatch 调用成功: url={url} count={len(session_paths)} "
+                    f"attempt={attempt} status_code={resp.status_code} body={resp_text}"
                 )
                 return
             logger.error(
                 f"evaluate_dispatch 调用失败: url={url} attempt={attempt} "
-                f"status_code={resp.status_code} body={resp.text}"
+                f"status_code={resp.status_code} body={resp_text}"
             )
         except Exception as e:
             logger.error(
@@ -171,10 +175,6 @@ async def evaluate_dispatch_job():
 
         for idx, group in enumerate(groups):
             url = urls[idx]
-            group_prefix = _extract_day_prefix(group[0]) if group else "unknown"
-            logger.info(
-                f"evaluate_dispatch 分配详情: url={url} prefix={group_prefix} count={len(group)}"
-            )
             await _post_session_paths(url, group)
             await asyncio.sleep(0)  # 让出事件循环
     except Exception as e:

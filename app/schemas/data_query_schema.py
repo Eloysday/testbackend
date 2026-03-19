@@ -5,86 +5,115 @@ from pydantic import BaseModel, Field
 
 class UrdfEvaluationQuery(BaseModel):
     urdf_type_query: List[str] = Field(
-        ..., description="URDF类型列表", example=["acone", "realman"]
+        ...,
+        description="URDF类型列表，可选：acone、realman、galaxea、franka",
+        example=["acone", "realman"],
     )
-    passed: bool = Field(..., description="是否通过", example=True)
+    passed: bool = Field(
+        ...,
+        description="是否通过。true=对应URDF字段必须为PASS，false=对应URDF字段非PASS",
+        example=True,
+    )
 
 
 class DataQueryRequest(BaseModel):
-    task_id_query: List[str] = Field(
-        ...,
-        description="任务ID列表(OR关系)",
+    current: int = Field(1, ge=1, description="页码，从1开始", example=1)
+    size: int = Field(
+        5000, ge=1, le=5000, description="每页条数，最大5000，超出会被限制", example=500
+    )
+    keyword_query: Optional[str] = Field(
+        None,
+        description="关键字，模糊匹配task.name/task.en_name（仅task_id_query为空时生效，至少2个字符）",
+        example="Put_the_items",
+    )
+    task_id_query: Optional[List[str]] = Field(
+        None,
+        description="任务外部ID列表（匹配data.out_task_id，OR关系，优先级高于keyword_query）",
         example=["20260303O043", "20260313O056Aa"],
     )
     time_range_query: Optional[List[str]] = Field(
-        None, description="时间范围[开始,结束]，ISO或YYYY-MM-DD", example="2026-03-01"
+        None,
+        description="时间范围[start, end]。支持ISO时间或YYYY-MM-DD；可只传起始或截止",
+        example=["2026-03-01", "2026-03-10"],
     )
     urdf_evaluation: Optional[List[UrdfEvaluationQuery]] = Field(
-        None, description="URDF筛选条件(OR关系)", example="2026-03-10"
+        None,
+        description="URDF组合筛选。外层数组OR，单项内urdf_type_query是AND",
+        example=[{"urdf_type_query": ["acone", "realman"], "passed": True}],
     )
     arm_type_query: Optional[List[str]] = Field(
-        None, description="臂类型筛选(single/dual)", example=["dual"]
+        None, description="臂类型筛选（single/dual）", example=["dual"]
     )
     scene_type_query: Optional[List[str]] = Field(
-        None, description="场景筛选", example=["W"]
+        None, description="场景类型筛选（OR关系）", example=["W"]
     )
     task_type_query: Optional[List[str]] = Field(
-        None, description="任务类型筛选(PRO/GO)", example=["PRO"]
+        None,
+        description="任务类型筛选（PRO/GO）。当包含PRO时会兼容旧数据的空task_type",
+        example=["PRO"],
     )
     evaluate_status_query: Optional[List[str]] = Field(
-        None, description="评估结果筛选(PASS/FAIL/UNKNOW)", example=["PASS"]
+        None, description="评估结果筛选（PASS/FAIL/UNKNOW）", example=["PASS"]
     )
 
 
 class Metadata(BaseModel):
-    generated_at: datetime
-    query_params: dict
-    api_version: Optional[str] = None
+    generated_at: datetime = Field(..., description="服务端生成响应时间（UTC）")
+    query_params: dict = Field(..., description="服务端实际生效的查询参数")
+    api_version: Optional[str] = Field(None, description="接口版本号")
 
 
 class Summary(BaseModel):
-    total_records: int
-    evaluate_distribution: Dict[str, int]
-    urdf_distribution: Dict[str, int]
-    arm_distribution: Optional[Dict[str, int]] = None
-    time_range: Optional[List[str]] = None
+    total_records: int = Field(..., description="符合条件的总记录数（非当前页条数）")
+    evaluate_distribution: Dict[str, int] = Field(
+        ..., description="当前页数据的评估结果分布统计"
+    )
+    urdf_distribution: Dict[str, int] = Field(
+        ..., description="当前页数据中各URDF为PASS的计数"
+    )
+    arm_distribution: Optional[Dict[str, int]] = Field(
+        None, description="当前页数据的臂类型分布"
+    )
+    time_range: Optional[List[str]] = Field(
+        None, description="当前页数据的created_at范围[start, end]（ISO字符串）"
+    )
 
 
 class QualityInfo(BaseModel):
-    evaluate_status: Optional[str] = None
-    baseline1: Optional[str] = None
-    baseline1_bad_reason: Optional[str] = None
-    urdf_acone: Optional[str] = None
-    urdf_realman: Optional[str] = None
-    urdf_galaxea: Optional[str] = None
-    urdf_franka: Optional[str] = None
-    baseline0: Optional[str] = None
-    merged_status: Optional[str] = None
-    left_fusion: Optional[float] = None
-    right_fusion: Optional[float] = None
+    evaluate_status: Optional[str] = Field(None, description="总评估结果")
+    baseline1: Optional[str] = Field(None, description="离线评估结果")
+    baseline1_bad_reason: Optional[str] = Field(None, description="离线评估失败原因")
+    urdf_acone: Optional[str] = Field(None, description="URDF Acone评估结果")
+    urdf_realman: Optional[str] = Field(None, description="URDF Realman评估结果")
+    urdf_galaxea: Optional[str] = Field(None, description="URDF Galaxea评估结果")
+    urdf_franka: Optional[str] = Field(None, description="URDF Franka评估结果")
+    baseline0: Optional[str] = Field(None, description="即时评估结果")
+    merged_status: Optional[str] = Field(None, description="融合结果")
+    left_fusion: Optional[float] = Field(None, description="左臂融合分数")
+    right_fusion: Optional[float] = Field(None, description="右臂融合分数")
 
 
 class DataItem(BaseModel):
-    data_id: str
-    session_path: str
-    created_at: datetime
-    out_task_id: Optional[str] = None
-    task_id: Optional[str] = None
-    project_id: Optional[str] = None
-    scene_type: Optional[str] = None
-    task_type: Optional[str] = None
-    user: Optional[str] = None
-    data_type: Optional[str] = None
-    workstation: Optional[str] = None
-    computer_sn: Optional[str] = None
-    bg: Optional[str] = None
-    duration: Optional[int] = None
-    upload_tos: Optional[bool] = None
-    arm_type: Optional[str] = None
-    quality_info: QualityInfo
+    data_id: str = Field(..., description="数据ID")
+    session_path: str = Field(..., description="数据会话目录路径")
+    created_at: datetime = Field(..., description="数据创建时间（UTC）")
+    out_task_id: Optional[str] = Field(None, description="任务外部ID")
+    task_id: Optional[str] = Field(None, description="任务ID")
+    project_id: Optional[str] = Field(None, description="项目ID")
+    scene_type: Optional[str] = Field(None, description="场景类型")
+    task_type: Optional[str] = Field(None, description="任务类型（PRO/GO）")
+    user: Optional[str] = Field(None, description="采集员账号（邮箱）")
+    data_type: Optional[str] = Field(None, description="数据类型")
+    workstation: Optional[str] = Field(None, description="工位")
+    computer_sn: Optional[str] = Field(None, description="主机SN")
+    bg: Optional[str] = Field(None, description="背景标识")
+    duration: Optional[int] = Field(None, description="时长（秒）")
+    upload_tos: Optional[bool] = Field(None, description="是否已上传TOS")
+    arm_type: Optional[str] = Field(None, description="臂类型（single/dual）")
+    quality_info: QualityInfo = Field(..., description="质量评估信息")
 
 
 class DataQueryResponse(BaseModel):
-    metadata: Metadata
-    summary: Summary
-    data_items: List[DataItem]
+    metadata: Metadata = Field(..., description="元信息")
+    summary: Summary = Field(..., description="汇总统计")
+    data_items: List[DataItem] = Field(..., description="当前页数据列表")

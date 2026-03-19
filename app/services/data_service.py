@@ -376,13 +376,46 @@ class DataService:
 
     @staticmethod
     async def query_public_data(
-        tenant_id: PydanticObjectId, params: DataQueryRequest
+        tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> DataQueryResponse:
-        query: Dict[str, Any] = {"tenant_id": tenant_id, "status": {"$ne": "DELETE"}}
+        query: Dict[str, Any] = {"status": {"$ne": "DELETE"}}
+        if tenant_id:
+            query["tenant_id"] = tenant_id
+        current = max(getattr(params, "current", 1), 1)
+        size = min(max(getattr(params, "size", 5000), 1), 5000)
 
         task_ids = params.task_id_query or []
         if task_ids:
             query["out_task_id"] = {"$in": task_ids}
+        else:
+            keyword = (getattr(params, "keyword_query", None) or "").strip()
+            if keyword:
+                if len(keyword) < 2:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="keyword_query 至少需要 2 个字符",
+                    )
+                task_query: Dict[str, Any] = {
+                    "status": {"$ne": "DELETE"},
+                    "$or": [
+                        {"name": {"$regex": keyword, "$options": "i"}},
+                        {"en_name": {"$regex": keyword, "$options": "i"}},
+                    ],
+                }
+                if tenant_id:
+                    task_query["tenant_id"] = tenant_id
+                matched_tasks = await Task.find(task_query).limit(2000).to_list()
+                matched_out_task_ids = list(
+                    {
+                        t.out_task_id
+                        for t in matched_tasks
+                        if getattr(t, "out_task_id", None)
+                    }
+                )
+                if not matched_out_task_ids:
+                    query["out_task_id"] = {"$in": ["__NO_MATCH__"]}
+                else:
+                    query["out_task_id"] = {"$in": matched_out_task_ids}
 
         if params.time_range_query and len(params.time_range_query) == 2:
             start = parse_datetime_to_utc(params.time_range_query[0])
@@ -440,9 +473,14 @@ class DataService:
             if or_conditions:
                 query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
 
-        docs = await Data.find(query).to_list()
-
-        total_records = len(docs)
+        total_records = await Data.find(query).count()
+        docs = (
+            await Data.find(query)
+            .sort("-created_at")
+            .skip(size * (current - 1))
+            .limit(size)
+            .to_list()
+        )
         urdf_distribution: Dict[str, int] = {
             "acone": 0,
             "realman": 0,
@@ -483,17 +521,8 @@ class DataService:
                     "session_path": d.session_path,
                     "created_at": d.created_at,
                     "out_task_id": getattr(d, "out_task_id", None),
-                    "task_id": str(d.task_id) if d.task_id else None,
-                    "project_id": str(d.project_id) if d.project_id else None,
                     "scene_type": getattr(d, "scene_type", None),
                     "task_type": getattr(d, "task_type", None),
-                    "user": getattr(d, "user", None),
-                    "data_type": getattr(d, "data_type", None),
-                    "workstation": getattr(d, "workstation", None),
-                    "computer_sn": getattr(d, "computer_sn", None),
-                    "bg": getattr(d, "bg", None),
-                    "duration": getattr(d, "duration", None),
-                    "upload_tos": getattr(d, "upload_tos", None),
                     "arm_type": getattr(d, "layout", None),
                     "quality_info": {
                         "evaluate_status": getattr(d, "evaluate_status", None),
@@ -523,7 +552,11 @@ class DataService:
         return DataQueryResponse(
             metadata={
                 "generated_at": datetime.now(timezone.utc),
-                "query_params": params.model_dump(),
+                "query_params": {
+                    **params.model_dump(),
+                    "current": current,
+                    "size": size,
+                },
                 "api_version": "1.0.0",
             },
             summary={
