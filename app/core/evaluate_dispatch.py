@@ -148,9 +148,9 @@ async def evaluate_dispatch_job():
             "upload_tos": True,
             "created_at": {"$gte": start},
             "$or": [
-                {"urdf_acone": {"$exists": False}},
-                {"urdf_acone": None},
-                {"urdf_acone": ""},
+                {"baseline1": {"$exists": False}},
+                {"baseline1": None},
+                {"baseline1": ""},
             ],
         }
         docs = (

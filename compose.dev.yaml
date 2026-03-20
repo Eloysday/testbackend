@@ -16,7 +16,7 @@ services:
       - app-net
 
   mongo:
-    image: docker.1ms.run/mongo:8.2.2
+    image: docker.1ms.run/library/mongo:8.2.2
     restart: unless-stopped
     volumes:
       - mongo-data:/data/db
