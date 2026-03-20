@@ -1,5 +1,6 @@
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
+from apscheduler.triggers.cron import CronTrigger
 from app.core.delivery_archive import delivery_archive_job
 from app.core.evaluate_dispatch import evaluate_dispatch_job
 from app.core.logging_config import logger
@@ -21,7 +22,7 @@ def start_scheduler():
     )
     scheduler.add_job(
         evaluate_dispatch_job,
-        trigger=IntervalTrigger(hours=1),
+        trigger=CronTrigger(minute=0),
         id="evaluate_dispatch",
         name="Evaluate任务",
         replace_existing=True,
