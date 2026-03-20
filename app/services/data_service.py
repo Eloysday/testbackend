@@ -94,7 +94,9 @@ class DataService:
                 datestr = match.group(1)
                 d["session_path"] = "all_raw_data/" + datestr + "/" + d["session_path"]
             else:
-                logger.error("Date not found in the expected format.")
+                logger.error(
+                    f"Date not found in the expected format. {d['session_path']}"
+                )
         existing = await Data.find_one(Data.session_path == d["session_path"])
         if existing:
             return DataRead.model_validate(existing)

@@ -1,36 +1,22 @@
 import asyncio
-import re
-from typing import Dict, List
+from datetime import datetime, timezone
+from typing import List
 
 import httpx
-from pydantic import BaseModel
 from app.core.config import settings
 from app.core.logging_config import logger
 from app.models.data import Data
-from app.utils.utc_util import today_utc_range
 
 
-class DataSessionPathProjection(BaseModel):
-    session_path: str
+EVALUATE_DISPATCH_CUTOFF = datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)
 
 
 def _extract_day_prefix(session_path: str) -> str:
-    match = re.match(r"^(all_raw_data/\d{8}/[^/]+)/", session_path)
-    if match:
-        return match.group(1)
+    parts = (session_path or "").split("/")
+    if len(parts) >= 3 and parts[0] == "all_raw_data":
+        return "/".join(parts[:3])
+    logger.warning(f"invalid session_path {session_path}")
     return "unknown"
-
-
-def _group_paths_by_day_prefix(paths: List[str]) -> List[List[str]]:
-    buckets: Dict[str, List[str]] = {}
-    ordered_prefixes: List[str] = []
-    for path in paths:
-        prefix = _extract_day_prefix(path)
-        if prefix not in buckets:
-            buckets[prefix] = []
-            ordered_prefixes.append(prefix)
-        buckets[prefix].append(path)
-    return [buckets[prefix] for prefix in ordered_prefixes]
 
 
 def _split_largest_group(groups: List[List[str]]) -> bool:
@@ -92,6 +78,87 @@ def _get_dispatch_urls() -> List[str]:
     return []
 
 
+async def _load_grouped_session_paths() -> List[List[str]]:
+    query = {
+        "status": {"$ne": "DELETE"},
+        "session_path": {"$regex": r"^all_raw_data/"},
+        "upload_tos": True,
+        "created_at": {"$gte": EVALUATE_DISPATCH_CUTOFF},
+        "$or": [
+            {"baseline1": {"$exists": False}},
+            {"baseline1": None},
+            {"baseline1": ""},
+        ],
+    }
+    pipeline = [
+        {"$match": query},
+        {"$sort": {"created_at": 1}},
+        {
+            "$project": {
+                "_id": 0,
+                "session_path": 1,
+                "created_at": 1,
+                "prefix": {
+                    "$let": {
+                        "vars": {"parts": {"$split": ["$session_path", "/"]}},
+                        "in": {
+                            "$cond": [
+                                {
+                                    "$and": [
+                                        {"$gte": [{"$size": "$$parts"}, 3]},
+                                        {
+                                            "$eq": [
+                                                {"$arrayElemAt": ["$$parts", 0]},
+                                                "all_raw_data",
+                                            ]
+                                        },
+                                    ]
+                                },
+                                {
+                                    "$concat": [
+                                        {"$arrayElemAt": ["$$parts", 0]},
+                                        "/",
+                                        {"$arrayElemAt": ["$$parts", 1]},
+                                        "/",
+                                        {"$arrayElemAt": ["$$parts", 2]},
+                                    ]
+                                },
+                                "unknown",
+                            ]
+                        },
+                    }
+                },
+            }
+        },
+        {
+            "$group": {
+                "_id": "$prefix",
+                "session_paths": {"$push": "$session_path"},
+                "count": {"$sum": 1},
+                "first_created_at": {"$first": "$created_at"},
+            }
+        },
+        {"$sort": {"count": -1, "first_created_at": 1}},
+    ]
+    grouped_docs = await Data.aggregate(pipeline).to_list()
+    return [doc["session_paths"] for doc in grouped_docs if doc.get("session_paths")]
+
+
+def _enforce_group_limit(
+    groups: List[List[str]], per_group_limit: int
+) -> tuple[List[List[str]], int]:
+    if per_group_limit <= 0:
+        dropped = sum(len(group) for group in groups)
+        return [[] for _ in groups], dropped
+
+    trimmed_groups: List[List[str]] = []
+    dropped_count = 0
+    for group in groups:
+        trimmed_groups.append(group[:per_group_limit])
+        dropped_count += max(0, len(group) - per_group_limit)
+    return trimmed_groups, dropped_count
+
+
 async def _post_session_paths(url: str, session_paths: List[str]) -> None:
     if not session_paths:
         return
@@ -142,38 +209,27 @@ async def evaluate_dispatch_job():
         if not urls:
             logger.warning("evaluate_dispatch 请求地址未配置，跳过调用")
             return
-        start, _ = today_utc_range()
-        query = {
-            "status": {"$ne": "DELETE"},
-            "upload_tos": True,
-            "created_at": {"$gte": start},
-            "$or": [
-                {"baseline1": {"$exists": False}},
-                {"baseline1": None},
-                {"baseline1": ""},
-            ],
-        }
-        docs = (
-            await Data.find(query)
-            .sort("created_at")
-            .project(DataSessionPathProjection)
-            .limit(settings.evaluate_per_machine_per_hour * len(urls))
-            .to_list()
-        )
-        session_paths = [
-            d.session_path for d in docs if getattr(d, "session_path", None)
-        ]
-        if not session_paths:
+        prefix_groups = await _load_grouped_session_paths()
+        if not prefix_groups:
             logger.info("evaluate_dispatch 无待处理数据")
             return
-        prefix_groups = _group_paths_by_day_prefix(session_paths)
         groups, dropped_groups = _prepare_dispatch_groups(prefix_groups, len(urls))
         if dropped_groups > 0:
             logger.info(
                 f"evaluate_dispatch 分组超限，已忽略 {dropped_groups} 组，等待下次任务"
             )
+        groups, dropped_paths = _enforce_group_limit(
+            groups, settings.evaluate_per_machine_per_hour
+        )
+        if dropped_paths > 0:
+            logger.info(
+                f"evaluate_dispatch 单机上限 {settings.evaluate_per_machine_per_hour} 条，"
+                f"已延后 {dropped_paths} 条到下次任务"
+            )
 
         for idx, group in enumerate(groups):
+            if not group:
+                continue
             url = urls[idx]
             await _post_session_paths(url, group)
             await asyncio.sleep(0)  # 让出事件循环
