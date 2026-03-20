@@ -72,6 +72,9 @@ class Data(Document):
     baseline1: Optional[str] = Field(
         None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
     )
+    baseline1_version: Optional[str] = Field(
+        None, description="离线评估版本号", example="v1.0.0"
+    )
     baseline1_bad_reason: Optional[str] = Field(
         None,
         description="离线评估没过的原因",
@@ -94,6 +97,9 @@ class Data(Document):
     )
     baseline0: Optional[str] = Field(
         None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_version: Optional[str] = Field(
+        None, description="即时评估版本号", example="v1.0.0"
     )
     merged_status: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"

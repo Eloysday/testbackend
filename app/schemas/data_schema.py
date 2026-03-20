@@ -41,6 +41,9 @@ class DataCreate(BaseModel):
     baseline1: Optional[str] = Field(
         None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
     )
+    baseline1_version: Optional[str] = Field(
+        None, description="离线评估版本号", example="v1.0.0"
+    )
     baseline1_bad_reason: Optional[str] = Field(
         None,
         description="离线评估没过的原因",
@@ -63,6 +66,9 @@ class DataCreate(BaseModel):
     )
     baseline0: Optional[str] = Field(
         None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_version: Optional[str] = Field(
+        None, description="即时评估版本号", example="v1.0.0"
     )
     merged_status: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
@@ -112,6 +118,9 @@ class DataEvaluateUpdate(BaseModel):
     baseline1: Optional[str] = Field(
         None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
     )
+    baseline1_version: Optional[str] = Field(
+        None, description="离线评估版本号", example="v1.0.0"
+    )
     baseline1_bad_reason: Optional[str] = Field(
         None,
         description="离线评估没过的原因",
@@ -134,6 +143,9 @@ class DataEvaluateUpdate(BaseModel):
     )
     baseline0: Optional[str] = Field(
         None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_version: Optional[str] = Field(
+        None, description="即时评估版本号", example="v1.0.0"
     )
     merged_status: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
@@ -219,3 +231,25 @@ class DataRead(BaseModel):
     upload_duration_seconds: Optional[float] = Field(
         None, description="上传总耗时(秒)", example=12.34
     )
+    baseline1: Optional[str] = Field(
+        None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline1_version: Optional[str] = Field(
+        None, description="离线评估版本号", example="v1.0.0"
+    )
+    baseline1_bad_reason: Optional[str] = Field(
+        None,
+        description="离线评估没过的原因",
+        example="VideoQuality-video_path:,Frequency_Consistency,FilterBadData_IntraArmPair",
+    )
+    baseline0: Optional[str] = Field(
+        None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_version: Optional[str] = Field(
+        None, description="即时评估版本号", example="v1.0.0"
+    )
+    merged_status: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    left_fusion: Optional[float] = Field(None, description="", example=100.0)
+    right_fusion: Optional[float] = Field(None, description="", example=100.0)

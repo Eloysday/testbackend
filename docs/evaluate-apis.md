@@ -50,12 +50,14 @@
   "session_path": "all_raw_data/20260310/task_xxx/background_01/multi_session_20260310/session_000001",
   "evaluate_status": "PASS",
   "baseline1": "PASS",
+  "baseline1_version": "v1.0.0",
   "baseline1_bad_reason": "",
   "urdf_acone": "PASS",
   "urdf_realman": "PASS",
   "urdf_galaxea": "PASS",
   "layout": "dual",
-  "baseline0": "PASS"
+  "baseline0": "PASS",
+  "baseline0_version": "v1.0.0"
 }
 ```
 
@@ -63,14 +65,15 @@
 - `session_path`: `string`，数据唯一定位路径（必填）
 - `evaluate_status`: `string`，总评估结果（PASS / FAIL / UNKNOW）
 - `baseline1`: `string`，离线评估结果（PASS / FAIL / UNKNOW）
+- `baseline1_version`: `string`，离线评估版本号
 - `baseline1_bad_reason`: `string`，离线评估失败原因
 - `urdf_acone`: `string`，URDF AcOne 评估结果（PASS / FAIL / UNKNOW）
 - `urdf_realman`: `string`，URDF Realman 评估结果（PASS / FAIL / UNKNOW）
 - `urdf_galaxea`: `string`，URDF Galaxea 评估结果（PASS / FAIL / UNKNOW）
 - `layout`: `string`，单双臂（dual / single）
 - `baseline0`: `string`，即时评估结果（PASS / FAIL / UNKNOW）
+- `baseline0_version`: `string`，即时评估版本号
 
 **响应**
 - 成功：返回更新后的 Data 记录
 - 失败：返回错误信息
-

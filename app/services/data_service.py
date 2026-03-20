@@ -566,6 +566,7 @@ class DataService:
                     "quality_info": {
                         "evaluate_status": getattr(d, "evaluate_status", None),
                         "baseline1": getattr(d, "baseline1", None),
+                        "baseline1_version": getattr(d, "baseline1_version", None),
                         "baseline1_bad_reason": getattr(
                             d, "baseline1_bad_reason", None
                         ),
@@ -574,6 +575,7 @@ class DataService:
                         "urdf_galaxea": getattr(d, "urdf_galaxea", None),
                         "urdf_franka": getattr(d, "urdf_franka", None),
                         "baseline0": getattr(d, "baseline0", None),
+                        "baseline0_version": getattr(d, "baseline0_version", None),
                         "merged_status": getattr(d, "merged_status", None),
                         "left_fusion": getattr(d, "left_fusion", None),
                         "right_fusion": getattr(d, "right_fusion", None),

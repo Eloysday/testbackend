@@ -106,6 +106,7 @@ curl -X POST "http://192.168.32.64/api/v1/data/query_public?tenant_id=67b6f8d3f9
       {
         "data_id": "67d91d2f3b8c5f7c2a123456",
         "session_path": "all_raw_data/20260310/task_xxx/background/multi_session_20260310/session_000001",
+        "collect_at": "2026-03-10T07:58:00+00:00",
         "created_at": "2026-03-10T08:00:00+00:00",
         "out_task_id": "20260303O043",
         "scene_type": "W",
@@ -114,12 +115,14 @@ curl -X POST "http://192.168.32.64/api/v1/data/query_public?tenant_id=67b6f8d3f9
         "quality_info": {
           "evaluate_status": "PASS",
           "baseline1": "PASS",
+          "baseline1_version": "v1.0.0",
           "baseline1_bad_reason": null,
           "urdf_acone": "PASS",
           "urdf_realman": "PASS",
           "urdf_galaxea": "UNKNOW",
           "urdf_franka": null,
           "baseline0": "PASS",
+          "baseline0_version": "v1.0.0",
           "merged_status": "PASS",
           "left_fusion": 98.5,
           "right_fusion": 97.9
@@ -138,7 +141,10 @@ curl -X POST "http://192.168.32.64/api/v1/data/query_public?tenant_id=67b6f8d3f9
 - `summary.urdf_distribution`：当前页中各 URDF=`PASS` 的计数
 - `summary.arm_distribution`：当前页臂类型分布
 - `summary.time_range`：当前页 `created_at` 范围
+- `data_items[].collect_at`：业务采集时间（UTC）
 - `data_items[].quality_info`：该条数据的质量评估详情
+- `data_items[].quality_info.baseline0_version`：即时评估版本号
+- `data_items[].quality_info.baseline1_version`：离线评估版本号
 
 ## 错误码说明
 - `400`：业务参数错误（例如 `keyword_query` 少于 2 个字符）
