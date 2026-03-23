@@ -17,19 +17,6 @@ class UrdfEvaluationQuery(BaseModel):
 
 
 class DataQueryRequest(BaseModel):
-    current: int = Field(
-        1,
-        ge=1,
-        description="保留兼容字段，异步导出模式下忽略",
-        example=1,
-    )
-    size: int = Field(
-        5000,
-        ge=1,
-        le=5000,
-        description="保留兼容字段，异步导出模式下忽略",
-        example=500,
-    )
     keyword_query: Optional[str] = Field(
         None,
         description="关键字，模糊匹配task.name/task.en_name（仅task_id_query为空时生效，至少2个字符）",

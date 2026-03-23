@@ -25,8 +25,6 @@
 - `tenant_id`（可选）：组织 ID
 
 ### Body（JSON，可为空）
-- `current`：保留兼容字段，异步导出模式下忽略
-- `size`：保留兼容字段，异步导出模式下忽略
 - `task_id_query`：任务外部 ID 列表（对应 `out_task_id`，OR 关系，优先级最高）
 - `keyword_query`：关键字，模糊匹配 `task.name` 或 `task.en_name`（仅在 `task_id_query` 为空时生效）
 - `time_range_query`：时间范围 `[start, end]`。传日期时间时必须使用带时区的 ISO 8601 格式，推荐 `2026-03-19T09:21:40.000Z`；传整天范围时可使用 `YYYY-MM-DD`；可只传开始或截止
