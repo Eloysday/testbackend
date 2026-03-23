@@ -98,6 +98,7 @@ class QualityInfo(BaseModel):
 class DataItem(BaseModel):
     data_id: str = Field(..., description="数据ID")
     session_path: str = Field(..., description="数据会话目录路径")
+    tos_bucket: Optional[str] = Field(None, description="数据所在桶名")
     collect_at: Optional[datetime] = Field(None, description="采集时间（UTC）")
     created_at: datetime = Field(..., description="数据创建时间（UTC）")
     out_task_id: Optional[str] = Field(None, description="任务外部ID")
