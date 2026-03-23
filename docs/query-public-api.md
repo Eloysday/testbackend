@@ -100,6 +100,8 @@ curl -X POST "http://192.168.32.64/api/v1/data/query_public?tenant_id=67b6f8d3f9
 }
 ```
 
+示例文件：tos://lumos-fastumi-manager-publish/delivery/query_public_exports/20260323/query_public_20260323T132423Z_f8badbee39364482a4a99175687288fd.jsonl
+
 返回字段说明：
 - `status`：当前固定为 `PENDING`，表示导出任务已受理
 - `bucket`：结果文件所在桶名
