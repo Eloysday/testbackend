@@ -250,8 +250,6 @@ class DataService:
         update_data = DataService._drop_empty_string_fields(
             update_data,
             [
-                "baseline0",
-                "baseline0_version",
                 "baseline1",
                 "baseline1_version",
                 "baseline1_bad_reason",
