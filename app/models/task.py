@@ -55,18 +55,6 @@ class Task(Document):
         default="NORMAL",
         description="状态(NORMAL, UNCOMPLETE, COMPLETE, CANCEL, CLOSE, DELETE)",
     )
-    current_data_count: int = Field(
-        default=0, description="已采集的数据条数", example=1000
-    )
-    current_pass_data_count: int = Field(
-        default=0, description="已评估通过的数据条数", example=1000
-    )
-    current_data_duration: int = Field(
-        default=0, description="已采集的数据时长(秒)", example=1000
-    )
-    current_pass_data_duration: int = Field(
-        default=0, description="已评估通过的数据时长(秒)", example=1000
-    )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")

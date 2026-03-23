@@ -16,7 +16,6 @@ from app.schemas.data_schema import (
 )
 from app.schemas.data_query_schema import DataQueryRequest, DataQueryResponse
 from app.services.task_service import TaskService
-from app.services.sub_task_service import SubTaskService
 from datetime import datetime, date, timezone
 from app.core.logging_config import logger
 import asyncio
@@ -111,27 +110,6 @@ class DataService:
             d["task_type"] = t.get("task_type")
         datadoc = Data(**d)
         await datadoc.insert()
-        if datadoc.status != "DELETE":
-            tasks_to_run = []
-            try:
-                tasks_to_run.append(
-                    SubTaskService.data_count_add(
-                        d["task_id"], d["sub_task_id"], d["evaluate_status"] == "PASS"
-                    )
-                )
-                tasks_to_run.append(
-                    SubTaskService.data_duration_add(
-                        d["task_id"],
-                        d["sub_task_id"],
-                        d["duration"],
-                        d["evaluate_status"] == "PASS",
-                    )
-                )
-                await asyncio.gather(*tasks_to_run)
-            except Exception as e:
-                logger.error(
-                    f"Failed to update data count after creating data {datadoc.id}: {e}"
-                )
         return DataRead.model_validate(datadoc)
 
     @staticmethod
@@ -197,161 +175,26 @@ class DataService:
     async def recompute_task_stats(
         tenant_id: PydanticObjectId, include_subtask: bool = False
     ) -> Dict[str, int]:
-        pipeline = [
+        task_count = await Data.find(
             {
-                "$match": {
+                "tenant_id": tenant_id,
+                "status": {"$ne": "DELETE"},
+                "task_id": {"$ne": None},
+            }
+        ).count()
+        subtask_count = 0
+        if include_subtask:
+            subtask_count = await Data.find(
+                {
                     "tenant_id": tenant_id,
                     "status": {"$ne": "DELETE"},
-                    "task_id": {"$ne": None},
+                    "sub_task_id": {"$ne": None},
                 }
-            },
-            {
-                "$group": {
-                    "_id": "$task_id",
-                    "data_count": {"$sum": 1},
-                    "pass_count": {
-                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
-                    },
-                    "data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
-                    "pass_duration": {
-                        "$sum": {
-                            "$cond": [
-                                {"$eq": ["$evaluate_status", "PASS"]},
-                                {"$ifNull": ["$duration", 0]},
-                                0,
-                            ]
-                        }
-                    },
-                }
-            },
-        ]
-        task_groups = await Data.aggregate(pipeline).to_list()
-        task_ids = [g["_id"] for g in task_groups]
-        old_values = {}
-        if task_ids:
-            tasks = await Task.find({"_id": {"$in": task_ids}}).to_list()
-            for t in tasks:
-                old_values[str(t.id)] = {
-                    "out_task_id": t.out_task_id,
-                    "current_data_count": t.current_data_count,
-                    "current_pass_data_count": t.current_pass_data_count,
-                    "current_data_duration": t.current_data_duration,
-                    "current_pass_data_duration": t.current_pass_data_duration,
-                }
-
-        # Reset task counters
-        await Task.find({"tenant_id": tenant_id}).update_many(
-            {
-                "$set": {
-                    "current_data_count": 0,
-                    "current_pass_data_count": 0,
-                    "current_data_duration": 0,
-                    "current_pass_data_duration": 0,
-                }
-            }
+            ).count()
+        logger.info(
+            "recompute_stats 已切换为按 data 实时统计，不再回写 task/sub_task 统计字段"
         )
-
-        for g in task_groups:
-            await Task.find_one(Task.id == g["_id"]).update(
-                {
-                    "$set": {
-                        "current_data_count": g["data_count"],
-                        "current_pass_data_count": g["pass_count"],
-                        "current_data_duration": g["data_duration"],
-                        "current_pass_data_duration": g["pass_duration"],
-                    }
-                }
-            )
-            old = old_values.get(str(g["_id"]), {})
-            logger.info(
-                f"Task {g['_id']} (out_task_id={old.get('out_task_id', '')}) stats: "
-                f"data_count {old.get('current_data_count', 0)} -> {g['data_count']}, "
-                f"pass_count {old.get('current_pass_data_count', 0)} -> {g['pass_count']}, "
-                f"data_duration {old.get('current_data_duration', 0)} -> {g['data_duration']}, "
-                f"pass_duration {old.get('current_pass_data_duration', 0)} -> {g['pass_duration']}"
-            )
-
-        subtask_updated = 0
-        if include_subtask:
-            sub_pipeline = [
-                {
-                    "$match": {
-                        "tenant_id": tenant_id,
-                        "status": {"$ne": "DELETE"},
-                        "sub_task_id": {"$ne": None},
-                    }
-                },
-                {
-                    "$group": {
-                        "_id": "$sub_task_id",
-                        "data_count": {"$sum": 1},
-                        "pass_count": {
-                            "$sum": {
-                                "$cond": [
-                                    {"$eq": ["$evaluate_status", "PASS"]},
-                                    1,
-                                    0,
-                                ]
-                            }
-                        },
-                        "data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
-                        "pass_duration": {
-                            "$sum": {
-                                "$cond": [
-                                    {"$eq": ["$evaluate_status", "PASS"]},
-                                    {"$ifNull": ["$duration", 0]},
-                                    0,
-                                ]
-                            }
-                        },
-                    }
-                },
-            ]
-            sub_groups = await Data.aggregate(sub_pipeline).to_list()
-            subtask_ids = [g["_id"] for g in sub_groups]
-            old_sub_values = {}
-            if subtask_ids:
-                subtasks = await SubTask.find({"_id": {"$in": subtask_ids}}).to_list()
-                for st in subtasks:
-                    old_sub_values[str(st.id)] = {
-                        "current_data_count": st.current_data_count,
-                        "current_pass_data_count": st.current_pass_data_count,
-                        "current_data_duration": st.current_data_duration,
-                        "current_pass_data_duration": st.current_pass_data_duration,
-                    }
-            # Reset subtask counters (for subtasks without data)
-            await SubTask.find({"tenant_id": tenant_id}).update_many(
-                {
-                    "$set": {
-                        "current_data_count": 0,
-                        "current_pass_data_count": 0,
-                        "current_data_duration": 0,
-                        "current_pass_data_duration": 0,
-                    }
-                }
-            )
-            for g in sub_groups:
-                await SubTask.find_one(SubTask.id == g["_id"]).update(
-                    {
-                        "$set": {
-                            "current_data_count": g["data_count"],
-                            "current_pass_data_count": g["pass_count"],
-                            "current_data_duration": g["data_duration"],
-                            "current_pass_data_duration": g["pass_duration"],
-                        }
-                    }
-                )
-                old = old_sub_values.get(str(g["_id"]), {})
-                logger.info(
-                    f"SubTask {g['_id']} stats: "
-                    f"data_count {old.get('current_data_count', 0)} -> {g['data_count']}, "
-                    f"pass_count {old.get('current_pass_data_count', 0)} -> {g['pass_count']}, "
-                    f"data_duration {old.get('current_data_duration', 0)} -> {g['data_duration']}, "
-                    f"pass_duration {old.get('current_pass_data_duration', 0)} -> {g['pass_duration']}"
-                )
-            subtask_updated = len(sub_groups)
-
-        return {"task_updated": len(task_groups), "subtask_updated": subtask_updated}
+        return {"task_updated": task_count, "subtask_updated": subtask_count}
 
     @staticmethod
     async def update_data(d: DataUpdate) -> DataRead:
@@ -376,42 +219,7 @@ class DataService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
             )
 
-        old_status = getattr(existing, "evaluate_status", None)
-        new_status = update_data.get("evaluate_status", old_status)
-
         await existing.set(update_data)
-
-        # 兼容老数据：无 task_id 时不更新统计
-        if existing.task_id is None:
-            return DataRead(**existing.model_dump(exclude_none=True))
-
-        if old_status == new_status:
-            return DataRead(**existing.model_dump(exclude_none=True))
-
-        duration = getattr(existing, "duration", 0) or 0
-        passed_delta = 0
-        duration_delta = 0
-
-        if old_status == "PASS" and new_status != "PASS":
-            passed_delta = -1
-            duration_delta = -duration
-        elif old_status != "PASS" and new_status == "PASS":
-            passed_delta = 1
-            duration_delta = duration
-
-        if passed_delta != 0 or duration_delta != 0:
-            update_task = {
-                "$inc": {
-                    "current_pass_data_count": passed_delta,
-                    "current_pass_data_duration": duration_delta,
-                }
-            }
-            await Task.find_one(Task.id == existing.task_id).update(update_task)
-            if existing.sub_task_id is not None:
-                await SubTask.find_one(SubTask.id == existing.sub_task_id).update(
-                    update_task
-                )
-
         return DataRead(**existing.model_dump(exclude_none=True))
 
     @staticmethod

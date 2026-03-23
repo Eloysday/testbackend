@@ -71,13 +71,19 @@ class TaskRead(BaseModel):
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
-        ..., description="已评估通过的数据条数", example="1000"
+        ..., description="即时评估通过的数据条数", example="1000"
     )
     current_data_duration: int = Field(
         default=0, description="已采集的数据时长(秒)", example="1000"
     )
     current_pass_data_duration: int = Field(
-        default=0, description="已评估通过的数据时长(秒)", example="1000"
+        default=0, description="即时评估通过的数据时长(秒)", example="1000"
+    )
+    current_evaluate_pass_data_count: int = Field(
+        default=0, description="最终评估通过的数据条数", example="1000"
+    )
+    current_evaluate_pass_data_duration: int = Field(
+        default=0, description="最终评估通过的数据时长(秒)", example="1000"
     )
     video_id: Optional[str] = Field(
         None,
@@ -109,7 +115,10 @@ class TaskTinyOut(BaseModel):
     status: Optional[str] = Field(None, description="状态")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
-        ..., description="已评估通过的数据条数", example="1000"
+        ..., description="即时评估通过的数据条数", example="1000"
+    )
+    current_evaluate_pass_data_count: int = Field(
+        default=0, description="最终评估通过的数据条数", example="1000"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")

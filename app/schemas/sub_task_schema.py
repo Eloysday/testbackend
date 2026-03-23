@@ -44,13 +44,19 @@ class SubTaskRead(BaseModel):
     status: Optional[str] = Field(None, description="状态")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
-        ..., description="已评估通过的数据条数", example="1000"
+        ..., description="即时评估通过的数据条数", example="1000"
     )
     current_data_duration: int = Field(
         default=0, description="已采集的数据时长(秒)", example="1000"
     )
     current_pass_data_duration: int = Field(
-        default=0, description="已评估通过的数据时长(秒)", example="1000"
+        default=0, description="即时评估通过的数据时长(秒)", example="1000"
+    )
+    current_evaluate_pass_data_count: int = Field(
+        default=0, description="最终评估通过的数据条数", example="1000"
+    )
+    current_evaluate_pass_data_duration: int = Field(
+        default=0, description="最终评估通过的数据时长(秒)", example="1000"
     )
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
@@ -124,13 +130,19 @@ class TaskWithDetails(BaseModel):
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
-        ..., description="已评估通过的数据条数", example="1000"
+        ..., description="即时评估通过的数据条数", example="1000"
     )
     current_data_duration: int = Field(
         default=0, description="已采集的数据时长(秒)", example="1000"
     )
     current_pass_data_duration: int = Field(
-        default=0, description="已评估通过的数据时长(秒)", example="1000"
+        default=0, description="即时评估通过的数据时长(秒)", example="1000"
+    )
+    current_evaluate_pass_data_count: int = Field(
+        default=0, description="最终评估通过的数据条数", example="1000"
+    )
+    current_evaluate_pass_data_duration: int = Field(
+        default=0, description="最终评估通过的数据时长(秒)", example="1000"
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
     image_ids: Optional[List[str]] = Field(None, description="采集上传的图")
@@ -141,7 +153,10 @@ class TaskWithDetails(BaseModel):
         ..., description="对应任务已采集的数据条数", example="1000"
     )
     task_current_pass_data_count: int = Field(
-        ..., description="对应任务已评估通过的数据条数", example="1000"
+        ..., description="对应任务即时评估通过的数据条数", example="1000"
+    )
+    task_current_evaluate_pass_data_count: int = Field(
+        default=0, description="对应任务最终评估通过的数据条数", example="1000"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
@@ -161,7 +176,10 @@ class SubTaskTinyOut(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     status: Optional[str] = Field(None, description="状态")
     current_pass_data_count: int = Field(
-        ..., description="已评估通过的数据条数", example="1000"
+        ..., description="即时评估通过的数据条数", example="1000"
+    )
+    current_evaluate_pass_data_count: int = Field(
+        default=0, description="最终评估通过的数据条数", example="1000"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")

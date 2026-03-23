@@ -1,0 +1,127 @@
+from typing import Any, Dict, Iterable
+
+from beanie import PydanticObjectId
+
+from app.models.data import Data
+
+
+EMPTY_STATS: Dict[str, int] = {
+    "current_data_count": 0,
+    "current_pass_data_count": 0,
+    "current_data_duration": 0,
+    "current_pass_data_duration": 0,
+    "current_evaluate_pass_data_count": 0,
+    "current_evaluate_pass_data_duration": 0,
+}
+
+
+class DataStatsService:
+    @staticmethod
+    async def aggregate_task_stats(
+        tenant_id: PydanticObjectId,
+        task_ids: Iterable[PydanticObjectId],
+    ) -> dict[PydanticObjectId, Dict[str, int]]:
+        task_ids = [task_id for task_id in task_ids if task_id is not None]
+        if not task_ids:
+            return {}
+        pipeline = [
+            {
+                "$match": {
+                    "tenant_id": tenant_id,
+                    "status": {"$ne": "DELETE"},
+                    "task_id": {"$in": task_ids},
+                }
+            },
+            {
+                "$group": {
+                    "_id": "$task_id",
+                    "current_data_count": {"$sum": 1},
+                    "current_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
+                    },
+                    "current_data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
+                    "current_pass_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline0", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "current_evaluate_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                    },
+                    "current_evaluate_pass_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$evaluate_status", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                }
+            },
+        ]
+        docs = await Data.aggregate(pipeline).to_list()
+        return {doc["_id"]: {**EMPTY_STATS, **doc} for doc in docs}
+
+    @staticmethod
+    async def aggregate_subtask_stats(
+        tenant_id: PydanticObjectId,
+        sub_task_ids: Iterable[PydanticObjectId],
+    ) -> dict[PydanticObjectId, Dict[str, int]]:
+        sub_task_ids = [
+            sub_task_id for sub_task_id in sub_task_ids if sub_task_id is not None
+        ]
+        if not sub_task_ids:
+            return {}
+        pipeline = [
+            {
+                "$match": {
+                    "tenant_id": tenant_id,
+                    "status": {"$ne": "DELETE"},
+                    "sub_task_id": {"$in": sub_task_ids},
+                }
+            },
+            {
+                "$group": {
+                    "_id": "$sub_task_id",
+                    "current_data_count": {"$sum": 1},
+                    "current_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
+                    },
+                    "current_data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
+                    "current_pass_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline0", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "current_evaluate_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                    },
+                    "current_evaluate_pass_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$evaluate_status", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                }
+            },
+        ]
+        docs = await Data.aggregate(pipeline).to_list()
+        return {doc["_id"]: {**EMPTY_STATS, **doc} for doc in docs}
+
+    @staticmethod
+    def with_defaults(stats: Dict[str, Any] | None) -> Dict[str, int]:
+        if not stats:
+            return dict(EMPTY_STATS)
+        return {**EMPTY_STATS, **stats}

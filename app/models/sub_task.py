@@ -26,18 +26,6 @@ class SubTask(Document):
         default="NORMAL",
         description="状态(NORMAL, UNCOMPLETE, COMPLETE, CANCEL, CLOSE, DELETE)",
     )
-    current_data_count: int = Field(
-        default=0, description="已采集的数据条数", example=1000
-    )
-    current_pass_data_count: int = Field(
-        default=0, description="已评估通过的数据条数", example=1000
-    )
-    current_data_duration: int = Field(
-        default=0, description="已采集的数据时长(秒)", example=1000
-    )
-    current_pass_data_duration: int = Field(
-        default=0, description="已评估通过的数据时长(秒)", example=1000
-    )
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
     )

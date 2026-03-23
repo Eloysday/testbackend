@@ -3,6 +3,7 @@ from beanie import PydanticObjectId
 from app.models.task import (
     Task,
 )
+from app.models.data import Data
 from app.models.sub_task import (
     SubTask,
     Bg,
@@ -25,11 +26,22 @@ import io
 import numpy as np
 import json
 from app.utils.utc_util import date_to_utc_range, today_utc_range
+from app.services.data_stats_service import DataStatsService
 from app.services.tag_service import TagService
 from fastapi import HTTPException, status
 
 
 class SubTaskService:
+    @staticmethod
+    def _subtask_status(
+        task_status: str, subtask_status: str, data_count: int, pass_count: int
+    ) -> str:
+        if task_status == "CLOSE":
+            return "CLOSE"
+        if subtask_status != "NORMAL":
+            return subtask_status
+        return "UNCOMPLETE" if pass_count < data_count else "COMPLETE"
+
     @staticmethod
     async def create_subtask(task_data: SubTaskCreate) -> SubTask:
         t = SubTask(**task_data.model_dump(exclude_none=True))
@@ -38,6 +50,7 @@ class SubTaskService:
 
     @staticmethod
     async def list_subtasks(task_id: PydanticObjectId) -> list:
+        task = await Task.get(task_id)
         pipeline = [
             {"$match": {"task_id": task_id, "status": {"$ne": "DELETE"}}},
             {
@@ -63,7 +76,18 @@ class SubTaskService:
                 }
             },
         ]
-        return await SubTask.aggregate(pipeline).to_list()
+        docs = await SubTask.aggregate(pipeline).to_list()
+        stats_map = (
+            await DataStatsService.aggregate_subtask_stats(
+                task.tenant_id,
+                [doc["id"] for doc in docs],
+            )
+            if docs and task
+            else {}
+        )
+        for doc in docs:
+            doc.update(DataStatsService.with_defaults(stats_map.get(doc["id"])))
+        return docs
 
     # 更详细
     @staticmethod
@@ -86,20 +110,6 @@ class SubTaskService:
         }
         if subtask_tag_ids is not None:
             match_conditions["tag_ids"] = {"$in": subtask_tag_ids}
-
-        if complete is not None:
-            expr_condition = {
-                "$gte" if complete else "$lt": [
-                    "$current_pass_data_count",
-                    "$data_count",
-                ]
-            }
-            if "$expr" in match_conditions:
-                match_conditions["$expr"] = {
-                    "$and": [match_conditions["$expr"], expr_condition]
-                }
-            else:
-                match_conditions["$expr"] = expr_condition
 
         pipeline: list[dict] = [
             {"$match": match_conditions},
@@ -175,36 +185,9 @@ class SubTaskService:
                             "workstation": "$workstation",
                             "computer_sn": "$computer_sn",
                             "start_date": "$start_date",
-                            "status": {
-                                "$cond": [
-                                    {"$eq": ["$task_doc.status", "CLOSE"]},
-                                    "CLOSE",
-                                    {
-                                        "$cond": [
-                                            {"$eq": ["$status", "NORMAL"]},
-                                            {
-                                                "$cond": [
-                                                    {
-                                                        "$lt": [
-                                                            "$current_pass_data_count",
-                                                            "$data_count",
-                                                        ]
-                                                    },
-                                                    "UNCOMPLETE",
-                                                    "COMPLETE",
-                                                ]
-                                            },
-                                            "$status",
-                                        ]
-                                    },
-                                ]
-                            },
+                            "status": "$status",
                             "bgs": "$bgs",
                             "manual_performance_level": "$manual_performance_level",
-                            "current_data_count": "$current_data_count",
-                            "current_pass_data_count": "$current_pass_data_count",
-                            "current_data_duration": "$current_data_duration",
-                            "current_pass_data_duration": "$current_pass_data_duration",
                             "image_ids": "$image_ids",
                             "tag_ids": "$tag_ids",
                         },
@@ -226,28 +209,7 @@ class SubTaskService:
                             "data_count": "$task_doc.data_count",
                             "priority": "$task_doc.priority",
                             "expected_day_count": "$task_doc.expected_day_count",
-                            "status": {
-                                "$cond": [
-                                    {"$eq": ["$task_doc.status", "NORMAL"]},
-                                    {
-                                        "$cond": [
-                                            {
-                                                "$lt": [
-                                                    "$task_doc.current_pass_data_count",
-                                                    "$task_doc.data_count",
-                                                ]
-                                            },
-                                            "UNCOMPLETE",
-                                            "COMPLETE",
-                                        ]
-                                    },
-                                    "$task_doc.status",
-                                ]
-                            },
-                            "current_data_count": "$task_doc.current_data_count",
-                            "current_pass_data_count": "$task_doc.current_pass_data_count",
-                            "current_data_duration": "$task_doc.current_data_duration",
-                            "current_pass_data_duration": "$task_doc.current_pass_data_duration",
+                            "status": "$task_doc.status",
                             "tag_ids": "$task_doc.tag_ids",
                             "task_type": "$task_doc.task_type",
                         },
@@ -278,6 +240,52 @@ class SubTaskService:
         )
 
         results = await SubTask.aggregate(pipeline).to_list()
+        task_stats_map = await DataStatsService.aggregate_task_stats(
+            tenant_id,
+            [r["task"]["id"] for r in results],
+        )
+        subtask_stats_map = await DataStatsService.aggregate_subtask_stats(
+            tenant_id,
+            [r["subtask"]["id"] for r in results],
+        )
+        enriched_results = []
+        for result in results:
+            task_stats = DataStatsService.with_defaults(
+                task_stats_map.get(result["task"]["id"])
+            )
+            subtask_stats = DataStatsService.with_defaults(
+                subtask_stats_map.get(result["subtask"]["id"])
+            )
+            result["task"].update(task_stats)
+            result["subtask"].update(subtask_stats)
+            result["task"]["status"] = (
+                result["task"]["status"]
+                if result["task"]["status"] != "NORMAL"
+                else (
+                    "UNCOMPLETE"
+                    if task_stats["current_pass_data_count"]
+                    < result["task"]["data_count"]
+                    else "COMPLETE"
+                )
+            )
+            result["subtask"]["status"] = SubTaskService._subtask_status(
+                result["task"]["status"],
+                result["subtask"]["status"],
+                result["subtask"]["data_count"],
+                subtask_stats["current_pass_data_count"],
+            )
+            if complete is True and (
+                subtask_stats["current_pass_data_count"]
+                < result["subtask"]["data_count"]
+            ):
+                continue
+            if complete is False and (
+                subtask_stats["current_pass_data_count"]
+                >= result["subtask"]["data_count"]
+            ):
+                continue
+            enriched_results.append(result)
+        results = enriched_results
         items = [SubTaskWithDetails.model_validate(r) for r in results]
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -386,63 +394,53 @@ class SubTaskService:
                     "time_limit": "$task_doc.time_limit",
                     "priority": "$task_doc.priority",
                     "expected_day_count": "$task_doc.expected_day_count",
-                    "current_data_count": "$current_data_count",
-                    "current_pass_data_count": "$current_pass_data_count",
-                    "current_data_duration": "$current_data_duration",
-                    "current_pass_data_duration": "$current_pass_data_duration",
                     "image_ids": "$image_ids",
                     "task_data_count": "$task_doc.data_count",
-                    "task_current_data_count": "$task_doc.current_data_count",
-                    "task_current_pass_data_count": "$task_doc.current_pass_data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
-                    "task_status": {
-                        "$cond": [
-                            {"$eq": ["$task_doc.status", "NORMAL"]},
-                            {
-                                "$cond": [
-                                    {
-                                        "$lt": [
-                                            "$task_doc.current_pass_data_count",
-                                            "$task_doc.data_count",
-                                        ]
-                                    },
-                                    "UNCOMPLETE",
-                                    "COMPLETE",
-                                ]
-                            },
-                            "$task_doc.status",
-                        ]
-                    },
-                    "subtask_status": {
-                        "$cond": [
-                            {"$eq": ["$task_doc.status", "CLOSE"]},
-                            "CLOSE",
-                            {
-                                "$cond": [
-                                    {"$eq": ["$status", "NORMAL"]},
-                                    {
-                                        "$cond": [
-                                            {
-                                                "$lt": [
-                                                    "$current_pass_data_count",
-                                                    "$data_count",
-                                                ]
-                                            },
-                                            "UNCOMPLETE",
-                                            "COMPLETE",
-                                        ]
-                                    },
-                                    "$status",
-                                ]
-                            },
-                        ]
-                    },
+                    "task_status": "$task_doc.status",
+                    "subtask_status": "$status",
                     "_id": 0,
                 }
             },
         ]
         results = await SubTask.aggregate(pipeline).to_list()
+        task_stats_map = await DataStatsService.aggregate_task_stats(
+            tenant_id, [r["task_id"] for r in results]
+        )
+        subtask_stats_map = await DataStatsService.aggregate_subtask_stats(
+            tenant_id, [r["sub_task_id"] for r in results]
+        )
+        for result in results:
+            task_stats = DataStatsService.with_defaults(
+                task_stats_map.get(result["task_id"])
+            )
+            subtask_stats = DataStatsService.with_defaults(
+                subtask_stats_map.get(result["sub_task_id"])
+            )
+            result.update(subtask_stats)
+            result["task_current_data_count"] = task_stats["current_data_count"]
+            result["task_current_pass_data_count"] = task_stats[
+                "current_pass_data_count"
+            ]
+            result["task_current_evaluate_pass_data_count"] = task_stats[
+                "current_evaluate_pass_data_count"
+            ]
+            result["task_status"] = (
+                result["task_status"]
+                if result["task_status"] != "NORMAL"
+                else (
+                    "UNCOMPLETE"
+                    if task_stats["current_pass_data_count"] < result["task_data_count"]
+                    else "COMPLETE"
+                )
+            )
+            result["subtask_status"] = SubTaskService._subtask_status(
+                result["task_status"],
+                result["subtask_status"],
+                result["data_count"],
+                subtask_stats["current_pass_data_count"],
+            )
         items = [TaskWithDetails.model_validate(r) for r in results]
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -543,63 +541,53 @@ class SubTaskService:
                     "time_limit": "$task_doc.time_limit",
                     "priority": "$task_doc.priority",
                     "expected_day_count": "$task_doc.expected_day_count",
-                    "current_data_count": "$current_data_count",
-                    "current_pass_data_count": "$current_pass_data_count",
-                    "current_data_duration": "$current_data_duration",
-                    "current_pass_data_duration": "$current_pass_data_duration",
                     "image_ids": "$image_ids",
                     "task_data_count": "$task_doc.data_count",
-                    "task_current_data_count": "$task_doc.current_data_count",
-                    "task_current_pass_data_count": "$task_doc.current_pass_data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
-                    "subtask_status": {
-                        "$cond": [
-                            {"$eq": ["$task_doc.status", "CLOSE"]},
-                            "CLOSE",
-                            {
-                                "$cond": [
-                                    {"$eq": ["$status", "NORMAL"]},
-                                    {
-                                        "$cond": [
-                                            {
-                                                "$lt": [
-                                                    "$current_pass_data_count",
-                                                    "$data_count",
-                                                ]
-                                            },
-                                            "UNCOMPLETE",
-                                            "COMPLETE",
-                                        ]
-                                    },
-                                    "$status",
-                                ]
-                            },
-                        ]
-                    },
-                    "task_status": {
-                        "$cond": [
-                            {"$eq": ["$task_doc.status", "NORMAL"]},
-                            {
-                                "$cond": [
-                                    {
-                                        "$lt": [
-                                            "$task_doc.current_pass_data_count",
-                                            "$task_doc.data_count",
-                                        ]
-                                    },
-                                    "UNCOMPLETE",
-                                    "COMPLETE",
-                                ]
-                            },
-                            "$task_doc.status",
-                        ]
-                    },
+                    "subtask_status": "$status",
+                    "task_status": "$task_doc.status",
                     "_id": 0,
                 }
             },
         ]
         results = await SubTask.aggregate(pipeline).to_list()
+        task_stats_map = await DataStatsService.aggregate_task_stats(
+            tenant_id, [r["task_id"] for r in results]
+        )
+        subtask_stats_map = await DataStatsService.aggregate_subtask_stats(
+            tenant_id, [r["sub_task_id"] for r in results]
+        )
+        for result in results:
+            task_stats = DataStatsService.with_defaults(
+                task_stats_map.get(result["task_id"])
+            )
+            subtask_stats = DataStatsService.with_defaults(
+                subtask_stats_map.get(result["sub_task_id"])
+            )
+            result.update(subtask_stats)
+            result["task_current_data_count"] = task_stats["current_data_count"]
+            result["task_current_pass_data_count"] = task_stats[
+                "current_pass_data_count"
+            ]
+            result["task_current_evaluate_pass_data_count"] = task_stats[
+                "current_evaluate_pass_data_count"
+            ]
+            result["task_status"] = (
+                result["task_status"]
+                if result["task_status"] != "NORMAL"
+                else (
+                    "UNCOMPLETE"
+                    if task_stats["current_pass_data_count"] < result["task_data_count"]
+                    else "COMPLETE"
+                )
+            )
+            result["subtask_status"] = SubTaskService._subtask_status(
+                result["task_status"],
+                result["subtask_status"],
+                result["data_count"],
+                subtask_stats["current_pass_data_count"],
+            )
         items = [TaskWithDetails.model_validate(r) for r in results]
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -686,30 +674,8 @@ class SubTaskService:
                 {"$match": {"task_doc.task_type": task_type}},
                 {
                     "$addFields": {
-                        "status": {
-                            "$cond": [
-                                {"$eq": ["$task_doc.status", "CLOSE"]},
-                                "CLOSE",
-                                {
-                                    "$cond": [
-                                        {"$eq": ["$status", "NORMAL"]},
-                                        {
-                                            "$cond": [
-                                                {
-                                                    "$lt": [
-                                                        "$current_pass_data_count",
-                                                        "$data_count",
-                                                    ]
-                                                },
-                                                "UNCOMPLETE",
-                                                "COMPLETE",
-                                            ]
-                                        },
-                                        "$status",
-                                    ]
-                                },
-                            ]
-                        }
+                        "status": "$status",
+                        "task_status": "$task_doc.status",
                     }
                 },
                 {"$set": {"id": "$_id"}},
@@ -743,30 +709,8 @@ class SubTaskService:
                 {"$unwind": "$task_doc"},
                 {
                     "$addFields": {
-                        "status": {
-                            "$cond": [
-                                {"$eq": ["$task_doc.status", "CLOSE"]},
-                                "CLOSE",
-                                {
-                                    "$cond": [
-                                        {"$eq": ["$status", "NORMAL"]},
-                                        {
-                                            "$cond": [
-                                                {
-                                                    "$lt": [
-                                                        "$current_pass_data_count",
-                                                        "$data_count",
-                                                    ]
-                                                },
-                                                "UNCOMPLETE",
-                                                "COMPLETE",
-                                            ]
-                                        },
-                                        "$status",
-                                    ]
-                                },
-                            ]
-                        }
+                        "status": "$status",
+                        "task_status": "$task_doc.status",
                     }
                 },
                 {"$set": {"id": "$_id"}},
@@ -786,6 +730,19 @@ class SubTaskService:
             docs = aggregation_result[0]["paginated_results"]
             total_count_list = aggregation_result[0]["total_count"]
             total = total_count_list[0]["count"] if total_count_list else 0
+        stats_map = await DataStatsService.aggregate_subtask_stats(
+            tenant_id, [doc["id"] for doc in docs]
+        )
+        for doc in docs:
+            subtask_stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
+            doc.update(subtask_stats)
+            doc["status"] = SubTaskService._subtask_status(
+                doc.get("task_status", "NORMAL"),
+                doc["status"],
+                doc["data_count"],
+                subtask_stats["current_pass_data_count"],
+            )
+            doc.pop("task_status", None)
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
             for doc in docs:
@@ -818,11 +775,7 @@ class SubTaskService:
     async def data_count_add(
         task_id: PydanticObjectId, sub_task_id: PydanticObjectId, passed: bool = False
     ):
-        ud = {"current_data_count": 1}
-        if passed:
-            ud["current_pass_data_count"] = 1
-        await SubTask.find_one(SubTask.id == sub_task_id).update({"$inc": ud})
-        await Task.find_one(Task.id == task_id).update({"$inc": ud})
+        return None
 
     @staticmethod
     async def data_duration_add(
@@ -831,11 +784,7 @@ class SubTaskService:
         duration: int,
         passed: bool = False,
     ):
-        ud = {"current_data_duration": duration}
-        if passed:
-            ud["current_pass_data_duration"] = duration
-        await SubTask.find_one(SubTask.id == sub_task_id).update({"$inc": ud})
-        await Task.find_one(Task.id == task_id).update({"$inc": ud})
+        return None
 
     @staticmethod
     async def update_subtask(
@@ -845,15 +794,19 @@ class SubTaskService:
         if not task:
             return None
         update_data = data.model_dump(exclude_unset=True)
-        if (
-            "task_id" in update_data
-            and update_data["task_id"] != task.task_id
-            and task.current_data_count > 0
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="排期已开始，不能修改任务",
-            )
+        if "task_id" in update_data and update_data["task_id"] != task.task_id:
+            existing_data_count = await Data.find(
+                {
+                    "tenant_id": task.tenant_id,
+                    "sub_task_id": task.id,
+                    "status": {"$ne": "DELETE"},
+                }
+            ).count()
+            if existing_data_count > 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="排期已开始，不能修改任务",
+                )
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await SubTask.get(task.id)

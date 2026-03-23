@@ -5,8 +5,10 @@ from app.models.task import (
     Task,
 )
 from app.models.project import Project
+from app.models.data import Data
 from app.schemas.response import PaginationModel
 from app.services.sub_task_service import SubTaskService
+from app.services.data_stats_service import DataStatsService
 from app.services.tag_service import TagService
 from app.schemas.task_schema import (
     TaskCreate,
@@ -24,6 +26,12 @@ import numpy as np
 
 
 class TaskService:
+    @staticmethod
+    def _task_status(base_status: str, data_count: int, pass_count: int) -> str:
+        if base_status != "NORMAL":
+            return base_status
+        return "UNCOMPLETE" if pass_count < data_count else "COMPLETE"
+
     @staticmethod
     async def out_task_id_is_exist(
         out_task_id: str, tenant_id: PydanticObjectId
@@ -62,24 +70,35 @@ class TaskService:
 
         project = await Project.get(task.project_id)
         sub_tasks = await SubTaskService.list_subtasks(task_id)
-        task_status = task.status
-        if task_status == "NORMAL":
-            task_status = (
-                "UNCOMPLETE"
-                if task.current_pass_data_count < task.data_count
-                else "COMPLETE"
-            )
+        task_stats = DataStatsService.with_defaults(
+            (
+                await DataStatsService.aggregate_task_stats(
+                    task.tenant_id,
+                    [task.id],
+                )
+            ).get(task.id)
+        )
+        task_status = TaskService._task_status(
+            task.status,
+            task.data_count,
+            task_stats["current_pass_data_count"],
+        )
         subtask_tag_ids: List[PydanticObjectId] = []
         for st in sub_tasks:
-            if task.status == "CLOSE":
-                st["status"] = "CLOSE"
-            elif st.get("status") == "NORMAL":
-                st["status"] = (
-                    "UNCOMPLETE"
-                    if (st.get("current_pass_data_count", 0) or 0)
-                    < (st.get("data_count", 0) or 0)
-                    else "COMPLETE"
+            st["status"] = (
+                "CLOSE"
+                if task_status == "CLOSE"
+                else (
+                    st.get("status")
+                    if st.get("status") != "NORMAL"
+                    else (
+                        "UNCOMPLETE"
+                        if (st.get("current_pass_data_count", 0) or 0)
+                        < (st.get("data_count", 0) or 0)
+                        else "COMPLETE"
+                    )
                 )
+            )
             subtask_tag_ids.extend(st.get("tag_ids") or [])
         subtask_tag_path_map = await TagService.get_tag_path_map(
             task.tenant_id, subtask_tag_ids
@@ -106,6 +125,7 @@ class TaskService:
             tag_names = [p.split("/")[-1] for p in tag_paths]
         task_data = task.model_dump(exclude_none=True)
         task_data["status"] = task_status
+        task_data.update(task_stats)
         return TaskRead(
             **task_data,
             project_name=project.name if project else None,
@@ -175,20 +195,6 @@ class TaskService:
             match_conditions["tag_ids"] = {"$in": tag_ids}
         if priority is not None:
             match_conditions["priority"] = priority
-        if complete is True:
-            expr_condition = {"$gte": ["$current_pass_data_count", "$data_count"]}
-            if "$expr" in match_conditions:
-                existing_expr = match_conditions["$expr"]
-                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
-            else:
-                match_conditions["$expr"] = expr_condition
-        elif complete is False:
-            expr_condition = {"$lt": ["$current_pass_data_count", "$data_count"]}
-            if "$expr" in match_conditions:
-                existing_expr = match_conditions["$expr"]
-                match_conditions["$expr"] = {"$and": [existing_expr, expr_condition]}
-            else:
-                match_conditions["$expr"] = expr_condition
 
         match_conditions["status"] = {"$ne": "DELETE"}
 
@@ -242,28 +248,6 @@ class TaskService:
                     }
                 }
             },
-            {
-                "$addFields": {
-                    "status": {
-                        "$cond": [
-                            {"$eq": ["$status", "NORMAL"]},
-                            {
-                                "$cond": [
-                                    {
-                                        "$lt": [
-                                            "$current_pass_data_count",
-                                            "$data_count",
-                                        ]
-                                    },
-                                    "UNCOMPLETE",
-                                    "COMPLETE",
-                                ]
-                            },
-                            "$status",
-                        ]
-                    }
-                }
-            },
             {"$set": {"id": "$_id"}},
             {"$unset": ["project_info", "scene_info", "_id"]},
             {"$sort": {"group_id": 1, "created_at": -1}},
@@ -277,20 +261,30 @@ class TaskService:
             {"$sort": {"max_time": -1}},
             {"$unwind": "$docs"},
             {"$replaceRoot": {"newRoot": "$docs"}},
-            {
-                "$facet": {
-                    "paginated_results": [
-                        {"$skip": size * (current - 1)},
-                        {"$limit": size},
-                    ],
-                    "total_count": [{"$count": "count"}],
-                }
-            },
         ]
-        aggregation_result = await Task.aggregate(pipeline).to_list()
-        paginated_docs_data = aggregation_result[0]["paginated_results"]
-        total_count_list = aggregation_result[0]["total_count"]
-        total = total_count_list[0]["count"] if total_count_list else 0
+        docs = await Task.aggregate(pipeline).to_list()
+        stats_map = await DataStatsService.aggregate_task_stats(
+            tenant_id,
+            [doc["id"] for doc in docs],
+        )
+        enriched_docs = []
+        for doc in docs:
+            stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
+            doc.update(stats)
+            doc["status"] = TaskService._task_status(
+                doc["status"], doc["data_count"], doc["current_pass_data_count"]
+            )
+            if complete is True and doc["current_pass_data_count"] < doc["data_count"]:
+                continue
+            if (
+                complete is False
+                and doc["current_pass_data_count"] >= doc["data_count"]
+            ):
+                continue
+            enriched_docs.append(doc)
+
+        total = len(enriched_docs)
+        paginated_docs_data = enriched_docs[size * (current - 1) : size * current]
 
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -333,28 +327,6 @@ class TaskService:
 
         pipeline = [
             {"$match": match_conditions},
-            {
-                "$addFields": {
-                    "status": {
-                        "$cond": [
-                            {"$eq": ["$status", "NORMAL"]},
-                            {
-                                "$cond": [
-                                    {
-                                        "$lt": [
-                                            "$current_pass_data_count",
-                                            "$data_count",
-                                        ]
-                                    },
-                                    "UNCOMPLETE",
-                                    "COMPLETE",
-                                ]
-                            },
-                            "$status",
-                        ]
-                    }
-                }
-            },
             {"$set": {"id": "$_id"}},
             {"$unset": ["_id"]},
             {"$sort": {"group_id": 1, "created_at": -1}},
@@ -368,21 +340,22 @@ class TaskService:
             {"$sort": {"max_time": -1}},
             {"$unwind": "$docs"},
             {"$replaceRoot": {"newRoot": "$docs"}},
-            {
-                "$facet": {
-                    "paginated_results": [
-                        {"$skip": size * (current - 1)},
-                        {"$limit": size},
-                    ],
-                    "total_count": [{"$count": "count"}],
-                }
-            },
         ]
 
-        aggregation_result = await Task.aggregate(pipeline).to_list()
-        paginated_docs_data = aggregation_result[0]["paginated_results"]
-        total_count_list = aggregation_result[0]["total_count"]
-        total = total_count_list[0]["count"] if total_count_list else 0
+        docs = await Task.aggregate(pipeline).to_list()
+        stats_map = await DataStatsService.aggregate_task_stats(
+            tenant_id,
+            [doc["id"] for doc in docs],
+        )
+        for doc in docs:
+            stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
+            doc.update(stats)
+            doc["status"] = TaskService._task_status(
+                doc["status"], doc["data_count"], doc["current_pass_data_count"]
+            )
+
+        total = len(docs)
+        paginated_docs_data = docs[size * (current - 1) : size * current]
 
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -415,7 +388,14 @@ class TaskService:
             "out_task_id" in update_data
             and update_data["out_task_id"] != task.out_task_id
         ):
-            if task.current_data_count > 0:
+            existing_data_count = await Data.find(
+                {
+                    "tenant_id": task.tenant_id,
+                    "task_id": task.id,
+                    "status": {"$ne": "DELETE"},
+                }
+            ).count()
+            if existing_data_count > 0:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="任务已产生数据，不能修改任务ID",
@@ -447,7 +427,17 @@ class TaskService:
             ]
             tag_names = [p.split("/")[-1] for p in tag_paths]
         return TaskRead(
-            **task.model_dump(exclude_none=True),
+            **(
+                task.model_dump(exclude_none=True)
+                | DataStatsService.with_defaults(
+                    (
+                        await DataStatsService.aggregate_task_stats(
+                            task.tenant_id,
+                            [task.id],
+                        )
+                    ).get(task.id)
+                )
+            ),
             tag_paths=tag_paths,
             tag_names=tag_names,
         )
@@ -475,7 +465,17 @@ class TaskService:
             ]
             tag_names = [p.split("/")[-1] for p in tag_paths]
         return TaskRead(
-            **task.model_dump(exclude_none=True),
+            **(
+                task.model_dump(exclude_none=True)
+                | DataStatsService.with_defaults(
+                    (
+                        await DataStatsService.aggregate_task_stats(
+                            task.tenant_id,
+                            [task.id],
+                        )
+                    ).get(task.id)
+                )
+            ),
             tag_paths=tag_paths,
             tag_names=tag_names,
         )

@@ -1,3 +1,4 @@
+import asyncio
 from typing import List, Optional
 from app.models.data import (
     Data,
@@ -166,26 +167,30 @@ class StatisticsService:
 
     @staticmethod
     async def get_task_progress(tenant_id: PydanticObjectId = None) -> TaskProgressInfo:
-        filter_conditions = {"status": "NORMAL"}
+        task_filter_conditions = {"status": "NORMAL"}
+        data_filter_conditions = {"status": {"$ne": "DELETE"}, "baseline0": "PASS"}
         if tenant_id:
-            filter_conditions["tenant_id"] = tenant_id
-        pipeline = [
-            {"$match": filter_conditions},
+            task_filter_conditions["tenant_id"] = tenant_id
+            data_filter_conditions["tenant_id"] = tenant_id
+        task_pipeline = [
+            {"$match": task_filter_conditions},
             {
                 "$group": {
                     "_id": None,
                     "total_target": {"$sum": "$data_count"},
-                    "total_passed": {"$sum": "$current_pass_data_count"},
                 }
             },
         ]
-        result = await Task.aggregate(pipeline).to_list()
-        if result:
-            total_target = result[0].get("total_target", 0) or 0
-            total_passed = result[0].get("total_passed", 0) or 0
-        else:
-            total_target = 0
-            total_passed = 0
+        data_pipeline = [
+            {"$match": data_filter_conditions},
+            {"$count": "total_passed"},
+        ]
+        task_result, data_result = await asyncio.gather(
+            Task.aggregate(task_pipeline).to_list(),
+            Data.aggregate(data_pipeline).to_list(),
+        )
+        total_target = task_result[0].get("total_target", 0) if task_result else 0
+        total_passed = data_result[0].get("total_passed", 0) if data_result else 0
         pass_rate = total_passed / total_target if total_target > 0 else 0.0
         return TaskProgressInfo.model_validate(
             {
@@ -220,23 +225,29 @@ class StatisticsService:
             if date_range_filter:
                 base_subtask_filter["start_date"] = date_range_filter
 
-        pipeline = [
+        subtask_pipeline = [
             {"$match": base_subtask_filter},
             {
                 "$group": {
                     "_id": None,
                     "total_target": {"$sum": "$data_count"},
-                    "total_passed": {"$sum": "$current_pass_data_count"},
                 }
             },
         ]
-        result = await SubTask.aggregate(pipeline).to_list()
-        if result:
-            total_target = result[0].get("total_target", 0) or 0
-            total_passed = result[0].get("total_passed", 0) or 0
-        else:
-            total_target = 0
+        data_filter = {"status": {"$ne": "DELETE"}, "baseline0": "PASS"}
+        if tenant_id:
+            data_filter["tenant_id"] = tenant_id
+        subtask_docs = await SubTask.find(base_subtask_filter).to_list()
+        data_filter["sub_task_id"] = {"$in": [doc.id for doc in subtask_docs]}
+        subtask_result = await SubTask.aggregate(subtask_pipeline).to_list()
+        total_target = subtask_result[0].get("total_target", 0) if subtask_result else 0
+        if data_filter.get("sub_task_id", {}).get("$in") == []:
             total_passed = 0
+        else:
+            data_result = await Data.aggregate(
+                [{"$match": data_filter}, {"$count": "total_passed"}]
+            ).to_list()
+            total_passed = data_result[0].get("total_passed", 0) if data_result else 0
         pass_rate = total_passed / total_target if total_target > 0 else 0.0
 
         return DateProgressInfo(
