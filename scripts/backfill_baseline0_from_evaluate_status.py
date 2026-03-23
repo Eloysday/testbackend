@@ -72,7 +72,6 @@ def build_query(args: argparse.Namespace) -> Dict[str, Any]:
                 ]
             },
             {"evaluate_status": {"$exists": True, "$nin": [None, ""]}},
-            {"status": {"$ne": "DELETE"}},
         ]
     }
     if args.tenant_id:
