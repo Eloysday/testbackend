@@ -813,6 +813,7 @@ class DataService:
             tos_config = await TOSConfigService.resolve_secret_config(
                 data_doc.tenant_id, task_type
             )
+
             result = await tos_transcode_hand_videos_async(
                 data_id, session_path, tos_config
             )
