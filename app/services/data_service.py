@@ -18,6 +18,7 @@ from app.schemas.data_query_schema import DataQueryRequest, DataQueryResponse
 from app.services.task_service import TaskService
 from app.services.tos_config_service import TOSConfigService
 from datetime import datetime, date, timezone
+from app.core.config import settings
 from app.core.logging_config import logger
 import asyncio
 from fastapi import HTTPException, status
@@ -82,6 +83,21 @@ class DataService:
         return None, ""
 
     @staticmethod
+    async def _resolve_tos_bucket(
+        tenant_id: Optional[PydanticObjectId], task_type: Optional[str]
+    ) -> str:
+        if tenant_id:
+            try:
+                config = await TOSConfigService.resolve_secret_config(
+                    tenant_id, task_type or "PRO"
+                )
+                if config.tos_src_bucket:
+                    return config.tos_src_bucket
+            except Exception as exc:
+                logger.warning(f"Resolve tos bucket failed: {exc}")
+        return settings.tos_src_bucket
+
+    @staticmethod
     async def create_data(data: DataCreate, email: str) -> DataRead:
         d = data.model_dump(exclude_none=True)
         d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
@@ -109,6 +125,10 @@ class DataService:
             d["out_task_id"] = t.get("out_task_id")
             d["scene_type"] = t.get("scene_type")
             d["task_type"] = t.get("task_type")
+        if "tos_bucket" not in d:
+            d["tos_bucket"] = await DataService._resolve_tos_bucket(
+                d.get("tenant_id"), d.get("task_type")
+            )
         datadoc = Data(**d)
         await datadoc.insert()
         return DataRead.model_validate(datadoc)
@@ -160,6 +180,10 @@ class DataService:
         # 补 evaluate_status
         if "evaluate_status" not in d:
             d["evaluate_status"] = DataService.check_evaluate_status(d.get("arms", []))
+        if "tos_bucket" not in d:
+            d["tos_bucket"] = await DataService._resolve_tos_bucket(
+                d.get("tenant_id"), d.get("task_type")
+            )
         existing = await Data.find_one(Data.session_path == session_path)
         if existing:
             for key, value in d.items():
@@ -368,6 +392,7 @@ class DataService:
                 {
                     "data_id": str(d.id),
                     "session_path": d.session_path,
+                    "tos_bucket": getattr(d, "tos_bucket", None),
                     "collect_at": getattr(d, "collect_at", None),
                     "created_at": d.created_at,
                     "out_task_id": getattr(d, "out_task_id", None),

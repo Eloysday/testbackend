@@ -43,6 +43,7 @@ class Data(Document):
         description="存储路径",
         example="all_raw_data/20260202/task_20260202W001_cup/background_01/multi_sessions_20260123_090850/session_001",
     )
+    tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
     bg: str = Field(default="default", description="背景", example="background_01")
     duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
     arms: list[ArmData] = Field([], description="手臂数据")

@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime, timezone
-from typing import List
+from typing import Any, List
 
 import httpx
 from app.core.config import settings
@@ -19,32 +19,41 @@ def _extract_day_prefix(session_path: str) -> str:
     return "unknown"
 
 
-def _split_largest_group(groups: List[List[str]]) -> bool:
+def _split_largest_group(groups: List[dict[str, Any]]) -> bool:
     """Split the largest splittable group into two halves."""
     split_idx = -1
     split_len = 1
-    for idx, g in enumerate(groups):
-        if len(g) > split_len:
-            split_len = len(g)
+    for idx, group in enumerate(groups):
+        group_len = len(group["session_paths"])
+        if group_len > split_len:
+            split_len = group_len
             split_idx = idx
     if split_idx < 0:
         return False
 
     group = groups[split_idx]
-    mid = len(group) // 2
-    if mid <= 0 or mid >= len(group):
+    paths = group["session_paths"]
+    mid = len(paths) // 2
+    if mid <= 0 or mid >= len(paths):
         return False
 
-    left = group[:mid]
-    right = group[mid:]
-    groups[split_idx] = left
-    groups.insert(split_idx + 1, right)
+    groups[split_idx] = {
+        "session_paths": paths[:mid],
+        "tos_bucket": group.get("tos_bucket"),
+    }
+    groups.insert(
+        split_idx + 1,
+        {
+            "session_paths": paths[mid:],
+            "tos_bucket": group.get("tos_bucket"),
+        },
+    )
     return True
 
 
 def _prepare_dispatch_groups(
-    prefix_groups: List[List[str]], url_count: int
-) -> tuple[List[List[str]], int]:
+    prefix_groups: List[dict[str, Any]], url_count: int
+) -> tuple[List[dict[str, Any]], int]:
     """
     Dispatch rule:
     1) groups > urls: keep the largest `url_count` groups, smaller groups wait next run.
@@ -55,12 +64,20 @@ def _prepare_dispatch_groups(
     if not prefix_groups:
         return [], 0
 
-    groups = [list(g) for g in prefix_groups]
+    groups = [
+        {
+            "session_paths": list(group["session_paths"]),
+            "tos_bucket": group.get("tos_bucket"),
+        }
+        for group in prefix_groups
+    ]
     dropped = 0
 
     if len(groups) > url_count:
         dropped = len(groups) - url_count
-        groups = sorted(groups, key=len, reverse=True)[:url_count]
+        groups = sorted(
+            groups, key=lambda group: len(group["session_paths"]), reverse=True
+        )[:url_count]
         return groups, dropped
 
     while len(groups) < url_count:
@@ -78,7 +95,7 @@ def _get_dispatch_urls() -> List[str]:
     return []
 
 
-async def _load_grouped_session_paths() -> List[List[str]]:
+async def _load_grouped_session_paths() -> List[dict[str, Any]]:
     query = {
         "status": {"$ne": "DELETE"},
         "session_path": {"$regex": r"^all_raw_data/"},
@@ -97,6 +114,7 @@ async def _load_grouped_session_paths() -> List[List[str]]:
             "$project": {
                 "_id": 0,
                 "session_path": 1,
+                "tos_bucket": 1,
                 "created_at": 1,
                 "prefix": {
                     "$let": {
@@ -134,6 +152,7 @@ async def _load_grouped_session_paths() -> List[List[str]]:
             "$group": {
                 "_id": "$prefix",
                 "session_paths": {"$push": "$session_path"},
+                "tos_bucket_set": {"$addToSet": "$tos_bucket"},
                 "count": {"$sum": 1},
                 "first_created_at": {"$first": "$created_at"},
             }
@@ -141,25 +160,50 @@ async def _load_grouped_session_paths() -> List[List[str]]:
         {"$sort": {"count": -1, "first_created_at": 1}},
     ]
     grouped_docs = await Data.aggregate(pipeline).to_list()
-    return [doc["session_paths"] for doc in grouped_docs if doc.get("session_paths")]
+    return [
+        {
+            "session_paths": doc["session_paths"],
+            "tos_bucket": next(
+                (
+                    bucket
+                    for bucket in (doc.get("tos_bucket_set") or [])
+                    if bucket not in (None, "")
+                ),
+                None,
+            ),
+        }
+        for doc in grouped_docs
+        if doc.get("session_paths")
+    ]
 
 
 def _enforce_group_limit(
-    groups: List[List[str]], per_group_limit: int
-) -> tuple[List[List[str]], int]:
+    groups: List[dict[str, Any]], per_group_limit: int
+) -> tuple[List[dict[str, Any]], int]:
     if per_group_limit <= 0:
-        dropped = sum(len(group) for group in groups)
-        return [[] for _ in groups], dropped
+        dropped = sum(len(group["session_paths"]) for group in groups)
+        return [
+            {"session_paths": [], "tos_bucket": group.get("tos_bucket")}
+            for group in groups
+        ], dropped
 
-    trimmed_groups: List[List[str]] = []
+    trimmed_groups: List[dict[str, Any]] = []
     dropped_count = 0
     for group in groups:
-        trimmed_groups.append(group[:per_group_limit])
-        dropped_count += max(0, len(group) - per_group_limit)
+        paths = group["session_paths"]
+        trimmed_groups.append(
+            {
+                "session_paths": paths[:per_group_limit],
+                "tos_bucket": group.get("tos_bucket"),
+            }
+        )
+        dropped_count += max(0, len(paths) - per_group_limit)
     return trimmed_groups, dropped_count
 
 
-async def _post_session_paths(url: str, session_paths: List[str]) -> None:
+async def _post_session_paths(
+    url: str, session_paths: List[str], tos_bucket: str | None = None
+) -> None:
     if not session_paths:
         return
     if not url:
@@ -167,7 +211,8 @@ async def _post_session_paths(url: str, session_paths: List[str]) -> None:
         return
     group_prefix = _extract_day_prefix(session_paths[0])
     logger.info(
-        f"evaluate_dispatch 分发: url={url} prefix={group_prefix} count={len(session_paths)}"
+        f"evaluate_dispatch 分发: url={url} prefix={group_prefix} "
+        f"count={len(session_paths)} tos_bucket={tos_bucket or '-'}"
     )
     max_attempts = 4
     for attempt in range(1, max_attempts + 1):
@@ -175,7 +220,10 @@ async def _post_session_paths(url: str, session_paths: List[str]) -> None:
             async with httpx.AsyncClient(timeout=60) as client:
                 resp = await client.post(
                     url,
-                    json={"session_paths": session_paths},
+                    json={
+                        "session_paths": session_paths,
+                        "tos_bucket": tos_bucket,
+                    },
                 )
             resp_text = (resp.text or "").replace("\n", " ").strip()
             if len(resp_text) > 1000:
@@ -228,10 +276,11 @@ async def evaluate_dispatch_job():
             )
 
         for idx, group in enumerate(groups):
-            if not group:
+            session_paths = group["session_paths"]
+            if not session_paths:
                 continue
             url = urls[idx]
-            await _post_session_paths(url, group)
+            await _post_session_paths(url, session_paths, group.get("tos_bucket"))
             await asyncio.sleep(0)  # 让出事件循环
     except Exception as e:
         logger.error(f"evaluate_dispatch 任务执行失败: {e}")
