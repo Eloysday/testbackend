@@ -1,6 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Path,
+    Body,
+    BackgroundTasks,
+)
 from app.schemas.data_schema import DataCreate, DataRead, DataUpdate, DataEvaluateUpdate
-from app.schemas.data_query_schema import DataQueryRequest, DataQueryResponse
+from app.schemas.data_query_schema import (
+    DataQueryRequest,
+    DataQueryExportTaskAcceptedResponse,
+)
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.data_service import DataService
 from app.core.permissions import require_permissions
@@ -161,18 +172,21 @@ async def get_data(
 
 @router.post(
     "/query_public",
-    summary="数据查询(给算法)",
-    description="数据查询接口。",
-    response_model=ResponseModel[DataQueryResponse],
+    summary="数据异步导出(给算法)",
+    description="按条件异步导出全部匹配数据到TOS，接口立即返回预分配的结果地址。",
+    response_model=ResponseModel[DataQueryExportTaskAcceptedResponse],
 )
 async def query_public_data(
+    background_tasks: BackgroundTasks,
     params: Optional[DataQueryRequest] = Body(None, description="查询条件"),
     tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID(可选)"),
 ):
     try:
         if params is None:
             params = DataQueryRequest()
-        result = await DataService.query_public_data(tenant_id, params)
+        result = await DataService.query_public_data(
+            tenant_id, params, background_tasks
+        )
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

@@ -1,4 +1,7 @@
 from typing import List, Optional, Dict, Any
+import json
+import os
+import tempfile
 from beanie import PydanticObjectId
 from app.models.data import (
     Data,
@@ -14,16 +17,23 @@ from app.schemas.data_schema import (
     DataUpdate,
     DataEvaluateUpdate,
 )
-from app.schemas.data_query_schema import DataQueryRequest, DataQueryResponse
+from app.schemas.data_query_schema import (
+    DataQueryRequest,
+    DataQueryExportTaskAcceptedResponse,
+)
 from app.services.task_service import TaskService
 from app.services.tos_config_service import TOSConfigService
 from datetime import datetime, date, timezone
 from app.core.config import settings
 from app.core.logging_config import logger
 import asyncio
-from fastapi import HTTPException, status
+from fastapi import HTTPException, status, BackgroundTasks
 import re
-from app.utils.tos_util2 import tos_transcode_hand_videos_async
+from app.utils.tos_util2 import (
+    tos_transcode_hand_videos_async,
+    build_public_query_export_target,
+    upload_local_file_to_tos,
+)
 from app.utils.utc_util import date_to_utc_range, parse_datetime_to_utc
 
 
@@ -51,6 +61,353 @@ class DataService:
             if cleaned.get(field) == "":
                 cleaned.pop(field, None)
         return cleaned
+
+    @staticmethod
+    def _resolve_public_query_task_type(params: DataQueryRequest) -> str:
+        values = [
+            TOSConfigService.normalize_task_type(v)
+            for v in (params.task_type_query or [])
+        ]
+        unique_values = list(set(values))
+        if len(unique_values) == 1:
+            return unique_values[0]
+        return "PRO"
+
+    @staticmethod
+    async def _build_public_query_filter(
+        tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
+    ) -> Dict[str, Any]:
+        query: Dict[str, Any] = {"status": {"$ne": "DELETE"}}
+        if tenant_id:
+            query["tenant_id"] = tenant_id
+
+        task_ids = params.task_id_query or []
+        if task_ids:
+            query["out_task_id"] = {"$in": task_ids}
+        else:
+            keyword = (getattr(params, "keyword_query", None) or "").strip()
+            if keyword:
+                if len(keyword) < 2:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="keyword_query 至少需要 2 个字符",
+                    )
+                task_query: Dict[str, Any] = {
+                    "status": {"$ne": "DELETE"},
+                    "$or": [
+                        {"name": {"$regex": keyword, "$options": "i"}},
+                        {"en_name": {"$regex": keyword, "$options": "i"}},
+                    ],
+                }
+                if tenant_id:
+                    task_query["tenant_id"] = tenant_id
+                matched_tasks = await Task.find(task_query).limit(2000).to_list()
+                matched_out_task_ids = list(
+                    {
+                        t.out_task_id
+                        for t in matched_tasks
+                        if getattr(t, "out_task_id", None)
+                    }
+                )
+                if not matched_out_task_ids:
+                    query["out_task_id"] = {"$in": ["__NO_MATCH__"]}
+                else:
+                    query["out_task_id"] = {"$in": matched_out_task_ids}
+
+        if params.time_range_query and len(params.time_range_query) == 2:
+            start = parse_datetime_to_utc(params.time_range_query[0])
+            end = parse_datetime_to_utc(params.time_range_query[1])
+            if start or end:
+                time_filter: Dict[str, Any] = {}
+                if start:
+                    time_filter["$gte"] = start
+                if end:
+                    time_filter["$lte"] = end
+                query["created_at"] = time_filter
+
+        if params.arm_type_query:
+            query["layout"] = {"$in": params.arm_type_query}
+        if params.scene_type_query:
+            query["scene_type"] = {"$in": params.scene_type_query}
+        if params.task_type_query:
+            task_type_values = params.task_type_query
+            if "PRO" in task_type_values:
+                query["$and"] = query.get("$and", []) + [
+                    {
+                        "$or": [
+                            {"task_type": {"$in": task_type_values}},
+                            {"task_type": {"$exists": False}},
+                            {"task_type": None},
+                            {"task_type": ""},
+                        ]
+                    }
+                ]
+            else:
+                query["task_type"] = {"$in": task_type_values}
+        if params.evaluate_status_query:
+            query["evaluate_status"] = {"$in": params.evaluate_status_query}
+
+        if params.urdf_evaluation:
+            or_conditions = []
+            field_map = {
+                "acone": "urdf_acone",
+                "realman": "urdf_realman",
+                "galaxea": "urdf_galaxea",
+                "franka": "urdf_franka",
+            }
+            for cond in params.urdf_evaluation:
+                and_conditions = []
+                for t in cond.urdf_type_query:
+                    field = field_map.get(t.strip().lower())
+                    if not field:
+                        continue
+                    if cond.passed:
+                        and_conditions.append({field: "PASS"})
+                    else:
+                        and_conditions.append({field: {"$ne": "PASS"}})
+                if and_conditions:
+                    or_conditions.append({"$and": and_conditions})
+            if or_conditions:
+                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+
+        return query
+
+    @staticmethod
+    def _build_public_query_item(d: Data) -> Dict[str, Any]:
+        return {
+            "data_id": str(d.id),
+            "session_path": d.session_path,
+            "tos_bucket": getattr(d, "tos_bucket", None),
+            "collect_at": getattr(d, "collect_at", None),
+            "created_at": d.created_at,
+            "out_task_id": getattr(d, "out_task_id", None),
+            "scene_type": getattr(d, "scene_type", None),
+            "task_type": getattr(d, "task_type", None),
+            "arm_type": getattr(d, "layout", None),
+            "quality_info": {
+                "evaluate_status": getattr(d, "evaluate_status", None),
+                "baseline1": getattr(d, "baseline1", None),
+                "baseline1_version": getattr(d, "baseline1_version", None),
+                "baseline1_bad_reason": getattr(d, "baseline1_bad_reason", None),
+                "urdf_acone": getattr(d, "urdf_acone", None),
+                "urdf_realman": getattr(d, "urdf_realman", None),
+                "urdf_galaxea": getattr(d, "urdf_galaxea", None),
+                "urdf_franka": getattr(d, "urdf_franka", None),
+                "baseline0": getattr(d, "baseline0", None),
+                "baseline0_version": getattr(d, "baseline0_version", None),
+                "merged_status": getattr(d, "merged_status", None),
+                "left_fusion": getattr(d, "left_fusion", None),
+                "right_fusion": getattr(d, "right_fusion", None),
+            },
+        }
+
+    @staticmethod
+    async def _run_public_query_export_job(
+        tenant_id: Optional[PydanticObjectId],
+        params: DataQueryRequest,
+        bucket: str,
+        object_key: str,
+    ) -> None:
+        temp_path = None
+        started_at = datetime.now(timezone.utc)
+        next_progress_log_threshold = 10000
+        export_finished_at = None
+        upload_started_at = None
+        upload_finished_at = None
+        try:
+            query = await DataService._build_public_query_filter(tenant_id, params)
+            total_records = await Data.find(query).count()
+            logger.info(
+                "query_public 导出任务开始: "
+                f"tenant_id={tenant_id} bucket={bucket} object_key={object_key} total_records={total_records}"
+            )
+            urdf_distribution: Dict[str, int] = {
+                "acone": 0,
+                "realman": 0,
+                "galaxea": 0,
+                "franka": 0,
+            }
+            evaluate_distribution: Dict[str, int] = {
+                "PASS": 0,
+                "FAIL": 0,
+                "UNKNOW": 0,
+            }
+            arm_distribution: Dict[str, int] = {}
+            min_time = None
+            max_time = None
+            exported_count = 0
+
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".jsonl", delete=False, encoding="utf-8"
+            ) as temp_file:
+                temp_path = temp_file.name
+                logger.info(
+                    "query_public 开始写入临时文件: "
+                    f"temp_path={temp_path} object_key={object_key}"
+                )
+                temp_file.write(
+                    json.dumps(
+                        {
+                            "record_type": "metadata",
+                            "generated_at": datetime.now(timezone.utc).isoformat(),
+                            "query_params": params.model_dump(),
+                            "api_version": "3.0.0",
+                            "export_mode": "async_jsonl",
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+
+                batch_size = 1000
+                current = 1
+                while True:
+                    docs = (
+                        await Data.find(query)
+                        .sort("-created_at")
+                        .skip(batch_size * (current - 1))
+                        .limit(batch_size)
+                        .to_list()
+                    )
+                    if not docs:
+                        break
+
+                    for d in docs:
+                        created_at = getattr(d, "created_at", None)
+                        if created_at:
+                            min_time = (
+                                created_at
+                                if min_time is None
+                                else min(min_time, created_at)
+                            )
+                            max_time = (
+                                created_at
+                                if max_time is None
+                                else max(max_time, created_at)
+                            )
+
+                        for k, field in {
+                            "acone": "urdf_acone",
+                            "realman": "urdf_realman",
+                            "galaxea": "urdf_galaxea",
+                            "franka": "urdf_franka",
+                        }.items():
+                            if getattr(d, field, None) == "PASS":
+                                urdf_distribution[k] += 1
+
+                        at = getattr(d, "layout", None)
+                        if at:
+                            arm_distribution[at] = arm_distribution.get(at, 0) + 1
+                        es = getattr(d, "evaluate_status", None)
+                        if es in evaluate_distribution:
+                            evaluate_distribution[es] += 1
+
+                        temp_file.write(
+                            json.dumps(
+                                {
+                                    "record_type": "data_item",
+                                    **DataService._build_public_query_item(d),
+                                },
+                                ensure_ascii=False,
+                                default=str,
+                            )
+                            + "\n"
+                        )
+                        exported_count += 1
+                        if exported_count >= next_progress_log_threshold:
+                            logger.info(
+                                "query_public 写入进度: "
+                                f"object_key={object_key} exported_count={exported_count}/{total_records}"
+                            )
+                            next_progress_log_threshold += 10000
+                    current += 1
+
+                time_range = None
+                if min_time and max_time:
+                    time_range = [
+                        min_time.isoformat(timespec="seconds"),
+                        max_time.isoformat(timespec="seconds"),
+                    ]
+                temp_file.write(
+                    json.dumps(
+                        {
+                            "record_type": "summary",
+                            "total_records": total_records,
+                            "evaluate_distribution": evaluate_distribution,
+                            "urdf_distribution": urdf_distribution,
+                            "arm_distribution": arm_distribution or None,
+                            "time_range": time_range,
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                    )
+                    + "\n"
+                )
+                logger.info(
+                    "query_public 临时文件写入完成: "
+                    f"temp_path={temp_path} exported_count={exported_count} object_key={object_key}"
+                )
+            export_finished_at = datetime.now(timezone.utc)
+
+            tos_config = await TOSConfigService.resolve_secret_config(
+                tenant_id, DataService._resolve_public_query_task_type(params)
+            )
+            upload_started_at = datetime.now(timezone.utc)
+            logger.info(
+                "query_public 开始上传TOS: "
+                f"temp_path={temp_path} bucket={bucket} object_key={object_key}"
+            )
+            await asyncio.to_thread(
+                upload_local_file_to_tos,
+                temp_path,
+                bucket,
+                object_key,
+                tos_config,
+                "application/x-ndjson; charset=utf-8",
+            )
+            upload_finished_at = datetime.now(timezone.utc)
+            export_elapsed = (
+                (export_finished_at - started_at).total_seconds()
+                if export_finished_at
+                else None
+            )
+            upload_elapsed = (
+                (upload_finished_at - upload_started_at).total_seconds()
+                if upload_started_at and upload_finished_at
+                else None
+            )
+            total_elapsed = (upload_finished_at - started_at).total_seconds()
+            logger.info(
+                "query_public 导出完成: "
+                f"bucket={bucket} object_key={object_key} exported_count={exported_count} "
+                f"export_elapsed_seconds={export_elapsed:.2f} "
+                f"upload_elapsed_seconds={upload_elapsed:.2f} "
+                f"total_elapsed_seconds={total_elapsed:.2f}"
+            )
+        except Exception as exc:
+            export_elapsed = (
+                (export_finished_at - started_at).total_seconds()
+                if export_finished_at
+                else None
+            )
+            upload_elapsed = (
+                (datetime.now(timezone.utc) - upload_started_at).total_seconds()
+                if upload_started_at
+                else None
+            )
+            logger.error(
+                "query_public 导出任务失败: "
+                f"bucket={bucket} object_key={object_key} error={exc} "
+                f"export_elapsed_seconds={f'{export_elapsed:.2f}' if export_elapsed is not None else 'N/A'} "
+                f"upload_elapsed_seconds={f'{upload_elapsed:.2f}' if upload_elapsed is not None else 'N/A'} "
+                f"total_elapsed_seconds={(datetime.now(timezone.utc) - started_at).total_seconds():.2f}"
+            )
+        finally:
+            if temp_path:
+                try:
+                    await asyncio.to_thread(os.remove, temp_path)
+                except Exception:
+                    pass
 
     @staticmethod
     def _parse_datetime_from_path(session_path: str) -> tuple[Optional[datetime], str]:
@@ -273,202 +630,22 @@ class DataService:
 
     @staticmethod
     async def query_public_data(
-        tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
-    ) -> DataQueryResponse:
-        query: Dict[str, Any] = {"status": {"$ne": "DELETE"}}
-        if tenant_id:
-            query["tenant_id"] = tenant_id
-        current = max(getattr(params, "current", 1), 1)
-        size = min(max(getattr(params, "size", 5000), 1), 5000)
-
-        task_ids = params.task_id_query or []
-        if task_ids:
-            query["out_task_id"] = {"$in": task_ids}
-        else:
-            keyword = (getattr(params, "keyword_query", None) or "").strip()
-            if keyword:
-                if len(keyword) < 2:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="keyword_query 至少需要 2 个字符",
-                    )
-                task_query: Dict[str, Any] = {
-                    "status": {"$ne": "DELETE"},
-                    "$or": [
-                        {"name": {"$regex": keyword, "$options": "i"}},
-                        {"en_name": {"$regex": keyword, "$options": "i"}},
-                    ],
-                }
-                if tenant_id:
-                    task_query["tenant_id"] = tenant_id
-                matched_tasks = await Task.find(task_query).limit(2000).to_list()
-                matched_out_task_ids = list(
-                    {
-                        t.out_task_id
-                        for t in matched_tasks
-                        if getattr(t, "out_task_id", None)
-                    }
-                )
-                if not matched_out_task_ids:
-                    query["out_task_id"] = {"$in": ["__NO_MATCH__"]}
-                else:
-                    query["out_task_id"] = {"$in": matched_out_task_ids}
-
-        if params.time_range_query and len(params.time_range_query) == 2:
-            start = parse_datetime_to_utc(params.time_range_query[0])
-            end = parse_datetime_to_utc(params.time_range_query[1])
-            if start or end:
-                time_filter: Dict[str, Any] = {}
-                if start:
-                    time_filter["$gte"] = start
-                if end:
-                    time_filter["$lte"] = end
-                query["created_at"] = time_filter
-
-        if params.arm_type_query:
-            query["layout"] = {"$in": params.arm_type_query}
-        if params.scene_type_query:
-            query["scene_type"] = {"$in": params.scene_type_query}
-        if params.task_type_query:
-            task_type_values = params.task_type_query
-            if "PRO" in task_type_values:
-                query["$and"] = query.get("$and", []) + [
-                    {
-                        "$or": [
-                            {"task_type": {"$in": task_type_values}},
-                            {"task_type": {"$exists": False}},
-                            {"task_type": None},
-                            {"task_type": ""},
-                        ]
-                    }
-                ]
-            else:
-                query["task_type"] = {"$in": task_type_values}
-        if params.evaluate_status_query:
-            query["evaluate_status"] = {"$in": params.evaluate_status_query}
-
-        if params.urdf_evaluation:
-            or_conditions = []
-            field_map = {
-                "acone": "urdf_acone",
-                "realman": "urdf_realman",
-                "galaxea": "urdf_galaxea",
-                "franka": "urdf_franka",
-            }
-            for cond in params.urdf_evaluation:
-                and_conditions = []
-                for t in cond.urdf_type_query:
-                    field = field_map.get(t.strip().lower())
-                    if not field:
-                        continue
-                    if cond.passed:
-                        and_conditions.append({field: "PASS"})
-                    else:
-                        and_conditions.append({field: {"$ne": "PASS"}})
-                if and_conditions:
-                    or_conditions.append({"$and": and_conditions})
-            if or_conditions:
-                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
-
-        total_records = await Data.find(query).count()
-        docs = (
-            await Data.find(query)
-            .sort("-created_at")
-            .skip(size * (current - 1))
-            .limit(size)
-            .to_list()
+        tenant_id: Optional[PydanticObjectId],
+        params: DataQueryRequest,
+        background_tasks: BackgroundTasks,
+    ) -> DataQueryExportTaskAcceptedResponse:
+        tos_config = await TOSConfigService.resolve_secret_config(
+            tenant_id, DataService._resolve_public_query_task_type(params)
         )
-        urdf_distribution: Dict[str, int] = {
-            "acone": 0,
-            "realman": 0,
-            "galaxea": 0,
-            "franka": 0,
-        }
-        evaluate_distribution: Dict[str, int] = {"PASS": 0, "FAIL": 0, "UNKNOW": 0}
-        arm_distribution: Dict[str, int] = {}
-
-        min_time = None
-        max_time = None
-        data_items = []
-        for d in docs:
-            created_at = getattr(d, "created_at", None)
-            if created_at:
-                min_time = created_at if min_time is None else min(min_time, created_at)
-                max_time = created_at if max_time is None else max(max_time, created_at)
-
-            for k, field in {
-                "acone": "urdf_acone",
-                "realman": "urdf_realman",
-                "galaxea": "urdf_galaxea",
-                "franka": "urdf_franka",
-            }.items():
-                if getattr(d, field, None) == "PASS":
-                    urdf_distribution[k] += 1
-
-            at = getattr(d, "layout", None)
-            if at:
-                arm_distribution[at] = arm_distribution.get(at, 0) + 1
-            es = getattr(d, "evaluate_status", None)
-            if es in evaluate_distribution:
-                evaluate_distribution[es] += 1
-
-            data_items.append(
-                {
-                    "data_id": str(d.id),
-                    "session_path": d.session_path,
-                    "tos_bucket": getattr(d, "tos_bucket", None),
-                    "collect_at": getattr(d, "collect_at", None),
-                    "created_at": d.created_at,
-                    "out_task_id": getattr(d, "out_task_id", None),
-                    "scene_type": getattr(d, "scene_type", None),
-                    "task_type": getattr(d, "task_type", None),
-                    "arm_type": getattr(d, "layout", None),
-                    "quality_info": {
-                        "evaluate_status": getattr(d, "evaluate_status", None),
-                        "baseline1": getattr(d, "baseline1", None),
-                        "baseline1_version": getattr(d, "baseline1_version", None),
-                        "baseline1_bad_reason": getattr(
-                            d, "baseline1_bad_reason", None
-                        ),
-                        "urdf_acone": getattr(d, "urdf_acone", None),
-                        "urdf_realman": getattr(d, "urdf_realman", None),
-                        "urdf_galaxea": getattr(d, "urdf_galaxea", None),
-                        "urdf_franka": getattr(d, "urdf_franka", None),
-                        "baseline0": getattr(d, "baseline0", None),
-                        "baseline0_version": getattr(d, "baseline0_version", None),
-                        "merged_status": getattr(d, "merged_status", None),
-                        "left_fusion": getattr(d, "left_fusion", None),
-                        "right_fusion": getattr(d, "right_fusion", None),
-                    },
-                }
-            )
-
-        time_range = None
-        if min_time and max_time:
-            time_range = [
-                min_time.isoformat(timespec="seconds"),
-                max_time.isoformat(timespec="seconds"),
-            ]
-
-        return DataQueryResponse(
-            metadata={
-                "generated_at": datetime.now(timezone.utc),
-                "query_params": {
-                    **params.model_dump(),
-                    "current": current,
-                    "size": size,
-                },
-                "api_version": "1.0.0",
-            },
-            summary={
-                "total_records": total_records,
-                "evaluate_distribution": evaluate_distribution,
-                "urdf_distribution": urdf_distribution,
-                "arm_distribution": arm_distribution or None,
-                "time_range": time_range,
-            },
-            data_items=data_items,
+        export_target = build_public_query_export_target(tos_config)
+        background_tasks.add_task(
+            DataService._run_public_query_export_job,
+            tenant_id,
+            params,
+            export_target.bucket,
+            export_target.object_key,
         )
+        return export_target
 
     @staticmethod
     async def get_data(data_id: PydanticObjectId) -> DataRead:

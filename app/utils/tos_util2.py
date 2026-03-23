@@ -14,6 +14,7 @@ import traceback
 from app.core.logging_config import logger
 import asyncio
 from tos.enum import HttpMethodType
+from app.schemas.data_query_schema import DataQueryExportTaskAcceptedResponse
 from app.schemas.tos_config_schema import TOSConfigSecretResolved
 
 LOCAL_WORK_DIR = Path("/data/delivery")
@@ -1063,3 +1064,53 @@ async def tos_transcode_hand_videos_async(
     except Exception as e:
         logger.error(traceback.format_exc())
         return {"success": False, "msg": str(e)}
+
+
+def build_public_query_export_target(
+    tos_config: TOSConfigSecretResolved,
+) -> DataQueryExportTaskAcceptedResponse:
+    now = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    day = time.strftime("%Y%m%d", time.gmtime())
+    object_key = (
+        f"{tos_config.tos_dis_bucket_prefix.strip('/')}/query_public_exports/"
+        f"{day}/query_public_{now}_{uuid.uuid4().hex}.jsonl"
+    )
+    download_url = None
+    if tos_config.tos_cdn:
+        download_url = f"{tos_config.tos_cdn.rstrip('/')}/{object_key}"
+    elif tos_config.tos_endpoint_public:
+        download_url = (
+            f"{tos_config.tos_endpoint_public.rstrip('/')}/"
+            f"{tos_config.tos_dis_bucket}/{object_key}"
+        )
+    return DataQueryExportTaskAcceptedResponse(
+        status="PENDING",
+        bucket=tos_config.tos_dis_bucket,
+        object_key=object_key,
+        tos_uri=f"tos://{tos_config.tos_dis_bucket}/{object_key}",
+        download_url=download_url,
+        file_format="jsonl",
+        message="导出任务已受理，请稍后前往返回地址下载结果文件",
+    )
+
+
+def upload_local_file_to_tos(
+    local_path: str,
+    bucket: str,
+    object_key: str,
+    tos_config: TOSConfigSecretResolved,
+    content_type: str = "application/octet-stream",
+) -> None:
+    client = tos.TosClientV2(
+        ak=tos_config.tos_ak,
+        sk=tos_config.tos_sk,
+        region=tos_config.tos_region,
+        endpoint=tos_config.tos_endpoint,
+    )
+    with open(local_path, "rb") as f:
+        client.put_object(
+            bucket,
+            object_key,
+            content=f,
+            content_type=content_type,
+        )
