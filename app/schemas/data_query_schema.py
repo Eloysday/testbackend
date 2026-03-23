@@ -17,9 +17,18 @@ class UrdfEvaluationQuery(BaseModel):
 
 
 class DataQueryRequest(BaseModel):
-    current: int = Field(1, ge=1, description="页码，从1开始", example=1)
+    current: int = Field(
+        1,
+        ge=1,
+        description="保留兼容字段，异步导出模式下忽略",
+        example=1,
+    )
     size: int = Field(
-        5000, ge=1, le=5000, description="每页条数，最大5000，超出会被限制", example=500
+        5000,
+        ge=1,
+        le=5000,
+        description="保留兼容字段，异步导出模式下忽略",
+        example=500,
     )
     keyword_query: Optional[str] = Field(
         None,
@@ -112,3 +121,15 @@ class DataQueryResponse(BaseModel):
     metadata: Metadata = Field(..., description="元信息")
     summary: Summary = Field(..., description="汇总统计")
     data_items: List[DataItem] = Field(..., description="当前页数据列表")
+
+
+class DataQueryExportTaskAcceptedResponse(BaseModel):
+    status: str = Field(..., description="任务状态", example="PENDING")
+    bucket: str = Field(..., description="结果文件所在桶名")
+    object_key: str = Field(..., description="结果文件对象路径")
+    tos_uri: str = Field(..., description="TOS URI")
+    download_url: Optional[str] = Field(None, description="可访问下载地址")
+    file_format: str = Field(..., description="结果文件格式", example="jsonl")
+    message: Optional[str] = Field(
+        None, description="提示信息，告知请求方稍后下载导出文件"
+    )

@@ -45,7 +45,51 @@ class TaskService:
             return False
 
     @staticmethod
-    async def create_task(task_data: TaskCreate) -> Task:
+    async def _to_task_read(task: Task) -> TaskRead:
+        task_stats = DataStatsService.with_defaults(
+            (
+                await DataStatsService.aggregate_task_stats(
+                    task.tenant_id,
+                    [task.id],
+                )
+            ).get(task.id)
+        )
+
+        project_name = None
+        if task.project_id:
+            project = await Project.get(task.project_id)
+            project_name = project.name if project else None
+
+        tag_paths = []
+        tag_names = []
+        if task.tag_ids:
+            tag_path_map = await TagService.get_tag_path_map(
+                task.tenant_id, task.tag_ids
+            )
+            tag_paths = [
+                tag_path_map.get(str(tid), "")
+                for tid in task.tag_ids
+                if tag_path_map.get(str(tid), "")
+            ]
+            tag_names = [p.split("/")[-1] for p in tag_paths]
+
+        task_data = task.model_dump(exclude_none=True)
+        task_data.update(task_stats)
+        task_data["status"] = TaskService._task_status(
+            task.status,
+            task.data_count,
+            task_stats["current_pass_data_count"],
+        )
+
+        return TaskRead(
+            **task_data,
+            project_name=project_name,
+            tag_paths=tag_paths,
+            tag_names=tag_names,
+        )
+
+    @staticmethod
+    async def create_task(task_data: TaskCreate) -> TaskRead:
         if task_data.out_task_id:
             if await TaskService.out_task_id_is_exist(
                 task_data.out_task_id, task_data.tenant_id
@@ -60,7 +104,7 @@ class TaskService:
             task_dict["group_id"] = task_data.out_task_id[:12]
         t = Task(**task_dict)
         await t.insert()
-        return t
+        return await TaskService._to_task_read(t)
 
     @staticmethod
     async def get_task(task_id: PydanticObjectId) -> Optional[TaskRead]:
@@ -414,33 +458,7 @@ class TaskService:
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await Task.get(task.id)
-        tag_paths = []
-        tag_names = []
-        if task.tag_ids:
-            tag_path_map = await TagService.get_tag_path_map(
-                task.tenant_id, task.tag_ids
-            )
-            tag_paths = [
-                tag_path_map.get(str(tid), "")
-                for tid in task.tag_ids
-                if tag_path_map.get(str(tid), "")
-            ]
-            tag_names = [p.split("/")[-1] for p in tag_paths]
-        return TaskRead(
-            **(
-                task.model_dump(exclude_none=True)
-                | DataStatsService.with_defaults(
-                    (
-                        await DataStatsService.aggregate_task_stats(
-                            task.tenant_id,
-                            [task.id],
-                        )
-                    ).get(task.id)
-                )
-            ),
-            tag_paths=tag_paths,
-            tag_names=tag_names,
-        )
+        return await TaskService._to_task_read(task)
 
     @staticmethod
     async def associate_video_with_task(
@@ -452,33 +470,7 @@ class TaskService:
         update_data = {"video_id": generated_file_id, "updated_at": datetime.utcnow()}
         await task.set(update_data)
         task = await Task.get(task.id)
-        tag_paths = []
-        tag_names = []
-        if task.tag_ids:
-            tag_path_map = await TagService.get_tag_path_map(
-                task.tenant_id, task.tag_ids
-            )
-            tag_paths = [
-                tag_path_map.get(str(tid), "")
-                for tid in task.tag_ids
-                if tag_path_map.get(str(tid), "")
-            ]
-            tag_names = [p.split("/")[-1] for p in tag_paths]
-        return TaskRead(
-            **(
-                task.model_dump(exclude_none=True)
-                | DataStatsService.with_defaults(
-                    (
-                        await DataStatsService.aggregate_task_stats(
-                            task.tenant_id,
-                            [task.id],
-                        )
-                    ).get(task.id)
-                )
-            ),
-            tag_paths=tag_paths,
-            tag_names=tag_names,
-        )
+        return await TaskService._to_task_read(task)
 
     @staticmethod
     async def delete_task(task_id: PydanticObjectId) -> bool:
