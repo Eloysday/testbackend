@@ -123,7 +123,7 @@ def assume_role(
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"STS 返回非 JSON 响应: {response.text[:200]}",
+            detail=f"STS 返回非 JSON 响应: {response.text}",
         ) from exc
 
     if response.status_code >= 400:

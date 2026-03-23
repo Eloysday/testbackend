@@ -1,13 +1,14 @@
 import requests
 import json
 
-BASE_URL = "http://127.0.0.1:8001/api/v1"
+BASE_URL = "http://192.168.1.106:8001/api/v1"
+# BASE_URL = "http://127.0.0.1:8001/api/v1"
 LOGIN_URL = f"{BASE_URL}/auth/login"
 PERMISSION_URL = f"{BASE_URL}/permission/"
 ROLE_URL = f"{BASE_URL}/role/"
 SCENE_URL = f"{BASE_URL}/scene/"
 
-LOGIN_DATA = {"username": "lumos@lumosbot.tech", "password": "lumos1234"}
+LOGIN_DATA = {"username": "lumos@lumosbot.tech", "password": "lumos123"}
 
 # 要创建的权限列表
 PERMISSIONS_LIST = [
@@ -76,6 +77,11 @@ PERMISSIONS_LIST = [
     {"code": "delivery:delete", "name": "删除交付单", "description": "删除交付单"},
     {"code": "delivery:exec", "name": "执行交付单", "description": "执行交付单"},
     {"code": "delivery:preview", "name": "预览交付单", "description": "预览交付单"},
+    {"code": "tos-config:add", "name": "创建TOS配置", "description": "创建TOS配置"},
+    {"code": "tos-config:list", "name": "TOS配置列表", "description": "TOS配置列表"},
+    {"code": "tos-config:read", "name": "TOS配置详情", "description": "TOS配置详情"},
+    {"code": "tos-config:update", "name": "修改TOS配置", "description": "修改TOS配置"},
+    {"code": "tos-config:delete", "name": "删除TOS配置", "description": "删除TOS配置"},
     {"code": "order:list", "name": "订单列表", "description": "订单列表"},
     {"code": "order:read", "name": "订单详情", "description": "订单详情"},
     {"code": "order:update", "name": "修改订单", "description": "修改订单"},
@@ -112,6 +118,8 @@ ROLES_LIST = [
             "company:read",
             "delivery:list",
             "delivery:read",
+            "tos-config:list",
+            "tos-config:read",
         ],
     },
     {
@@ -145,6 +153,8 @@ ROLES_LIST = [
             "delivery:read",
             "delivery:exec",
             "delivery:preview",
+            "tos-config:list",
+            "tos-config:read",
             "order:list",
             "order:read",
             "order:update",
@@ -201,6 +211,11 @@ ROLES_LIST = [
             "delivery:read",
             "delivery:exec",
             "delivery:preview",
+            "tos-config:add",
+            "tos-config:list",
+            "tos-config:read",
+            "tos-config:update",
+            "tos-config:delete",
         ],
     },
     {
@@ -228,6 +243,7 @@ def login():
         response.raise_for_status()  # 如果状态码不是 2xx，抛出异常
 
         data = response.json()
+        print(f"{data}")
         access_token = data.get("data", {}).get("accessToken")
 
         if not access_token:
