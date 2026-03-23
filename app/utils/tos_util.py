@@ -5,8 +5,8 @@ import tos
 from pathlib import Path
 from tos.exceptions import TosClientError
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from app.core.config import settings
 from app.core.logging_config import logger
+from app.schemas.tos_config_schema import TOSConfigSecretResolved
 
 DELIVERY_DOWNLOAD_DIR = Path("/code/delivery_downloads")
 DELIVERY_DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -26,6 +26,7 @@ class TOSDeliveryUtil:
         region: str = "",
         distribute_bucket: str = "",
         cdn_domain: str = "",
+        distribute_prefix: str = "delivery",
         copy_workers: int = 20,  # 高并发适配海量数据
     ):
         self.ak = access_key or os.getenv("TOS_AK")
@@ -34,6 +35,7 @@ class TOSDeliveryUtil:
         self.endpoint = endpoint
         self.distribute_bucket = distribute_bucket
         self.cdn_domain = cdn_domain
+        self.distribute_prefix = distribute_prefix.strip().strip("/")
         self.copy_workers = copy_workers
 
         self._validate_config()
@@ -87,7 +89,7 @@ class TOSDeliveryUtil:
         if not folder_paths:
             raise ValueError("文件夹路径列表不能为空")
 
-        target_prefix = f"delivery/{delivery_id}/"
+        target_prefix = f"{self.distribute_prefix}/{delivery_id}/"
         copy_tasks = []
         unexist_data = []
         # logger.info(f"folder_paths {folder_paths}")
@@ -193,20 +195,24 @@ class TOSDeliveryUtil:
         return delivery_info
 
 
-def tos_delivery(delivery_id, session_path_list):
+def tos_delivery(
+    delivery_id: str,
+    session_path_list: List[str],
+    tos_config: TOSConfigSecretResolved,
+):
     try:
-        # 初始化工具
         util = TOSDeliveryUtil(
-            access_key=settings.tos_ak,
-            secret_key=settings.tos_sk,
-            distribute_bucket=settings.tos_dis_bucket,
-            cdn_domain=settings.tos_cdn,
-            region=settings.tos_region,
-            endpoint=settings.tos_endpoint,
+            access_key=tos_config.tos_ak,
+            secret_key=tos_config.tos_sk,
+            distribute_bucket=tos_config.tos_dis_bucket,
+            cdn_domain=tos_config.tos_cdn,
+            region=tos_config.tos_region,
+            endpoint=tos_config.tos_endpoint,
+            distribute_prefix=tos_config.tos_dis_bucket_prefix,
             copy_workers=100,
         )
         return util.process_delivery(
-            settings.tos_src_bucket, session_path_list, delivery_id
+            tos_config.tos_src_bucket, session_path_list, delivery_id
         )
     except Exception as e:
         return {"success": False, "msg": str(e)}

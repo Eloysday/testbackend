@@ -11,10 +11,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import tos
 from tos.exceptions import TosClientError
 import traceback
-from app.core.config import settings
 from app.core.logging_config import logger
 import asyncio
 from tos.enum import HttpMethodType
+from app.schemas.tos_config_schema import TOSConfigSecretResolved
 
 LOCAL_WORK_DIR = Path("/data/delivery")
 LOCAL_WORK_DIR.mkdir(parents=True, exist_ok=True)
@@ -35,6 +35,7 @@ class TOSDeliveryUtil:
         src_bucket: str = "",
         distribute_bucket: str = "",
         cdn_domain: str = "",
+        distribute_prefix: str = "delivery",
         download_workers: int = 50,
         upload_workers: int = 20,
         manage_workers: int = 50,  # 新增：管理操作并发数（重命名/删除）
@@ -49,6 +50,7 @@ class TOSDeliveryUtil:
         self.src_bucket = src_bucket
         self.distribute_bucket = distribute_bucket
         self.cdn_domain = cdn_domain
+        self.distribute_prefix = distribute_prefix.strip().strip("/")
         self.download_workers = download_workers
         self.upload_workers = upload_workers
         self.manage_workers = manage_workers  # 管理操作并发
@@ -79,6 +81,9 @@ class TOSDeliveryUtil:
     def _calculate_md5(self, text: str) -> str:
         """计算字符串的MD5值（小写）"""
         return hashlib.md5(text.encode("utf-8")).hexdigest().lower()
+
+    def _delivery_prefix(self, suffix: str) -> str:
+        return f"{self.distribute_prefix}/{suffix.strip('/')}/"
 
     def _extract_taskid(self, session_path: str) -> str:
         """从路径中提取taskid"""
@@ -242,12 +247,12 @@ class TOSDeliveryUtil:
 
     def rename_delivery(self, delivery_id: str) -> Dict:
         """
-        将 delivery/<delivery_id> 重命名为 delivery/<MD5(delivery_id)>
+        将 <distribute_prefix>/<delivery_id> 重命名为 <distribute_prefix>/<MD5(delivery_id)>
         实现方式：复制到新位置 → 删除原文件
         """
-        old_prefix = f"delivery/{delivery_id}/"
+        old_prefix = self._delivery_prefix(delivery_id)
         md5_hash = self._calculate_md5(delivery_id)
-        new_prefix = f"delivery/{md5_hash}/"
+        new_prefix = self._delivery_prefix(md5_hash)
 
         logger.info(f"🔄 开始重命名: {old_prefix} → {new_prefix}")
 
@@ -348,10 +353,10 @@ class TOSDeliveryUtil:
 
     def delete_renamed_delivery(self, delivery_id: str) -> Dict:
         """
-        删除 delivery/<MD5(delivery_id)> 目录
+        删除 <distribute_prefix>/<MD5(delivery_id)> 目录
         """
         md5_hash = self._calculate_md5(delivery_id)
-        prefix = f"delivery/{md5_hash}/"
+        prefix = self._delivery_prefix(md5_hash)
 
         logger.info(f"🗑️ 开始删除目录: {prefix}")
 
@@ -532,7 +537,7 @@ class TOSDeliveryUtil:
         with ThreadPoolExecutor(max_workers=self.upload_workers) as executor:
             future_to_zip = {}
             for taskid, zip_path, zip_name in zip_files:
-                dst_key = f"delivery/{delivery_id}/{zip_path.name}"
+                dst_key = f"{self.distribute_prefix}/{delivery_id}/{zip_path.name}"
                 future = executor.submit(self._upload_single_zip, zip_path, dst_key)
                 future_to_zip[future] = (taskid, dst_key, zip_path, zip_name)
 
@@ -948,6 +953,7 @@ class TOSDeliveryUtil:
 def tos_delivery2(
     delivery_id: str,
     session_path_list: List[str],
+    tos_config: TOSConfigSecretResolved,
     task_info_list: Optional[List[Dict]] = None,
     auto_cleanup: bool = True,
 ) -> Dict:
@@ -964,13 +970,14 @@ def tos_delivery2(
                     )
 
         util = TOSDeliveryUtil(
-            access_key=settings.tos_ak,
-            secret_key=settings.tos_sk,
-            src_bucket=settings.tos_src_bucket,
-            distribute_bucket=settings.tos_dis_bucket,
-            cdn_domain=settings.tos_cdn,
-            region=settings.tos_region,
-            endpoint=settings.tos_endpoint,
+            access_key=tos_config.tos_ak,
+            secret_key=tos_config.tos_sk,
+            src_bucket=tos_config.tos_src_bucket,
+            distribute_bucket=tos_config.tos_dis_bucket,
+            cdn_domain=tos_config.tos_cdn,
+            region=tos_config.tos_region,
+            endpoint=tos_config.tos_endpoint,
+            distribute_prefix=tos_config.tos_dis_bucket_prefix,
             download_workers=50,
             upload_workers=20,
             auto_cleanup=auto_cleanup,
@@ -982,9 +989,9 @@ def tos_delivery2(
         return {"success": False, "msg": str(e), "local_cleaned": False}
 
 
-def tos_rename_delivery(delivery_id: str) -> Dict:
+def tos_rename_delivery(delivery_id: str, tos_config: TOSConfigSecretResolved) -> Dict:
     """
-    重命名交付目录：将 delivery/<delivery_id> 重命名为 delivery/<MD5(delivery_id)>
+    重命名交付目录：将 <distribute_prefix>/<delivery_id> 重命名为 <distribute_prefix>/<MD5(delivery_id)>
 
     使用示例：
     result = tos_rename_delivery("DEL20260305005")
@@ -992,12 +999,13 @@ def tos_rename_delivery(delivery_id: str) -> Dict:
     """
     try:
         util = TOSDeliveryUtil(
-            access_key=settings.tos_ak,
-            secret_key=settings.tos_sk,
-            distribute_bucket=settings.tos_dis_bucket,
-            cdn_domain=settings.tos_cdn,
-            region=settings.tos_region,
-            endpoint=settings.tos_endpoint,
+            access_key=tos_config.tos_ak,
+            secret_key=tos_config.tos_sk,
+            distribute_bucket=tos_config.tos_dis_bucket,
+            cdn_domain=tos_config.tos_cdn,
+            region=tos_config.tos_region,
+            endpoint=tos_config.tos_endpoint,
+            distribute_prefix=tos_config.tos_dis_bucket_prefix,
             manage_workers=50,  # 管理操作并发数
         )
         return util.rename_delivery(delivery_id)
@@ -1006,21 +1014,22 @@ def tos_rename_delivery(delivery_id: str) -> Dict:
         return {"success": False, "msg": str(e), "delivery_id": delivery_id}
 
 
-def tos_delete_delivery(delivery_id: str) -> Dict:
+def tos_delete_delivery(delivery_id: str, tos_config: TOSConfigSecretResolved) -> Dict:
     """
-    删除已重命名的交付目录：删除 delivery/<MD5(delivery_id)>
+    删除已重命名的交付目录：删除 <distribute_prefix>/<MD5(delivery_id)>
 
     使用示例：
     result = tos_delete_renamed_delivery("DEL20260305005")
     """
     try:
         util = TOSDeliveryUtil(
-            access_key=settings.tos_ak,
-            secret_key=settings.tos_sk,
-            distribute_bucket=settings.tos_dis_bucket,
-            cdn_domain=settings.tos_cdn,
-            region=settings.tos_region,
-            endpoint=settings.tos_endpoint,
+            access_key=tos_config.tos_ak,
+            secret_key=tos_config.tos_sk,
+            distribute_bucket=tos_config.tos_dis_bucket,
+            cdn_domain=tos_config.tos_cdn,
+            region=tos_config.tos_region,
+            endpoint=tos_config.tos_endpoint,
+            distribute_prefix=tos_config.tos_dis_bucket_prefix,
             manage_workers=50,
         )
         return util.delete_renamed_delivery(delivery_id)
@@ -1029,21 +1038,26 @@ def tos_delete_delivery(delivery_id: str) -> Dict:
         return {"success": False, "msg": str(e), "delivery_id": delivery_id}
 
 
-async def tos_transcode_hand_videos_async(data_id: str, session_path: str) -> Dict:
+async def tos_transcode_hand_videos_async(
+    data_id: str,
+    session_path: str,
+    tos_config: TOSConfigSecretResolved,
+) -> Dict:
     """
     视频转码对外接口（带缓存检查）
     如果目标文件已存在，直接返回访问链接，跳过转码
     """
     try:
         util = TOSDeliveryUtil(
-            access_key=settings.tos_ak,
-            secret_key=settings.tos_sk,
-            src_bucket=settings.tos_src_bucket,
-            distribute_bucket=settings.tos_dis_bucket,
-            cdn_domain=settings.tos_cdn,
-            region=settings.tos_region,
-            endpoint=settings.tos_endpoint,
-            endpoint_public=settings.tos_endpoint_public,
+            access_key=tos_config.tos_ak,
+            secret_key=tos_config.tos_sk,
+            src_bucket=tos_config.tos_src_bucket,
+            distribute_bucket=tos_config.tos_dis_bucket,
+            cdn_domain=tos_config.tos_cdn,
+            region=tos_config.tos_region,
+            endpoint=tos_config.tos_endpoint,
+            endpoint_public=tos_config.tos_endpoint_public,
+            distribute_prefix=tos_config.tos_dis_bucket_prefix,
         )
         return await util.transcode_hand_videos_async(data_id, session_path)
     except Exception as e:

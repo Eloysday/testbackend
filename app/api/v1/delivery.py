@@ -16,6 +16,7 @@ from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from app.api.v1.auth import current_active_user
 from app.models.user import User
 from app.services.delivery_service import DeliveryService
+from app.services.tos_config_service import TOSConfigService
 from app.core.permissions import require_permissions
 from app.utils.tos_util2 import tos_delivery2, tos_rename_delivery, tos_delete_delivery
 import asyncio
@@ -31,6 +32,7 @@ router = APIRouter(prefix="/delivery", tags=["交付管理"])
 async def test():
     try:
         DELIVERY_ID = "DEL20260305010"
+        tenant_id = PydanticObjectId("65e8f8f8b8b8b8b8b8b8b8b8")
         FOLDER_PATHS = [
             "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/background_01/multi_sessions_20260210_091401/session_010",
             "all_raw_data/20260129/task_20250128O023_Transfer_and_align_the_water_cup/background_01/multi_sessions_20260129_090045/session_002",
@@ -48,8 +50,9 @@ async def test():
                 "count": 100,
             },
         ]
+        tos_config = await TOSConfigService.resolve_secret_config(tenant_id, "PRO")
         r = await asyncio.to_thread(
-            tos_delivery2, DELIVERY_ID, FOLDER_PATHS, products, True
+            tos_delivery2, DELIVERY_ID, FOLDER_PATHS, tos_config, products, True
         )
         return ResponseModel.ok(r)
     except Exception as e:
@@ -64,7 +67,9 @@ async def test():
 async def test2():
     try:
         DELIVERY_ID = "DEL20260305010"
-        r = await asyncio.to_thread(tos_rename_delivery, DELIVERY_ID)
+        tenant_id = PydanticObjectId("65e8f8f8b8b8b8b8b8b8b8b8")
+        tos_config = await TOSConfigService.resolve_secret_config(tenant_id, "PRO")
+        r = await asyncio.to_thread(tos_rename_delivery, DELIVERY_ID, tos_config)
         return ResponseModel.ok(r)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -78,7 +83,9 @@ async def test2():
 async def test3():
     try:
         DELIVERY_ID = "DEL20260305010"
-        r = await asyncio.to_thread(tos_delete_delivery, DELIVERY_ID)
+        tenant_id = PydanticObjectId("65e8f8f8b8b8b8b8b8b8b8b8")
+        tos_config = await TOSConfigService.resolve_secret_config(tenant_id, "PRO")
+        r = await asyncio.to_thread(tos_delete_delivery, DELIVERY_ID, tos_config)
         return ResponseModel.ok(r)
     except Exception as e:
         return ResponseModel.err(str(e))

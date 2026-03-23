@@ -24,6 +24,7 @@ from app.schemas.delivery_schema import (
 )
 from app.schemas.response import PaginationModel
 from app.services.data_service import DataService
+from app.services.tos_config_service import TOSConfigService
 from app.core.logging_config import logger
 from concurrent.futures import ThreadPoolExecutor
 from app.utils.tos_util import tos_delivery
@@ -212,6 +213,10 @@ class DeliveryService:
             )
 
             all_paths = await DeliveryService._get_paths_by_record_ids(all_record_ids)
+            tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
+                delivery.tenant_id,
+                [product.out_task_id for product in delivery.products],
+            )
 
             tos_success = False
             tos_error_msg = ""
@@ -229,6 +234,7 @@ class DeliveryService:
                         DeliveryService._sync_tos_delivery_zip,
                         str(delivery_id),
                         all_paths,
+                        tos_config,
                         task_info_list,
                     )
                 else:
@@ -237,6 +243,7 @@ class DeliveryService:
                         DeliveryService._sync_tos_delivery,
                         str(delivery_id),
                         all_paths,
+                        tos_config,
                     )
 
                 if tos_result.get("success"):
@@ -425,13 +432,15 @@ class DeliveryService:
         return [r.session_path for r in records]
 
     @staticmethod
-    def _sync_tos_delivery(delivery_id: str, session_paths: List[str]) -> Dict:
+    def _sync_tos_delivery(
+        delivery_id: str, session_paths: List[str], tos_config
+    ) -> Dict:
         """
         同步TOS发布（在线程池中执行）
         返回: {"success": bool, "msg": str, "total_count": int}
         """
         try:
-            result = tos_delivery(delivery_id, session_paths)
+            result = tos_delivery(delivery_id, session_paths, tos_config)
             return result
         except Exception as e:
             return {"success": False, "msg": str(e), "total_count": 0}
@@ -440,6 +449,7 @@ class DeliveryService:
     def _sync_tos_delivery_zip(
         delivery_id: str,
         session_paths: List[str],
+        tos_config,
         task_info_list: Optional[List[Dict]] = None,
     ) -> Dict:
         """
@@ -447,7 +457,9 @@ class DeliveryService:
         返回: {"success": bool, "msg": str, ...}
         """
         try:
-            result = tos_delivery2(delivery_id, session_paths, task_info_list, True)
+            result = tos_delivery2(
+                delivery_id, session_paths, tos_config, task_info_list, True
+            )
             return result
         except Exception as e:
             return {"success": False, "msg": str(e)}
@@ -529,6 +541,10 @@ class DeliveryService:
             record_ids = [r.id for r in failed_records]
 
             logger.info(f"订单 {delivery_id} TOS 重试：共 {len(paths)} 条")
+            tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
+                delivery.tenant_id,
+                [product.out_task_id for product in delivery.products],
+            )
 
             # 执行 TOS
             loop = asyncio.get_event_loop()
@@ -537,6 +553,7 @@ class DeliveryService:
                 DeliveryService._sync_tos_delivery,
                 str(delivery_id),
                 paths,
+                tos_config,
             )
 
             if tos_result.get("success"):

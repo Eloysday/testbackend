@@ -16,6 +16,7 @@ from app.schemas.data_schema import (
 )
 from app.schemas.data_query_schema import DataQueryRequest, DataQueryResponse
 from app.services.task_service import TaskService
+from app.services.tos_config_service import TOSConfigService
 from datetime import datetime, date, timezone
 from app.core.logging_config import logger
 import asyncio
@@ -808,8 +809,13 @@ class DataService:
             session_path = data_doc.session_path
             logger.info(f"✅ 已找到 data_id={data_id} | session_path={session_path}")
 
-            # 2. 调用视频转码函数
-            result = await tos_transcode_hand_videos_async(data_id, session_path)
+            task_type = TOSConfigService.normalize_task_type(data_doc.task_type)
+            tos_config = await TOSConfigService.resolve_secret_config(
+                data_doc.tenant_id, task_type
+            )
+            result = await tos_transcode_hand_videos_async(
+                data_id, session_path, tos_config
+            )
             return result
 
         except Exception as e:
