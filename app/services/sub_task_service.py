@@ -43,10 +43,21 @@ class SubTaskService:
         return "UNCOMPLETE" if pass_count < data_count else "COMPLETE"
 
     @staticmethod
-    async def create_subtask(task_data: SubTaskCreate) -> SubTask:
+    async def _to_subtask_read(subtask: Optional[SubTask]) -> Optional[SubTaskRead]:
+        if not subtask:
+            return None
+        stats_map = await DataStatsService.aggregate_subtask_stats(
+            subtask.tenant_id, [subtask.id]
+        )
+        payload = subtask.model_dump(exclude_none=True)
+        payload.update(DataStatsService.with_defaults(stats_map.get(subtask.id)))
+        return SubTaskRead(**payload)
+
+    @staticmethod
+    async def create_subtask(task_data: SubTaskCreate) -> SubTaskRead:
         t = SubTask(**task_data.model_dump(exclude_none=True))
         await t.insert()
-        return t
+        return await SubTaskService._to_subtask_read(t)
 
     @staticmethod
     async def list_subtasks(task_id: PydanticObjectId) -> list:
@@ -789,7 +800,7 @@ class SubTaskService:
     @staticmethod
     async def update_subtask(
         sub_task_id: PydanticObjectId, data: SubTaskUpdate
-    ) -> Optional[SubTask]:
+    ) -> Optional[SubTaskRead]:
         task = await SubTask.get(sub_task_id)
         if not task:
             return None
@@ -810,7 +821,7 @@ class SubTaskService:
         update_data["updated_at"] = datetime.utcnow()
         await task.set(update_data)
         task = await SubTask.get(task.id)
-        return task
+        return await SubTaskService._to_subtask_read(task)
 
     @staticmethod
     async def delete_subtask(sub_task_id: PydanticObjectId) -> bool:
@@ -1053,4 +1064,4 @@ class SubTaskService:
         update_data = {"image_ids": existing_images, "updated_at": datetime.utcnow()}
         await subtask.set(update_data)
         subtask = await SubTask.get(subtask.id)
-        return SubTaskRead(**subtask.model_dump(exclude_none=True))
+        return await SubTaskService._to_subtask_read(subtask)

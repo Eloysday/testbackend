@@ -43,6 +43,16 @@ class DataService:
             return "FAIL"
 
     @staticmethod
+    def _drop_empty_string_fields(
+        data: Dict[str, Any], fields: List[str]
+    ) -> Dict[str, Any]:
+        cleaned = dict(data)
+        for field in fields:
+            if cleaned.get(field) == "":
+                cleaned.pop(field, None)
+        return cleaned
+
+    @staticmethod
     def _parse_datetime_from_path(session_path: str) -> tuple[Optional[datetime], str]:
         """
         从 session_path 中尽量解析采集时间，返回 UTC 时间和命中的原始片段。
@@ -237,6 +247,22 @@ class DataService:
     @staticmethod
     async def update_evaluate_data(d: DataEvaluateUpdate) -> DataRead:
         update_data = d.model_dump(exclude_unset=True)
+        update_data = DataService._drop_empty_string_fields(
+            update_data,
+            [
+                "baseline0",
+                "baseline0_version",
+                "baseline1",
+                "baseline1_version",
+                "baseline1_bad_reason",
+                "urdf_acone",
+                "urdf_realman",
+                "urdf_galaxea",
+                "urdf_franka",
+                "layout",
+                "merged_status",
+            ],
+        )
         update_data["updated_at"] = datetime.utcnow()
         existing = await Data.find_one({"session_path": d.session_path})
         if not existing:
