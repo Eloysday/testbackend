@@ -50,12 +50,28 @@ class DataStatsService:
                         }
                     },
                     "current_evaluate_pass_data_count": {
-                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
                     },
                     "current_evaluate_pass_data_duration": {
                         "$sum": {
                             "$cond": [
-                                {"$eq": ["$evaluate_status", "PASS"]},
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
                                 {"$ifNull": ["$duration", 0]},
                                 0,
                             ]
@@ -103,12 +119,28 @@ class DataStatsService:
                         }
                     },
                     "current_evaluate_pass_data_count": {
-                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
                     },
                     "current_evaluate_pass_data_duration": {
                         "$sum": {
                             "$cond": [
-                                {"$eq": ["$evaluate_status", "PASS"]},
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
                                 {"$ifNull": ["$duration", 0]},
                                 0,
                             ]

@@ -731,6 +731,7 @@ class DataService:
                         "tenant_id": tenant_id,
                         "out_task_id": out_task_id.strip(),
                         "evaluate_status": "PASS",
+                        "baseline1": "PASS",
                         "session_path": {"$regex": "^all_raw_data"},
                         "status": "NORMAL",
                     }
@@ -755,12 +756,11 @@ class DataService:
             raise ValueError("外部任务ID（out_task_id）不能为空或仅包含空白字符")
 
         try:
-            # 修复：使用字典查询（更稳定）或正确的 Beanie 语法
-            # 方式1：使用字典查询（推荐，最稳定）
             query_dict = {
                 "tenant_id": tenant_id,
                 "out_task_id": out_task_id.strip(),
                 "evaluate_status": "PASS",
+                "baseline1": "PASS",
                 "session_path": {"$regex": "^all_raw_data"},
                 "status": "NORMAL",
             }
