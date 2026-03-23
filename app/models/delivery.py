@@ -20,7 +20,7 @@ class DeliveryZipResult(BaseModel):
     cdn_url: str = Field(
         ...,
         description="cdn下载地址",
-        example="https://delivery.lumosbot.tech/delivery/DEL20260305006/擦杯子.zip",
+        example="https://delivery.lumosbot.tech/publish/DEL20260305006/擦杯子.zip",
     )
     size_mb: float = Field(..., description="文件大小", example=122.2)
     session_count: int = Field(..., description="数据条数", example=122)

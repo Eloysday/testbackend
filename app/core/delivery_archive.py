@@ -4,6 +4,7 @@ from beanie.operators import Eq, And, Set
 import asyncio
 from app.core.logging_config import logger
 from app.models.delivery import Delivery
+from app.services.tos_config_service import TOSConfigService
 from app.utils.tos_util2 import tos_rename_delivery, tos_delete_delivery
 
 
@@ -110,7 +111,10 @@ class DeliveryArchiver:
     async def _perform_backup_operation(self, delivery: Delivery) -> bool:
         """功能1：在这里实现你的备份逻辑"""
         logger.info(f"备份 {delivery.id}")
-        r = await asyncio.to_thread(tos_rename_delivery, str(delivery.id))
+        tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
+            delivery.tenant_id, [product.out_task_id for product in delivery.products]
+        )
+        r = await asyncio.to_thread(tos_rename_delivery, str(delivery.id), tos_config)
         if r.get("success"):
             logger.success(f"备份成功 {r}")
             return True
@@ -120,7 +124,10 @@ class DeliveryArchiver:
 
     async def _perform_close_operation(self, delivery: Delivery) -> bool:
         """功能2：在这里实现你的清理逻辑"""
-        r = await asyncio.to_thread(tos_delete_delivery, str(delivery.id))
+        tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
+            delivery.tenant_id, [product.out_task_id for product in delivery.products]
+        )
+        r = await asyncio.to_thread(tos_delete_delivery, str(delivery.id), tos_config)
         if r.get("success"):
             logger.success(f"删除 {delivery.id}")
             return True

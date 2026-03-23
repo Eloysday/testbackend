@@ -18,6 +18,7 @@ from app.models.data import Data
 from app.models.scene import Scene
 from app.models.company import Company
 from app.models.tenant import Tenant
+from app.models.tos_config import TOSConfig
 from app.models.delivery import Delivery, DeliveryRecord
 from app.models.tag import Tag
 from app.api.v1 import (
@@ -37,6 +38,7 @@ from app.api.v1 import (
     tenant,
     delivery,
     tag,
+    tos_config,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -71,6 +73,7 @@ async def lifespan(app: FastAPI):
             Scene,
             Company,
             Tenant,
+            TOSConfig,
             Delivery,
             DeliveryRecord,
             Tag,
@@ -127,6 +130,7 @@ app.include_router(data.router, prefix="/api/v1")
 app.include_router(statistics.router, prefix="/api/v1")
 app.include_router(delivery.router, prefix="/api/v1")
 app.include_router(tag.router, prefix="/api/v1")
+app.include_router(tos_config.router, prefix="/api/v1")
 
 video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")

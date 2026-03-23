@@ -13,14 +13,21 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     baidu_key: str = ""
     baidu_appid: str = ""
+    tos_config_master_key: str = ""
     tos_ak: str = ""
     tos_sk: str = ""
+    tos_role_trn: str = ""
+    tos_src_bucket_prefix: str = "all_raw_data"
+    tos_dis_bucket_prefix: str = "delivery"
     tos_src_bucket: str = "onestar-tos-vla"
     tos_dis_bucket: str = "lumos-fastumi-manager-publish"
     tos_cdn: str = "https://delivery.lumosbot.tech"
     tos_region: str = "cn-beijing"
     tos_endpoint: str = "https://tos-cn-beijing.ivolces.com"
     tos_endpoint_public: str = "https://tos-cn-beijing.volces.com"
+    volc_sts_duration_seconds: int = 3600
+    volc_sts_http_timeout_seconds: int = 10
+    volc_sts_session_name_prefix: str = "fastumi"
     evaluate_dispatch_urls: str = "http://192.168.65.86:2870/evaluate"
     evaluate_per_machine_per_hour: int = 400
 
