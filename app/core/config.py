@@ -1,7 +1,9 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
     app_name: str = "lumos_fastumi_manager"
     debug: bool = True
     host: str = "0.0.0.0"
@@ -30,9 +32,6 @@ class Settings(BaseSettings):
     volc_sts_session_name_prefix: str = "fastumi"
     evaluate_dispatch_urls: str = "http://192.168.65.86:2870/evaluate"
     evaluate_per_machine_per_hour: int = 400
-
-    class Config:
-        env_file = ".env"
 
 
 settings = Settings()
