@@ -9,6 +9,7 @@ from fastapi_users.authentication import (
 from app.models.user import User
 from app.models.role import Role
 from app.models.tenant import Tenant
+from app.models.team import Team
 from app.schemas.user_schema import UserCreate, UserUpdate, UserRead
 from app.core.user_db import get_user_db
 from app.core.config import settings
@@ -98,6 +99,14 @@ async def _get_tenant_name(user: User) -> str | None:
     return tenant.name if tenant else None
 
 
+async def _get_team_name(user: User) -> str | None:
+    team_id = getattr(user, "team_id", None)
+    if not team_id:
+        return None
+    team = await Team.find_one(Team.id == team_id)
+    return team.name if team else None
+
+
 @router.post(
     "/login", summary="登录", description="登录接口", response_model=ResponseModel[dict]
 )
@@ -130,6 +139,7 @@ async def login_with_profile(
             roles = ["admin"]
             permissions = ["*:*:*"]
         tenant_name = await _get_tenant_name(user)
+        team_name = await _get_team_name(user)
         return ResponseModel.ok(
             {
                 "accessToken": access_token,
@@ -138,6 +148,9 @@ async def login_with_profile(
                 "expires": expires_str,
                 "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
                 "tenant_name": tenant_name,
+                "team_id": str(getattr(user, "team_id", "") or "") or None,
+                "team_name": team_name,
+                "is_team_leader": getattr(user, "is_team_leader", False),
                 "avatar": getattr(user, "avatar", ""),
                 "username": user.email,
                 "nickname": getattr(user, "nickname", user.email),
@@ -197,6 +210,7 @@ async def refresh_token(
             roles = ["admin"]
             permissions = ["*:*:*"]
         tenant_name = await _get_tenant_name(user)
+        team_name = await _get_team_name(user)
         return ResponseModel.ok(
             {
                 "accessToken": access_token,
@@ -205,6 +219,9 @@ async def refresh_token(
                 "expires": expires_str,
                 "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
                 "tenant_name": tenant_name,
+                "team_id": str(getattr(user, "team_id", "") or "") or None,
+                "team_name": team_name,
+                "is_team_leader": getattr(user, "is_team_leader", False),
                 "avatar": getattr(user, "avatar", ""),
                 "username": user.email,
                 "nickname": getattr(user, "nickname", user.email),

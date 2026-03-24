@@ -6,6 +6,7 @@ from app.schemas.response import ResponseModel
 from app.models.user import User
 from app.models.role import Role
 from app.models.tenant import Tenant
+from app.models.team import Team
 
 router = APIRouter(prefix="/user", tags=["用户"])
 
@@ -32,6 +33,9 @@ async def get_profile(user: User = Depends(current_active_user)):
         tenant = None
         if user.tenant_id:
             tenant = await Tenant.get(user.tenant_id)
+        team = None
+        if user.team_id:
+            team = await Team.get(user.team_id)
         profile = UserProfile(
             id=user.id,
             email=user.email,
@@ -44,6 +48,9 @@ async def get_profile(user: User = Depends(current_active_user)):
             is_superuser=user.is_superuser,
             tenant_id=user.tenant_id,
             tenant_name=tenant.name if tenant else None,
+            team_id=user.team_id,
+            team_name=team.name if team else None,
+            is_team_leader=user.is_team_leader,
         )
         return ResponseModel.ok(profile)
     except Exception as e:

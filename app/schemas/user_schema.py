@@ -40,6 +40,9 @@ class UserRead(BaseUser[PydanticObjectId]):
     company_name: Optional[str] = Field(None, description="所属外包公司名称")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     tenant_name: Optional[str] = Field(None, description="归属组织名字")
+    team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
+    team_name: Optional[str] = Field(None, description="所属小组名称")
+    is_team_leader: Optional[bool] = Field(None, description="是否组长")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -73,6 +76,9 @@ class UserProfile(BaseModel):
     company_name: Optional[str] = Field(None, description="所属外包公司名称")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     tenant_name: Optional[str] = Field(None, description="归属组织名称")
+    team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
+    team_name: Optional[str] = Field(None, description="所属小组名称")
+    is_team_leader: Optional[bool] = Field(None, description="是否组长")
 
 
 class AdminUpdateUserRequest(BaseModel):
@@ -81,6 +87,7 @@ class AdminUpdateUserRequest(BaseModel):
     is_active: Optional[bool] = Field(None, description="是否激活")
     company_id: Optional[PydanticObjectId] = Field(None, description="所属外包公司")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
+    team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
     roles: Optional[List[str]] = Field(None, description="拥有的角色列表")
 
     @field_validator("*", mode="before")

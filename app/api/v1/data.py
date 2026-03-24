@@ -9,7 +9,7 @@ from datetime import date
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
-from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
 from typing import Optional
 from app.core.logging_config import logger
 
@@ -80,6 +80,7 @@ async def list_data(
     user=Depends(require_permissions("data:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     out_task_id: str = Query(None, description="任务ID", example="20260202W001"),
+    user_filter=Depends(get_user_filter),
 ):
     try:
         r = await DataService.list_data(
@@ -93,6 +94,7 @@ async def list_data(
             task_type=task_type,
             tenant_id=tenant_id,
             out_task_id=out_task_id,
+            user_filter=user_filter,
         )
         return ResponseModel.ok(r)
     except Exception as e:

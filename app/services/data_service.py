@@ -475,6 +475,7 @@ class DataService:
         task_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
+        user_filter=None,
     ) -> PaginationModel[DataRead]:
         filter_dict: dict = {}
         if tenant_id:
@@ -496,6 +497,8 @@ class DataService:
             filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
             filter_dict["user"] = email
+        elif user_filter is not None:
+            filter_dict["user"] = user_filter
 
         total = await Data.find(filter_dict).count()
 
@@ -529,6 +532,7 @@ class DataService:
         task_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
+        user_filter=None,
     ) -> PaginationModel[DataRead]:
         filter_dict: dict = {}
         if tenant_id:
@@ -550,6 +554,8 @@ class DataService:
             filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
             filter_dict["user"] = email
+        elif user_filter is not None:
+            filter_dict["user"] = user_filter
         pipeline = [
             {"$match": filter_dict},
             {

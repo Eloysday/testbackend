@@ -83,6 +83,11 @@ PERMISSIONS_LIST = [
     {"code": "product:list", "name": "商品列表", "description": "商品列表"},
     {"code": "product:read", "name": "商品详情", "description": "商品详情"},
     {"code": "product:update", "name": "修改商品", "description": "修改商品"},
+    {"code": "team:add", "name": "创建小组", "description": "创建小组"},
+    {"code": "team:list", "name": "小组列表", "description": "小组列表"},
+    {"code": "team:read", "name": "小组详情", "description": "小组详情"},
+    {"code": "team:update", "name": "修改小组", "description": "修改小组"},
+    {"code": "team:delete", "name": "删除小组", "description": "删除小组"},
 ]
 
 # 要创建的角色列表
@@ -201,6 +206,11 @@ ROLES_LIST = [
             "delivery:read",
             "delivery:exec",
             "delivery:preview",
+            "team:add",
+            "team:list",
+            "team:read",
+            "team:update",
+            "team:delete",
         ],
     },
     {
@@ -208,6 +218,22 @@ ROLES_LIST = [
         "name": "数采员",
         "description": "数采员",
         "permissions": ["subtask:read", "data:add", "workstation:list"],
+    },
+    {
+        "code": "team_leader",
+        "name": "组长",
+        "description": "小组组长，可查看本组数据",
+        "permissions": [
+            "task:list",
+            "task:read",
+            "subtask:list",
+            "subtask:read",
+            "data:list",
+            "data:read",
+            "statistics:total",
+            "statistics:daily_total",
+            "team:read",
+        ],
     },
 ]
 
