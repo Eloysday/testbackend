@@ -5,10 +5,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "lumos_fastumi_manager"
-    debug: bool = True
+    debug: bool = False
     host: str = "0.0.0.0"
     port: int = 8001
-    mongo_url: str = "mongodb://localhost:27017/lumos_fastumi_manager"
+    mongo_url: str = "mongodb://mongo:27017/lumos_fastumi_manager"
     jwt_secret: str = "CHANGE_ME"
     jwt_lifetime: int = 3600 * 16
     jwt_refresh_lifetime: int = 3600 * 24 * 30
