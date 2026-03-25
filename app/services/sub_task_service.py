@@ -437,6 +437,9 @@ class SubTaskService:
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
             ]
+            result["task_current_upload_tos_count"] = task_stats[
+                "current_upload_tos_count"
+            ]
             result["task_status"] = (
                 result["task_status"]
                 if result["task_status"] != "NORMAL"
@@ -583,6 +586,9 @@ class SubTaskService:
             ]
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
+            ]
+            result["task_current_upload_tos_count"] = task_stats[
+                "current_upload_tos_count"
             ]
             result["task_status"] = (
                 result["task_status"]
