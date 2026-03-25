@@ -58,6 +58,9 @@ class SubTaskRead(BaseModel):
     current_evaluate_pass_data_duration: int = Field(
         default=0, description="最终评估通过的数据时长(秒)", example="1000"
     )
+    current_upload_tos_count: int = Field(
+        default=0, description="已上传TOS的数据条数", example="1000"
+    )
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
     )
@@ -144,6 +147,9 @@ class TaskWithDetails(BaseModel):
     current_evaluate_pass_data_duration: int = Field(
         default=0, description="最终评估通过的数据时长(秒)", example="1000"
     )
+    current_upload_tos_count: int = Field(
+        default=0, description="已上传TOS的数据条数", example="1000"
+    )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
     image_ids: Optional[List[str]] = Field(None, description="采集上传的图")
     task_data_count: int = Field(
@@ -157,6 +163,9 @@ class TaskWithDetails(BaseModel):
     )
     task_current_evaluate_pass_data_count: int = Field(
         default=0, description="对应任务最终评估通过的数据条数", example="1000"
+    )
+    task_current_upload_tos_count: int = Field(
+        default=0, description="对应任务已上传TOS的数据条数", example="1000"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
@@ -180,6 +189,9 @@ class SubTaskTinyOut(BaseModel):
     )
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"
+    )
+    current_upload_tos_count: int = Field(
+        default=0, description="已上传TOS的数据条数", example="1000"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
