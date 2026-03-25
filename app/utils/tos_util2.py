@@ -20,9 +20,9 @@ from app.schemas.tos_config_schema import TOSConfigSecretResolved
 LOCAL_WORK_DIR = Path("/data/delivery")
 LOCAL_WORK_DIR.mkdir(parents=True, exist_ok=True)
 
-MULTIPART_UPLOAD_THRESHOLD = 20 * 1024 * 1024
-MULTIPART_UPLOAD_PART_SIZE = 10 * 1024 * 1024
-MULTIPART_UPLOAD_TASK_NUM = 4
+MULTIPART_UPLOAD_THRESHOLD = 100 * 1024 * 1024
+MULTIPART_UPLOAD_PART_SIZE = 32 * 1024 * 1024
+MULTIPART_UPLOAD_TASK_NUM = 3
 
 
 class TOSDeliveryUtil:
