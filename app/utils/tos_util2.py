@@ -1084,6 +1084,7 @@ def build_public_query_export_target(
             f"{tos_config.tos_dis_bucket}/{object_key}"
         )
     return DataQueryExportTaskAcceptedResponse(
+        record_id="",
         status="PENDING",
         bucket=tos_config.tos_dis_bucket,
         object_key=object_key,

@@ -43,11 +43,6 @@ class DataQueryRequest(BaseModel):
     scene_type_query: Optional[List[str]] = Field(
         None, description="场景类型筛选（OR关系）", example=["W"]
     )
-    task_type_query: Optional[List[str]] = Field(
-        None,
-        description="任务类型筛选（PRO/GO）。当包含PRO时会兼容旧数据的空task_type",
-        example=["PRO"],
-    )
     evaluate_status_query: Optional[List[str]] = Field(
         None, description="评估结果筛选（PASS/FAIL/UNKNOW）", example=["PASS"]
     )
@@ -111,6 +106,7 @@ class DataQueryResponse(BaseModel):
 
 
 class DataQueryExportTaskAcceptedResponse(BaseModel):
+    record_id: str = Field(..., description="导出记录ID")
     status: str = Field(..., description="任务状态", example="PENDING")
     bucket: str = Field(..., description="结果文件所在桶名")
     object_key: str = Field(..., description="结果文件对象路径")

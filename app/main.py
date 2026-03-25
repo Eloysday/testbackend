@@ -20,6 +20,7 @@ from app.models.company import Company
 from app.models.tenant import Tenant
 from app.models.tos_config import TOSConfig
 from app.models.delivery import Delivery, DeliveryRecord
+from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.tag import Tag
 from app.api.v1 import (
     auth,
@@ -76,6 +77,7 @@ async def lifespan(app: FastAPI):
             TOSConfig,
             Delivery,
             DeliveryRecord,
+            PublicQueryExportRecord,
             Tag,
         ],
         skip_indexes=not settings.debug,
