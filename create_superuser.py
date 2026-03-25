@@ -1,37 +1,78 @@
-import requests
+import argparse
+import asyncio
+
+from beanie import init_beanie
+from motor.motor_asyncio import AsyncIOMotorClient
+from fastapi_users.db import BeanieUserDatabase
+
+from app.api.v1.auth import UserManager
+from app.core.config import settings
+from app.models.user import User
+from app.schemas.user_schema import UserCreate
 
 
-def create_user():
-    url = "http://localhost:8001/api/v1/auth/register"
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="创建或提升超级管理员账号")
+    parser.add_argument(
+        "--email",
+        default="lumos@lumosbot.tech",
+        help="管理员邮箱，默认 lumos@lumosbot.tech",
+    )
+    parser.add_argument(
+        "--password",
+        default="lumos123",
+        help="管理员密码，默认 lumos123",
+    )
+    parser.add_argument(
+        "--nickname",
+        default="超管",
+        help="管理员昵称，默认 超管",
+    )
+    return parser.parse_args()
 
-    payload = {
-        "email": "lumos@lumosbot.tech",
-        "password": "lumos123",
-        "nickname": "超管",
-    }
 
-    headers = {"Content-Type": "application/json"}
+async def main() -> None:
+    args = parse_args()
 
-    try:
-        response = requests.post(url, json=payload, headers=headers)
-        if response.status_code == 200 or response.status_code == 201:
-            print("用户创建成功！")
-            try:
-                response_data = response.json()
-                print(f"响应内容: {response_data}")
-            except requests.exceptions.JSONDecodeError:
-                print(f"响应内容 (非JSON): {response.text}")
-        else:
-            print(f"请求失败。状态码: {response.status_code}")
-            print(f"错误信息: {response.text}")
+    client = AsyncIOMotorClient(settings.mongo_url, uuidRepresentation="standard")
+    database = client.get_database()
+    await init_beanie(database=database, document_models=[User])
 
-    except requests.exceptions.ConnectionError:
-        print("连接错误：无法连接到服务器。请检查 URL 和网络。")
-    except requests.exceptions.Timeout:
-        print("请求超时：服务器响应时间过长。")
-    except requests.exceptions.RequestException as e:
-        print(f"发生了一个请求相关的错误: {e}")
+    user_db = BeanieUserDatabase(User)
+    user_manager = UserManager(user_db)
+
+    existing_user = await User.find_one(User.email == args.email)
+    if existing_user:
+        new_hashed = user_manager.password_helper.hash(args.password)
+        await existing_user.set(
+            {
+                "hashed_password": new_hashed,
+                "nickname": args.nickname,
+                "is_active": True,
+                "is_superuser": True,
+                "is_verified": True,
+            }
+        )
+        print(f"已更新现有用户为超级管理员: {args.email}")
+        client.close()
+        return
+
+    user_create = UserCreate(
+        email=args.email,
+        password=args.password,
+        nickname=args.nickname,
+    )
+    created_user = await user_manager.create(user_create, safe=False)
+    await created_user.set(
+        {
+            "is_active": True,
+            "is_superuser": True,
+            "is_verified": True,
+        }
+    )
+    print(f"超级管理员创建成功: {args.email}")
+    client.close()
 
 
 if __name__ == "__main__":
-    create_user()
+    asyncio.run(main())
