@@ -40,6 +40,16 @@ class DataQueryRequest(BaseModel):
     arm_type_query: Optional[List[str]] = Field(
         None, description="臂类型筛选（single/dual）", example=["dual"]
     )
+    gripper_distribution: Optional[List[str]] = Field(
+        None,
+        description="夹爪/设备类型筛选，底层匹配 task.device_type，可选值如 Portable、FullFunction、PortableTranslation、FullFunctionTranslation",
+        example=["Portable", "FullFunction"],
+    )
+    project_distribution: Optional[List[str]] = Field(
+        None,
+        description="项目筛选，支持项目名称列表，底层匹配 project.name 后再过滤 data.project_id / task.project_id",
+        example=["FastUMI工厂项目A"],
+    )
     data_source_query: Optional[List[str]] = Field(
         None,
         description="数据来源筛选（data_factory/in_the_wild）。当包含data_factory时会兼容旧数据的空data_source",

@@ -50,6 +50,8 @@
 | `time_range_query` | `string[]` | 否 | 时间范围 `[start, end]`，支持带时区的 ISO 8601，也支持 `YYYY-MM-DD` |
 | `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选，外层 OR，单项内 `urdf_type_query` 为 AND |
 | `arm_type_query` | `string[]` | 否 | 臂类型筛选，可选值如 `single`、`dual` |
+| `gripper_distribution` | `string[]` | 否 | 夹爪/设备类型筛选，底层匹配 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation` |
+| `project_distribution` | `string[]` | 否 | 项目筛选，支持项目名称列表，底层先匹配 `project.name`，再过滤 `data.project_id / task.project_id` |
 | `data_source_query` | `string[]` | 否 | 数据来源筛选，可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时会兼容旧数据的空 `data_source` |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选 |
 | `evaluate_status_query` | `string[]` | 否 | 评估结果筛选，可选值 `PASS`、`FAIL`、`UNKNOW` |
@@ -60,6 +62,8 @@
 {
   "task_id_query": ["20260303O043"],
   "time_range_query": ["2026-03-19T00:00:00.000Z", "2026-03-23T23:59:59.000Z"],
+  "gripper_distribution": ["Portable"],
+  "project_distribution": ["FastUMI工厂项目A"],
   "data_source_query": ["data_factory"],
   "scene_type_query": ["O"],
   "evaluate_status_query": ["PASS"]
