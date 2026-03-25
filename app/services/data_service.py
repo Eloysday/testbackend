@@ -129,7 +129,24 @@ class DataService:
                     time_filter["$gte"] = start
                 if end:
                     time_filter["$lte"] = end
-                query["created_at"] = time_filter
+                query["$and"] = query.get("$and", []) + [
+                    {
+                        "$or": [
+                            {"collect_at": time_filter},
+                            {
+                                "$and": [
+                                    {
+                                        "$or": [
+                                            {"collect_at": {"$exists": False}},
+                                            {"collect_at": None},
+                                        ]
+                                    },
+                                    {"created_at": time_filter},
+                                ]
+                            },
+                        ]
+                    }
+                ]
 
         if params.arm_type_query:
             query["layout"] = {"$in": params.arm_type_query}

@@ -20,6 +20,10 @@ from app.schemas.tos_config_schema import TOSConfigSecretResolved
 LOCAL_WORK_DIR = Path("/data/delivery")
 LOCAL_WORK_DIR.mkdir(parents=True, exist_ok=True)
 
+MULTIPART_UPLOAD_THRESHOLD = 100 * 1024 * 1024
+MULTIPART_UPLOAD_PART_SIZE = 32 * 1024 * 1024
+MULTIPART_UPLOAD_TASK_NUM = 3
+
 
 class TOSDeliveryUtil:
     """
@@ -1108,6 +1112,47 @@ def upload_local_file_to_tos(
         region=tos_config.tos_region,
         endpoint=tos_config.tos_endpoint,
     )
+    file_size = os.path.getsize(local_path)
+    if file_size >= MULTIPART_UPLOAD_THRESHOLD:
+        checkpoint_file = f"{local_path}.{hashlib.md5(f'{bucket}:{object_key}'.encode()).hexdigest()}.upload"
+        try:
+            logger.info(
+                "TOS 分片上传开始: "
+                f"bucket={bucket} object_key={object_key} size_bytes={file_size} "
+                f"part_size={MULTIPART_UPLOAD_PART_SIZE} task_num={MULTIPART_UPLOAD_TASK_NUM}"
+            )
+            client.upload_file(
+                bucket,
+                object_key,
+                local_path,
+                task_num=MULTIPART_UPLOAD_TASK_NUM,
+                part_size=MULTIPART_UPLOAD_PART_SIZE,
+                enable_checkpoint=True,
+                checkpoint_file=checkpoint_file,
+            )
+            try:
+                os.remove(checkpoint_file)
+            except FileNotFoundError:
+                pass
+            return
+        except TypeError:
+            logger.warning(
+                "当前 TOS SDK 不支持 upload_file 的 checkpoint 参数，回退为无 checkpoint 分片上传"
+            )
+            client.upload_file(
+                bucket,
+                object_key,
+                local_path,
+                task_num=MULTIPART_UPLOAD_TASK_NUM,
+                part_size=MULTIPART_UPLOAD_PART_SIZE,
+                enable_checkpoint=True,
+            )
+            return
+        except AttributeError:
+            logger.warning("当前 TOS SDK 不支持 upload_file，回退为 put_object 直传")
+        except Exception:
+            logger.exception("TOS 分片上传失败，回退为 put_object 直传")
+
     with open(local_path, "rb") as f:
         client.put_object(
             bucket,
