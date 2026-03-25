@@ -831,13 +831,19 @@ class DataService:
         total = await Data.find(filter_dict).count()
 
         try:
-            paginated_docs = (
-                await Data.find(filter_dict)
-                .sort("-created_at")
-                .skip(size * (current - 1))
-                .limit(size)
-                .to_list()
-            )
+            pipeline = [
+                {"$match": filter_dict},
+                {
+                    "$addFields": {
+                        "id": "$_id",
+                        "sort_time": {"$ifNull": ["$collect_at", "$created_at"]},
+                    }
+                },
+                {"$sort": {"sort_time": -1, "created_at": -1}},
+                {"$skip": size * (current - 1)},
+                {"$limit": size},
+            ]
+            paginated_docs = await Data.aggregate(pipeline).to_list()
             items: List[DataRead] = [
                 DataRead.model_validate(doc) for doc in paginated_docs
             ]
