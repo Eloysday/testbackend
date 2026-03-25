@@ -21,8 +21,10 @@ from app.schemas.data_query_schema import (
     DataQueryRequest,
     DataQueryExportTaskAcceptedResponse,
 )
+from app.schemas.public_query_export_record_schema import PublicQueryExportRecordRead
 from app.services.task_service import TaskService
 from app.services.tos_config_service import TOSConfigService
+from app.models.public_query_export_record import PublicQueryExportRecord
 from datetime import datetime, date, timezone
 from app.core.config import settings
 from app.core.logging_config import logger
@@ -38,6 +40,17 @@ from app.utils.utc_util import date_to_utc_range, parse_datetime_to_utc
 
 
 class DataService:
+    @staticmethod
+    async def get_public_query_export_record(
+        record_id: PydanticObjectId,
+    ) -> PublicQueryExportRecordRead:
+        record = await PublicQueryExportRecord.get(record_id)
+        if not record:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="导出记录未找到"
+            )
+        return PublicQueryExportRecordRead.model_validate(record)
+
     @staticmethod
     def check_evaluate_status(data_list):
         if not data_list:
@@ -63,14 +76,7 @@ class DataService:
         return cleaned
 
     @staticmethod
-    def _resolve_public_query_task_type(params: DataQueryRequest) -> str:
-        values = [
-            TOSConfigService.normalize_task_type(v)
-            for v in (params.task_type_query or [])
-        ]
-        unique_values = list(set(values))
-        if len(unique_values) == 1:
-            return unique_values[0]
+    def _resolve_public_query_task_type(_: DataQueryRequest) -> str:
         return "PRO"
 
     @staticmethod
@@ -129,21 +135,6 @@ class DataService:
             query["layout"] = {"$in": params.arm_type_query}
         if params.scene_type_query:
             query["scene_type"] = {"$in": params.scene_type_query}
-        if params.task_type_query:
-            task_type_values = params.task_type_query
-            if "PRO" in task_type_values:
-                query["$and"] = query.get("$and", []) + [
-                    {
-                        "$or": [
-                            {"task_type": {"$in": task_type_values}},
-                            {"task_type": {"$exists": False}},
-                            {"task_type": None},
-                            {"task_type": ""},
-                        ]
-                    }
-                ]
-            else:
-                query["task_type"] = {"$in": task_type_values}
         if params.evaluate_status_query:
             query["evaluate_status"] = {"$in": params.evaluate_status_query}
 
@@ -203,6 +194,7 @@ class DataService:
 
     @staticmethod
     async def _run_public_query_export_job(
+        record_id: PydanticObjectId,
         tenant_id: Optional[PydanticObjectId],
         params: DataQueryRequest,
         bucket: str,
@@ -217,6 +209,19 @@ class DataService:
         try:
             query = await DataService._build_public_query_filter(tenant_id, params)
             total_records = await Data.find(query).count()
+            await PublicQueryExportRecord.find_one(
+                PublicQueryExportRecord.id == record_id
+            ).update(
+                {
+                    "$set": {
+                        "status": "RUNNING",
+                        "message": "导出任务执行中",
+                        "total_records": total_records,
+                        "started_at": started_at,
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                }
+            )
             logger.info(
                 "query_public 导出任务开始: "
                 f"tenant_id={tenant_id} bucket={bucket} object_key={object_key} total_records={total_records}"
@@ -319,6 +324,19 @@ class DataService:
                                 "query_public 写入进度: "
                                 f"object_key={object_key} exported_count={exported_count}/{total_records}"
                             )
+                            await PublicQueryExportRecord.find_one(
+                                PublicQueryExportRecord.id == record_id
+                            ).update(
+                                {
+                                    "$set": {
+                                        "status": "RUNNING",
+                                        "message": "正在导出查询结果",
+                                        "exported_count": exported_count,
+                                        "total_records": total_records,
+                                        "updated_at": datetime.now(timezone.utc),
+                                    }
+                                }
+                            )
                             next_progress_log_threshold += 10000
                     current += 1
 
@@ -353,6 +371,24 @@ class DataService:
                 tenant_id, DataService._resolve_public_query_task_type(params)
             )
             upload_started_at = datetime.now(timezone.utc)
+            await PublicQueryExportRecord.find_one(
+                PublicQueryExportRecord.id == record_id
+            ).update(
+                {
+                    "$set": {
+                        "status": "RUNNING",
+                        "message": "查询结果导出完成，正在上传文件",
+                        "exported_count": exported_count,
+                        "total_records": total_records,
+                        "export_elapsed_seconds": (
+                            (export_finished_at - started_at).total_seconds()
+                            if export_finished_at
+                            else None
+                        ),
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                }
+            )
             logger.info(
                 "query_public 开始上传TOS: "
                 f"temp_path={temp_path} bucket={bucket} object_key={object_key}"
@@ -384,6 +420,23 @@ class DataService:
                 f"upload_elapsed_seconds={upload_elapsed:.2f} "
                 f"total_elapsed_seconds={total_elapsed:.2f}"
             )
+            await PublicQueryExportRecord.find_one(
+                PublicQueryExportRecord.id == record_id
+            ).update(
+                {
+                    "$set": {
+                        "status": "SUCCESS",
+                        "message": "导出任务已完成，可下载结果文件",
+                        "exported_count": exported_count,
+                        "total_records": total_records,
+                        "export_elapsed_seconds": export_elapsed,
+                        "upload_elapsed_seconds": upload_elapsed,
+                        "total_elapsed_seconds": total_elapsed,
+                        "finished_at": upload_finished_at,
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                }
+            )
         except Exception as exc:
             export_elapsed = (
                 (export_finished_at - started_at).total_seconds()
@@ -401,6 +454,24 @@ class DataService:
                 f"export_elapsed_seconds={f'{export_elapsed:.2f}' if export_elapsed is not None else 'N/A'} "
                 f"upload_elapsed_seconds={f'{upload_elapsed:.2f}' if upload_elapsed is not None else 'N/A'} "
                 f"total_elapsed_seconds={(datetime.now(timezone.utc) - started_at).total_seconds():.2f}"
+            )
+            await PublicQueryExportRecord.find_one(
+                PublicQueryExportRecord.id == record_id
+            ).update(
+                {
+                    "$set": {
+                        "status": "FAILED",
+                        "message": "导出任务执行失败",
+                        "export_elapsed_seconds": export_elapsed,
+                        "upload_elapsed_seconds": upload_elapsed,
+                        "total_elapsed_seconds": (
+                            datetime.now(timezone.utc) - started_at
+                        ).total_seconds(),
+                        "error": str(exc),
+                        "finished_at": datetime.now(timezone.utc),
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                }
             )
         finally:
             if temp_path:
@@ -630,7 +701,7 @@ class DataService:
 
     @staticmethod
     async def query_public_data(
-        tenant_id: Optional[PydanticObjectId],
+        tenant_id: PydanticObjectId,
         params: DataQueryRequest,
         background_tasks: BackgroundTasks,
     ) -> DataQueryExportTaskAcceptedResponse:
@@ -638,8 +709,22 @@ class DataService:
             tenant_id, DataService._resolve_public_query_task_type(params)
         )
         export_target = build_public_query_export_target(tos_config)
+        record = PublicQueryExportRecord(
+            tenant_id=tenant_id,
+            query_params=params.model_dump(exclude_none=True),
+            status="PENDING",
+            bucket=export_target.bucket,
+            object_key=export_target.object_key,
+            tos_uri=export_target.tos_uri,
+            download_url=export_target.download_url,
+            file_format=export_target.file_format,
+            message="导出任务已受理，等待后台执行",
+        )
+        await record.insert()
+        export_target.record_id = str(record.id)
         background_tasks.add_task(
             DataService._run_public_query_export_job,
+            record.id,
             tenant_id,
             params,
             export_target.bucket,
