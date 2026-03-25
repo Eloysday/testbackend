@@ -41,6 +41,18 @@ def parse_args() -> argparse.Namespace:
         help="数据来源，可传多次，例如 --data-source data_factory --data-source in_the_wild",
     )
     parser.add_argument(
+        "--gripper-distribution",
+        action="append",
+        default=None,
+        help="设备类型筛选，可传多次，例如 --gripper-distribution Portable",
+    )
+    parser.add_argument(
+        "--project-distribution",
+        action="append",
+        default=None,
+        help="项目名称筛选，可传多次，例如 --project-distribution FastUMI工厂项目A",
+    )
+    parser.add_argument(
         "--evaluate-status",
         action="append",
         default=None,
@@ -121,6 +133,10 @@ def build_request_body(args: argparse.Namespace) -> Dict[str, Any]:
         body["task_id_query"] = args.task_id
     if args.data_source:
         body["data_source_query"] = args.data_source
+    if args.gripper_distribution:
+        body["gripper_distribution"] = args.gripper_distribution
+    if args.project_distribution:
+        body["project_distribution"] = args.project_distribution
     if args.scene_type:
         body["scene_type_query"] = args.scene_type
     if args.evaluate_status:

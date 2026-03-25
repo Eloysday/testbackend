@@ -150,6 +150,68 @@ class DataService:
 
         if params.arm_type_query:
             query["layout"] = {"$in": params.arm_type_query}
+        if params.gripper_distribution:
+            task_query: Dict[str, Any] = {
+                "status": {"$ne": "DELETE"},
+                "device_type": {"$in": params.gripper_distribution},
+            }
+            if tenant_id:
+                task_query["tenant_id"] = tenant_id
+            matched_tasks = await Task.find(task_query).limit(5000).to_list()
+            matched_task_ids = [t.id for t in matched_tasks if getattr(t, "id", None)]
+            matched_out_task_ids = [
+                t.out_task_id for t in matched_tasks if getattr(t, "out_task_id", None)
+            ]
+            if not matched_task_ids and not matched_out_task_ids:
+                query["out_task_id"] = {"$in": ["__NO_MATCH__"]}
+            else:
+                or_conditions = []
+                if matched_task_ids:
+                    or_conditions.append({"task_id": {"$in": matched_task_ids}})
+                if matched_out_task_ids:
+                    or_conditions.append({"out_task_id": {"$in": matched_out_task_ids}})
+                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+        if params.project_distribution:
+            project_names = [
+                item.strip()
+                for item in params.project_distribution
+                if item and item.strip()
+            ]
+            project_ids = []
+            if project_names:
+                project_query: Dict[str, Any] = {
+                    "name": {"$in": project_names},
+                }
+                if tenant_id:
+                    project_query["tenant_id"] = tenant_id
+                matched_projects = (
+                    await Project.find(project_query).limit(5000).to_list()
+                )
+                project_ids = [p.id for p in matched_projects if getattr(p, "id", None)]
+            if not project_ids:
+                query["out_task_id"] = {"$in": ["__NO_MATCH__"]}
+            else:
+                task_query: Dict[str, Any] = {
+                    "status": {"$ne": "DELETE"},
+                    "project_id": {"$in": project_ids},
+                }
+                if tenant_id:
+                    task_query["tenant_id"] = tenant_id
+                matched_tasks = await Task.find(task_query).limit(5000).to_list()
+                matched_task_ids = [
+                    t.id for t in matched_tasks if getattr(t, "id", None)
+                ]
+                matched_out_task_ids = [
+                    t.out_task_id
+                    for t in matched_tasks
+                    if getattr(t, "out_task_id", None)
+                ]
+                or_conditions = [{"project_id": {"$in": project_ids}}]
+                if matched_task_ids:
+                    or_conditions.append({"task_id": {"$in": matched_task_ids}})
+                if matched_out_task_ids:
+                    or_conditions.append({"out_task_id": {"$in": matched_out_task_ids}})
+                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
         if params.data_source_query:
             data_source_values = params.data_source_query
             if "data_factory" in data_source_values:
