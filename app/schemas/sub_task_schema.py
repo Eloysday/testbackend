@@ -118,6 +118,10 @@ class TaskWithDetails(BaseModel):
         None, description="设备类型", example="Portable"
     )
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    data_source: Optional[str] = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
     task_status: Optional[str] = Field(None, description="任务状态")
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"

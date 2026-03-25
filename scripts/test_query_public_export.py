@@ -35,6 +35,12 @@ def parse_args() -> argparse.Namespace:
         help="场景类型，可传多次，例如 --scene-type O",
     )
     parser.add_argument(
+        "--data-source",
+        action="append",
+        default=None,
+        help="数据来源，可传多次，例如 --data-source data_factory --data-source in_the_wild",
+    )
+    parser.add_argument(
         "--evaluate-status",
         action="append",
         default=None,
@@ -113,6 +119,8 @@ def build_request_body(args: argparse.Namespace) -> Dict[str, Any]:
         body["keyword_query"] = args.keyword
     if args.task_id:
         body["task_id_query"] = args.task_id
+    if args.data_source:
+        body["data_source_query"] = args.data_source
     if args.scene_type:
         body["scene_type_query"] = args.scene_type
     if args.evaluate_status:

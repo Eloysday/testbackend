@@ -29,6 +29,10 @@ class Data(Document):
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     collect_at: Optional[datetime] = Field(None, description="采集时间")
     user: Optional[str] = Field(None, description="采集员邮箱")

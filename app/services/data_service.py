@@ -133,6 +133,21 @@ class DataService:
 
         if params.arm_type_query:
             query["layout"] = {"$in": params.arm_type_query}
+        if params.data_source_query:
+            data_source_values = params.data_source_query
+            if "data_factory" in data_source_values:
+                query["$and"] = query.get("$and", []) + [
+                    {
+                        "$or": [
+                            {"data_source": {"$in": data_source_values}},
+                            {"data_source": {"$exists": False}},
+                            {"data_source": None},
+                            {"data_source": ""},
+                        ]
+                    }
+                ]
+            else:
+                query["data_source"] = {"$in": data_source_values}
         if params.scene_type_query:
             query["scene_type"] = {"$in": params.scene_type_query}
         if params.evaluate_status_query:
@@ -174,6 +189,7 @@ class DataService:
             "out_task_id": getattr(d, "out_task_id", None),
             "scene_type": getattr(d, "scene_type", None),
             "task_type": getattr(d, "task_type", None),
+            "data_source": getattr(d, "data_source", "data_factory") or "data_factory",
             "arm_type": getattr(d, "layout", None),
             "quality_info": {
                 "evaluate_status": getattr(d, "evaluate_status", None),
@@ -556,13 +572,15 @@ class DataService:
             return DataRead.model_validate(existing)
 
         t = await TaskService.get_task_ks(
-            d["task_id"], ["project_id", "out_task_id", "scene_type", "task_type"]
+            d["task_id"],
+            ["project_id", "out_task_id", "scene_type", "task_type", "data_source"],
         )
         if t:
             d["project_id"] = t.get("project_id")
             d["out_task_id"] = t.get("out_task_id")
             d["scene_type"] = t.get("scene_type")
             d["task_type"] = t.get("task_type")
+            d["data_source"] = t.get("data_source") or "data_factory"
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(
                 d.get("tenant_id"), d.get("task_type")
@@ -594,6 +612,7 @@ class DataService:
                 d["project_id"] = task.project_id
                 d["scene_type"] = task.scene_type
                 d["task_type"] = task.task_type
+                d["data_source"] = task.data_source or "data_factory"
         # 缺少 duration 时，使用任务 time_limit 作为兜底
         if "duration" not in d and task and task.time_limit is not None:
             d["duration"] = task.time_limit

@@ -223,6 +223,7 @@ class SubTaskService:
                             "status": "$task_doc.status",
                             "tag_ids": "$task_doc.tag_ids",
                             "task_type": "$task_doc.task_type",
+                            "data_source": "$task_doc.data_source",
                         },
                         "user": {
                             "$cond": {
@@ -409,6 +410,7 @@ class SubTaskService:
                     "task_data_count": "$task_doc.data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "data_source": "$task_doc.data_source",
                     "task_status": "$task_doc.status",
                     "subtask_status": "$status",
                     "_id": 0,
@@ -559,6 +561,7 @@ class SubTaskService:
                     "task_data_count": "$task_doc.data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "data_source": "$task_doc.data_source",
                     "subtask_status": "$status",
                     "task_status": "$task_doc.status",
                     "_id": 0,
