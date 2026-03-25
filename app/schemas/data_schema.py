@@ -39,6 +39,10 @@ class DataCreate(BaseModel):
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
     baseline1: Optional[str] = Field(
         None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
     )
@@ -200,6 +204,10 @@ class DataRead(BaseModel):
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
     urdf_acone: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )

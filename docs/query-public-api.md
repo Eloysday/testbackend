@@ -50,6 +50,7 @@
 | `time_range_query` | `string[]` | 否 | 时间范围 `[start, end]`，支持带时区的 ISO 8601，也支持 `YYYY-MM-DD` |
 | `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选，外层 OR，单项内 `urdf_type_query` 为 AND |
 | `arm_type_query` | `string[]` | 否 | 臂类型筛选，可选值如 `single`、`dual` |
+| `data_source_query` | `string[]` | 否 | 数据来源筛选，可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时会兼容旧数据的空 `data_source` |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选 |
 | `evaluate_status_query` | `string[]` | 否 | 评估结果筛选，可选值 `PASS`、`FAIL`、`UNKNOW` |
 
@@ -59,6 +60,7 @@
 {
   "task_id_query": ["20260303O043"],
   "time_range_query": ["2026-03-19T00:00:00.000Z", "2026-03-23T23:59:59.000Z"],
+  "data_source_query": ["data_factory"],
   "scene_type_query": ["O"],
   "evaluate_status_query": ["PASS"]
 }

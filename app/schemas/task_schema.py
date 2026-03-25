@@ -27,6 +27,10 @@ class TaskCreate(BaseModel):
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
 
 
 class TaskRead(BaseModel):
@@ -98,6 +102,10 @@ class TaskRead(BaseModel):
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
 
 
 class TaskTinyOut(BaseModel):
@@ -131,6 +139,10 @@ class TaskTinyOut(BaseModel):
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
 
 
 class TaskUpdate(BaseModel):
@@ -155,6 +167,9 @@ class TaskUpdate(BaseModel):
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    data_source: Optional[str] = Field(
+        None, description="数据来源(data_factory/in_the_wild)"
+    )
 
 
 class SubTaskWithDetails(BaseModel):

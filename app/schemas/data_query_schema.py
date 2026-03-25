@@ -40,6 +40,11 @@ class DataQueryRequest(BaseModel):
     arm_type_query: Optional[List[str]] = Field(
         None, description="臂类型筛选（single/dual）", example=["dual"]
     )
+    data_source_query: Optional[List[str]] = Field(
+        None,
+        description="数据来源筛选（data_factory/in_the_wild）。当包含data_factory时会兼容旧数据的空data_source",
+        example=["data_factory"],
+    )
     scene_type_query: Optional[List[str]] = Field(
         None, description="场景类型筛选（OR关系）", example=["W"]
     )
@@ -95,6 +100,10 @@ class DataItem(BaseModel):
     out_task_id: Optional[str] = Field(None, description="任务外部ID")
     scene_type: Optional[str] = Field(None, description="场景类型")
     task_type: Optional[str] = Field(None, description="任务类型（PRO/GO）")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
     arm_type: Optional[str] = Field(None, description="臂类型（single/dual）")
     quality_info: QualityInfo = Field(..., description="质量评估信息")
 
