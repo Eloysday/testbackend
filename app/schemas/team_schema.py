@@ -36,6 +36,7 @@ class TeamMemberInfo(BaseModel):
     email: str = Field(..., description="邮箱")
     nickname: Optional[str] = Field(None, description="昵称")
     is_team_leader: bool = Field(default=False, description="是否组长")
+    roles: List[str] = Field(default_factory=list, description="角色列表")
 
 
 class TeamRead(BaseModel):

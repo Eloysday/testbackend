@@ -39,6 +39,24 @@ from app.utils.utc_util import date_to_utc_range, parse_datetime_to_utc
 
 class DataService:
     @staticmethod
+    def _check_user_access(data_user: Optional[str], user_filter) -> None:
+        """检查当前用户是否有权访问该数据，无权时抛出 403"""
+        if user_filter is None:
+            return
+        if isinstance(user_filter, dict) and "$in" in user_filter:
+            if data_user not in user_filter["$in"]:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="无权访问该数据",
+                )
+        elif isinstance(user_filter, str):
+            if data_user != user_filter:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="无权访问该数据",
+                )
+
+    @staticmethod
     def check_evaluate_status(data_list):
         if not data_list:
             return "UNKNOW"
@@ -648,12 +666,13 @@ class DataService:
         return export_target
 
     @staticmethod
-    async def get_data(data_id: PydanticObjectId) -> DataRead:
+    async def get_data(data_id: PydanticObjectId, user_filter=None) -> DataRead:
         d = await Data.get(data_id)
         if not d:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
             )
+        DataService._check_user_access(d.user, user_filter)
         try:
             project_future = Project.get(d.project_id)
             task_future = Task.get(d.task_id)
@@ -727,6 +746,7 @@ class DataService:
         elif user_filter is not None:
             filter_dict["user"] = user_filter
 
+        logger.info(f"[list_data] filter_dict={filter_dict}")
         total = await Data.find(filter_dict).count()
 
         try:
@@ -852,7 +872,7 @@ class DataService:
 
     @staticmethod
     async def export(
-        target_date: date, workstation: str, tenant_id: PydanticObjectId
+        target_date: date, workstation: str, tenant_id: PydanticObjectId, user_filter=None
     ) -> dict:
         start_of_day, next_day_start = date_to_utc_range(target_date)
         filter_dict: dict = {
@@ -861,6 +881,8 @@ class DataService:
         }
         logger.info(filter_dict)
         filter_dict["tenant_id"] = tenant_id
+        if user_filter is not None:
+            filter_dict["user"] = user_filter
         pipeline = [
             {"$match": filter_dict},
             {
@@ -1012,12 +1034,13 @@ class DataService:
             ) from e
 
     @staticmethod
-    async def transcode_video_by_data_id(data_id: PydanticObjectId) -> Dict:
+    async def transcode_video_by_data_id(data_id: PydanticObjectId, user_filter=None) -> Dict:
         """
         根据数据ID查找session_path并执行视频转码
 
         Args:
             data_id: 数据ID（MongoDB的_id或业务ID，根据实际存储调整）
+            user_filter: 用户过滤条件，用于数据隔离
 
         Returns:
             转码结果字典，包含签名URL等信息
@@ -1032,6 +1055,7 @@ class DataService:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
                 )
+            DataService._check_user_access(data_doc.user, user_filter)
             session_path = data_doc.session_path
             logger.info(f"✅ 已找到 data_id={data_id} | session_path={session_path}")
 

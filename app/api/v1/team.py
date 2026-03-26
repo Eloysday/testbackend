@@ -54,6 +54,18 @@ async def list_teams(
     user=Depends(require_permissions("team:list")),
 ):
     try:
+        # 组长只能查看自己所在的小组
+        if getattr(user, "is_team_leader", False) and not user.is_superuser:
+            team_id = getattr(user, "team_id", None)
+            if team_id:
+                team = await TeamService.get_team(team_id, tenant_id)
+                items = [team] if team else []
+                return ResponseModel.ok(
+                    PaginationModel(total=len(items), current=1, size=size, items=items)
+                )
+            return ResponseModel.ok(
+                PaginationModel(total=0, current=1, size=size, items=[])
+            )
         data = await TeamService.list_teams(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
@@ -74,6 +86,11 @@ async def get_team(
     user=Depends(require_permissions("team:read")),
 ):
     try:
+        # 组长只能查看自己所在的小组
+        if getattr(user, "is_team_leader", False) and not user.is_superuser:
+            user_team_id = getattr(user, "team_id", None)
+            if user_team_id != team_id:
+                return ResponseModel.err("无权查看该小组")
         team = await TeamService.get_team(team_id, tenant_id)
         return ResponseModel.ok(team)
     except HTTPException as e:

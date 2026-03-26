@@ -123,12 +123,14 @@ async def export_data(
     workstation: str = Query(..., description="工位号", example="1"),
     user=Depends(require_permissions("data:list")),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user_filter=Depends(get_user_filter),
 ):
     try:
         rows = await DataService.export(
             target_date=target_date,
             workstation=workstation,
             tenant_id=tenant_id,
+            user_filter=user_filter,
         )
         df = pd.DataFrame(rows)
         output = io.BytesIO()
@@ -162,9 +164,10 @@ async def get_data(
         description="数据id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    user_filter=Depends(get_user_filter),
 ):
     try:
-        r = await DataService.get_data(data_id)
+        r = await DataService.get_data(data_id, user_filter=user_filter)
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -209,9 +212,10 @@ async def get_data_preview(
         description="数据id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    user_filter=Depends(get_user_filter),
 ):
     try:
-        r = await DataService.transcode_video_by_data_id(data_id)
+        r = await DataService.transcode_video_by_data_id(data_id, user_filter=user_filter)
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

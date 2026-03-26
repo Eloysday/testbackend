@@ -272,6 +272,7 @@ class TeamService:
                     email=u.email,
                     nickname=u.nickname,
                     is_team_leader=(u.id == team.leader_id),
+                    roles=getattr(u, "roles", []),
                 )
                 for u in member_users
             ]

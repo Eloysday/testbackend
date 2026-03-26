@@ -4,6 +4,7 @@ from app.models.team import Team
 from app.api.v1.auth import current_active_user, current_active_user_optional
 from typing import Optional
 from beanie import PydanticObjectId
+from app.core.logging_config import logger
 
 
 async def get_team_member_emails(team_id) -> list[str]:
@@ -16,6 +17,13 @@ async def get_team_member_emails(team_id) -> list[str]:
 
 
 async def get_data_filter(current_user: User = Depends(current_active_user)) -> dict:
+    logger.info(
+        f"[get_data_filter] user={current_user.email}, "
+        f"is_superuser={current_user.is_superuser}, "
+        f"tenant_id={getattr(current_user, 'tenant_id', None)}, "
+        f"team_id={getattr(current_user, 'team_id', None)}, "
+        f"is_team_leader={getattr(current_user, 'is_team_leader', False)}"
+    )
     if current_user.is_superuser:
         return {}
     filter_query = {}
@@ -33,6 +41,7 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
         if is_team_leader:
             # 组长：按组内成员 email 过滤
             member_emails = await get_team_member_emails(team_id)
+            logger.info(f"[get_data_filter] team_leader member_emails={member_emails}")
             if member_emails:
                 filter_query["user"] = {"$in": member_emails}
         else:
@@ -41,6 +50,7 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
     else:
         # 未分组，可看全部（受 tenant_id 限制）
         pass
+    logger.info(f"[get_data_filter] final filter_query={filter_query}")
     return filter_query
 
 
