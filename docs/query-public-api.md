@@ -35,7 +35,7 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `tenant_id` | `string` | 是 | 租户 ID。系统会按该租户读取 TOS 配置并执行导出 |
+| `tenant_id` | `string` | 是 | 租户 ID。系统会按该租户读取对象存储配置，并且只导出该租户下的数据 |
 
 ### 请求体字段
 
@@ -45,16 +45,23 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `keyword_query` | `string` | 否 | 关键字，模糊匹配 `task.name/task.en_name`，仅在 `task_id_query` 为空时生效，至少 2 个字符 |
-| `task_id_query` | `string[]` | 否 | 任务外部 ID 列表，匹配 `data.out_task_id` |
-| `time_range_query` | `string[]` | 否 | 时间范围 `[start, end]`，支持带时区的 ISO 8601，也支持 `YYYY-MM-DD` |
-| `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选，外层 OR，单项内 `urdf_type_query` 为 AND |
-| `arm_type_query` | `string[]` | 否 | 臂类型筛选，可选值如 `single`、`dual` |
-| `gripper_distribution` | `string[]` | 否 | 夹爪/设备类型筛选，底层匹配 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation` |
-| `project_distribution` | `string[]` | 否 | 项目筛选，支持项目名称列表，底层先匹配 `project.name`，再过滤 `data.project_id / task.project_id` |
-| `data_source_query` | `string[]` | 否 | 数据来源筛选，可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时会兼容旧数据的空 `data_source` |
-| `scene_type_query` | `string[]` | 否 | 场景类型筛选 |
-| `evaluate_status_query` | `string[]` | 否 | 评估结果筛选，可选值 `PASS`、`FAIL`、`UNKNOW` |
+| `keyword_query` | `string` | 否 | 关键字。模糊匹配任务名称 `task.name` 或任务英文名 `task.en_name`。仅在 `task_id_query` 未传时生效，且至少需要 2 个字符 |
+| `task_id_query` | `string[]` | 否 | 任务外部 ID 列表。匹配 `data.out_task_id`，多个值之间是 OR 关系 |
+| `time_range_query` | `string[]` | 否 | 时间范围 `[start, end]`。支持带时区的 ISO 8601 字符串，也支持 `YYYY-MM-DD`。过滤口径为：优先 `collect_at`，若 `collect_at` 为空则回退 `created_at` |
+| `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选。外层数组之间是 OR，单个对象内部的 `urdf_type_query` 之间是 AND。适合表达“同时满足多个 URDF 结果”的条件 |
+| `arm_type_query` | `string[]` | 否 | 臂类型筛选。底层匹配 `data.layout`，常见值如 `single`、`dual` |
+| `gripper_distribution` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation` |
+| `project_distribution` | `string[]` | 否 | 项目筛选。传项目名称列表，服务端会先按 `project.name` 找项目，再过滤该项目下的数据 |
+| `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
+| `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
+| `evaluate_status_query` | `string[]` | 否 | 评估结果筛选。底层匹配 `data.evaluate_status`，可选值 `PASS`、`FAIL`、`UNKNOW` |
+
+### `urdf_evaluation` 子字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `urdf_type_query` | `string[]` | 是 | URDF 类型列表，可选值如 `acone`、`realman`、`galaxea`、`franka` |
+| `passed` | `boolean` | 是 | `true` 表示对应 URDF 字段必须为 `PASS`；`false` 表示对应字段不是 `PASS` |
 
 ### 请求体示例
 
@@ -106,14 +113,14 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `record_id` | 导出记录 ID，后续通过它查询导出状态 |
-| `status` | 任务初始状态，通常为 `PENDING` |
+| `record_id` | 导出记录 ID。后续所有状态查询都依赖这个值 |
+| `status` | 任务当前状态。提交成功后通常初始为 `PENDING` |
 | `bucket` | 结果文件所在桶名 |
-| `object_key` | 结果文件对象路径 |
-| `tos_uri` | 结果文件 TOS URI |
-| `download_url` | 结果文件下载地址 |
+| `object_key` | 结果文件在桶内的对象路径 |
+| `tos_uri` | 对象存储 URI，格式为 `tos://bucket/object_key` |
+| `download_url` | 结果文件下载地址。只有在对象存储或 CDN 配置可生成对外访问地址时才有值 |
 | `file_format` | 当前固定为 `jsonl` |
-| `message` | 提示信息 |
+| `message` | 当前阶段提示信息，便于调用方展示给用户 |
 
 ## 2. 查询导出状态
 
@@ -155,6 +162,31 @@
   }
 }
 ```
+
+### 返回字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 导出记录主键 ID |
+| `tenant_id` | 本次导出所属租户 ID |
+| `query_params` | 本次导出的原始查询参数，会按接口实际接收内容原样记录 |
+| `status` | 当前任务状态，取值见下方状态说明 |
+| `bucket` | 导出结果文件所在桶名 |
+| `object_key` | 导出结果文件在桶内的对象路径 |
+| `tos_uri` | 结果文件的 TOS URI |
+| `download_url` | 下载地址，任务成功后使用该地址下载 |
+| `file_format` | 当前固定为 `jsonl` |
+| `message` | 当前阶段提示语，如“等待后台执行”“正在导出查询结果”“正在上传文件”等 |
+| `total_records` | 本次查询命中的总记录数 |
+| `exported_count` | 当前已写入导出文件的记录数 |
+| `export_elapsed_seconds` | 仅导出阶段耗时，单位秒，不含上传时间 |
+| `upload_elapsed_seconds` | 上传到对象存储的耗时，单位秒 |
+| `total_elapsed_seconds` | 从任务开始执行到当前结束的总耗时，单位秒 |
+| `error` | 失败原因。仅在 `FAILED` 状态下通常有值 |
+| `started_at` | 后台任务开始执行时间（UTC） |
+| `finished_at` | 后台任务结束时间（UTC） |
+| `created_at` | 导出记录创建时间（UTC） |
+| `updated_at` | 导出记录最近更新时间（UTC） |
 
 ### 状态说明
 
@@ -208,6 +240,16 @@
 }
 ```
 
+#### metadata 字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `record_type` | 固定为 `metadata`，表示这是文件头部的元信息记录 |
+| `generated_at` | 服务端生成该导出文件的时间（UTC） |
+| `query_params` | 本次导出实际使用的查询参数 |
+| `api_version` | 当前导出文件格式对应的接口版本号 |
+| `export_mode` | 当前导出模式标识，便于调用方区分同步/异步、json/jsonl 等格式 |
+
 ### data_item 示例
 
 ```json
@@ -240,6 +282,41 @@
 }
 ```
 
+#### data_item 字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `record_type` | 固定为 `data_item`，表示这是单条数据记录 |
+| `data_id` | 数据主键 ID |
+| `session_path` | 数据在桶内的相对路径/会话路径 |
+| `tos_bucket` | 该条数据所在的源桶名称 |
+| `collect_at` | 采集时间（UTC）。如有值，通常更接近真实采集发生时间 |
+| `created_at` | 数据记录创建时间（UTC） |
+| `out_task_id` | 任务外部 ID |
+| `scene_type` | 场景类型编码 |
+| `task_type` | 任务类型，如 `PRO`、`GO` |
+| `data_source` | 数据来源，如 `data_factory`、`in_the_wild` |
+| `arm_type` | 臂类型，如 `single`、`dual` |
+| `quality_info` | 质量评估相关字段集合，见下表 |
+
+#### quality_info 字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `evaluate_status` | 当前总评估结果 |
+| `baseline1` | 离线评估结果 |
+| `baseline1_version` | 离线评估版本号 |
+| `baseline1_bad_reason` | 离线评估失败原因文本 |
+| `urdf_acone` | `acone` 维度 URDF 评估结果 |
+| `urdf_realman` | `realman` 维度 URDF 评估结果 |
+| `urdf_galaxea` | `galaxea` 维度 URDF 评估结果 |
+| `urdf_franka` | `franka` 维度 URDF 评估结果 |
+| `baseline0` | 即时评估结果 |
+| `baseline0_version` | 即时评估版本号 |
+| `merged_status` | 融合状态 |
+| `left_fusion` | 左臂融合分数 |
+| `right_fusion` | 右臂融合分数 |
+
 ### summary 示例
 
 ```json
@@ -264,6 +341,17 @@
   "time_range": ["2026-03-19T10:00:00", "2026-03-23T18:00:00"]
 }
 ```
+
+#### summary 字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `record_type` | 固定为 `summary`，表示这是文件尾部的汇总记录 |
+| `total_records` | 本次导出的总记录数 |
+| `evaluate_distribution` | 总评估结果分布统计，按 `evaluate_status` 聚合 |
+| `urdf_distribution` | 各 URDF 字段为 `PASS` 的计数统计 |
+| `arm_distribution` | 臂类型分布统计 |
+| `time_range` | 本次导出数据的时间范围，基于导出记录中的最早/最晚 `created_at` 生成 |
 
 ## 调用建议
 
