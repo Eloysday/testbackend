@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import HTTPException, status
 from beanie import PydanticObjectId
 from app.models.project import Project
+from app.models.user import User
 from app.schemas.project_schema import (
     ProjectCreate,
     ProjectUpdate,
@@ -14,7 +15,42 @@ from typing import Optional
 
 class ProjectService:
     @staticmethod
-    async def create_project(data: ProjectCreate) -> Project:
+    async def _to_read(project: Project) -> ProjectRead:
+        production_owner_name = None
+        delivery_owner_name = None
+
+        if project.production_owner:
+            user = await User.find_one(
+                User.email == project.production_owner,
+                User.tenant_id == project.tenant_id,
+            )
+            if user:
+                production_owner_name = user.nickname or user.email
+
+        if project.delivery_owner:
+            user = await User.find_one(
+                User.email == project.delivery_owner,
+                User.tenant_id == project.tenant_id,
+            )
+            if user:
+                delivery_owner_name = user.nickname or user.email
+
+        return ProjectRead(
+            id=project.id,
+            name=project.name,
+            remark=project.remark,
+            delivery_date=project.delivery_date,
+            production_owner=project.production_owner,
+            production_owner_name=production_owner_name,
+            delivery_owner=project.delivery_owner,
+            delivery_owner_name=delivery_owner_name,
+            created_at=project.created_at,
+            updated_at=project.updated_at,
+            tenant_id=project.tenant_id,
+        )
+
+    @staticmethod
+    async def create_project(data: ProjectCreate) -> ProjectRead:
         existing = await Project.find_one(
             Project.name == data.name, Project.tenant_id == data.tenant_id
         )
@@ -25,16 +61,16 @@ class ProjectService:
             )
         p = Project(**data.model_dump(exclude_none=True))
         await p.insert()
-        return p
+        return await ProjectService._to_read(p)
 
     @staticmethod
-    async def get_project(project_id: PydanticObjectId) -> Project:
+    async def get_project(project_id: PydanticObjectId) -> ProjectRead:
         project = await Project.get(project_id)
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
             )
-        return project
+        return await ProjectService._to_read(project)
 
     @staticmethod
     async def list_projects(
@@ -60,13 +96,13 @@ class ProjectService:
             .sort([("created_at", 1)])
             .to_list()
         )
-        items: List[ProjectRead] = [ProjectRead.model_validate(doc) for doc in docs]
+        items: List[ProjectRead] = [await ProjectService._to_read(doc) for doc in docs]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_project(
         project_id: PydanticObjectId, data: ProjectUpdate
-    ) -> Project:
+    ) -> ProjectRead:
         project = await Project.get(project_id)
         if not project:
             raise HTTPException(
@@ -75,7 +111,8 @@ class ProjectService:
         update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await project.set(update_data)
-        return project
+        refreshed = await Project.get(project_id)
+        return await ProjectService._to_read(refreshed)
 
     @staticmethod
     async def delete_project(project_id: PydanticObjectId) -> bool:
