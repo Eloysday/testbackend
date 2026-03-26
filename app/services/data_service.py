@@ -876,7 +876,7 @@ class DataService:
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
     ) -> PaginationModel[DataRead]:
-        filter_dict: dict = {}
+        filter_dict: dict = {"status": {"$ne": "DELETE"}}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
         if out_task_id:
@@ -936,7 +936,7 @@ class DataService:
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
     ) -> PaginationModel[DataRead]:
-        filter_dict: dict = {}
+        filter_dict: dict = {"status": {"$ne": "DELETE"}}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
         if out_task_id:
