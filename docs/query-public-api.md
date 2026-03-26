@@ -1,5 +1,8 @@
 # Public Query Export API
 
+- 生产地址： http://192.168.32.64
+- 测试地址： http://192.168.32.154
+
 ## 概述
 
 `/api/v1/data/query_public` 是异步导出接口。 

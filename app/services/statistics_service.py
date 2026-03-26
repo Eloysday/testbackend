@@ -7,6 +7,7 @@ from app.models.task import Task
 from app.models.sub_task import SubTask
 from app.schemas.statistics_schema import (
     StatisticsInfo,
+    StatisticsOverviewInfo,
     DailyStatisticsInfo,
     TaskProgressInfo,
     DateProgressInfo,
@@ -26,6 +27,117 @@ from app.utils.utc_util import (
 
 
 class StatisticsService:
+    @staticmethod
+    async def get_statistics_overview(
+        target_date: Optional[date] = None,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> StatisticsOverviewInfo:
+        filter_conditions = {"status": {"$ne": "DELETE"}}
+        if tenant_id:
+            filter_conditions["tenant_id"] = tenant_id
+
+        if target_date is not None:
+            start_of_day, next_day_start = date_to_utc_range(target_date)
+            filter_conditions["created_at"] = {
+                "$gte": start_of_day,
+                "$lt": next_day_start,
+            }
+        elif start_date is not None or end_date is not None:
+            date_range_filter = {}
+            if start_date is not None:
+                date_range_filter["$gte"] = date_to_utc_start(start_date)
+            if end_date is not None:
+                date_range_filter["$lt"] = date_to_utc_end(end_date)
+            if date_range_filter:
+                filter_conditions["created_at"] = date_range_filter
+
+        pipeline = [
+            {"$match": filter_conditions},
+            {
+                "$group": {
+                    "_id": None,
+                    "total_data_count": {"$sum": 1},
+                    "total_instant_passed_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
+                    },
+                    "total_evaluate_passed_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
+                    },
+                    "total_data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
+                    "total_instant_passed_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline0", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "total_evaluate_passed_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                }
+            },
+        ]
+
+        result = await Data.aggregate(pipeline).to_list()
+        doc = result[0] if result else {}
+
+        total_data_count = int(doc.get("total_data_count", 0) or 0)
+        total_instant_passed_data_count = int(
+            doc.get("total_instant_passed_data_count", 0) or 0
+        )
+        total_evaluate_passed_data_count = int(
+            doc.get("total_evaluate_passed_data_count", 0) or 0
+        )
+
+        return StatisticsOverviewInfo(
+            total_data_count=total_data_count,
+            total_instant_passed_data_count=total_instant_passed_data_count,
+            instant_pass_rate=(
+                total_instant_passed_data_count / total_data_count
+                if total_data_count > 0
+                else 0.0
+            ),
+            total_evaluate_passed_data_count=total_evaluate_passed_data_count,
+            evaluate_pass_rate=(
+                total_evaluate_passed_data_count / total_data_count
+                if total_data_count > 0
+                else 0.0
+            ),
+            total_data_duration=int(doc.get("total_data_duration", 0) or 0),
+            total_instant_passed_data_duration=int(
+                doc.get("total_instant_passed_data_duration", 0) or 0
+            ),
+            total_evaluate_passed_data_duration=int(
+                doc.get("total_evaluate_passed_data_duration", 0) or 0
+            ),
+        )
+
     @staticmethod
     async def get_statistics_by_date(
         target_date: Optional[date] = None,

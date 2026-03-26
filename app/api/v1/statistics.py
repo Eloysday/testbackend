@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from app.schemas.statistics_schema import (
     StatisticsInfo,
+    StatisticsOverviewInfo,
     DailyStatisticsInfo,
     TaskProgressInfo,
     DateProgressInfo,
@@ -18,6 +19,31 @@ from typing import Optional
 from beanie import PydanticObjectId
 
 router = APIRouter(prefix="/statistics", tags=["数据统计"])
+
+
+@router.get(
+    "/overview",
+    summary="统一总览统计",
+    description="返回总量、即时通过、最终通过、通过率和时长信息；支持指定日期或时间段。权限要求：`statistics:total`",
+    response_model=ResponseModel[StatisticsOverviewInfo],
+)
+async def overview(
+    target_date: date = Query(None, description="指定日期", example="2026-01-22"),
+    start_date: date = Query(None, description="指定起始日期", example="2026-01-22"),
+    end_date: date = Query(None, description="指定截止日期", example="2026-01-29"),
+    user=Depends(require_permissions("statistics:total")),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
+    try:
+        data = await StatisticsService.get_statistics_overview(
+            target_date=target_date,
+            start_date=start_date,
+            end_date=end_date,
+            tenant_id=tenant_id,
+        )
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
 
 
 @router.get(

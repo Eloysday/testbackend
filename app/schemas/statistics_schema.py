@@ -16,6 +16,29 @@ class StatisticsInfo(BaseModel):
     )
 
 
+class StatisticsOverviewInfo(BaseModel):
+    total_data_count: int = Field(..., description="总数据量", example=1000)
+    total_instant_passed_data_count: int = Field(
+        ..., description="即时评估通过总量", example=800
+    )
+    instant_pass_rate: float = Field(
+        ..., description="即时评估通过率(0-1)", example=0.8
+    )
+    total_evaluate_passed_data_count: int = Field(
+        ..., description="最终评估通过总量", example=700
+    )
+    evaluate_pass_rate: float = Field(
+        ..., description="最终评估通过率(0-1)", example=0.7
+    )
+    total_data_duration: int = Field(..., description="总时长(秒)", example=1000)
+    total_instant_passed_data_duration: int = Field(
+        ..., description="即时评估通过总时长(秒)", example=800
+    )
+    total_evaluate_passed_data_duration: int = Field(
+        ..., description="最终评估通过总时长(秒)", example=700
+    )
+
+
 class DailyStatisticsInfo(StatisticsInfo):
     statistic_date: date = Field(..., description="日期")
 
