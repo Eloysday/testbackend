@@ -50,7 +50,7 @@ async def test():
                 "count": 100,
             },
         ]
-        tos_config = await TOSConfigService.resolve_secret_config(tenant_id, "PRO")
+        tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
         r = await asyncio.to_thread(
             tos_delivery2, DELIVERY_ID, FOLDER_PATHS, tos_config, products, True
         )
@@ -68,7 +68,7 @@ async def test2():
     try:
         DELIVERY_ID = "DEL20260305010"
         tenant_id = PydanticObjectId("65e8f8f8b8b8b8b8b8b8b8b8")
-        tos_config = await TOSConfigService.resolve_secret_config(tenant_id, "PRO")
+        tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
         r = await asyncio.to_thread(tos_rename_delivery, DELIVERY_ID, tos_config)
         return ResponseModel.ok(r)
     except Exception as e:
@@ -84,7 +84,7 @@ async def test3():
     try:
         DELIVERY_ID = "DEL20260305010"
         tenant_id = PydanticObjectId("65e8f8f8b8b8b8b8b8b8b8b8")
-        tos_config = await TOSConfigService.resolve_secret_config(tenant_id, "PRO")
+        tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
         r = await asyncio.to_thread(tos_delete_delivery, DELIVERY_ID, tos_config)
         return ResponseModel.ok(r)
     except Exception as e:

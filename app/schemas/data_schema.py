@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import datetime
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
 from app.models.data import ArmData
 
@@ -38,7 +38,7 @@ class DataCreate(BaseModel):
         None, description="外部任务id", example="20251221W001A"
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
-    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -80,6 +80,11 @@ class DataCreate(BaseModel):
     )
     left_fusion: Optional[float] = Field(None, description="", example=100.0)
     right_fusion: Optional[float] = Field(None, description="", example=100.0)
+
+    @field_validator("task_type", mode="before")
+    @classmethod
+    def normalize_task_type(cls, value):
+        return value or "PRO"
 
 
 class DataUpdate(BaseModel):
@@ -203,7 +208,7 @@ class DataRead(BaseModel):
         None, description="外部任务id", example="20251221W001A"
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
-    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -257,3 +262,8 @@ class DataRead(BaseModel):
     )
     left_fusion: Optional[float] = Field(None, description="", example=100.0)
     right_fusion: Optional[float] = Field(None, description="", example=100.0)
+
+    @field_validator("task_type", mode="before")
+    @classmethod
+    def normalize_task_type(cls, value):
+        return value or "PRO"

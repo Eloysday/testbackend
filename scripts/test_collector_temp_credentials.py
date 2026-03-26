@@ -82,7 +82,7 @@ def get_temp_credentials(
         params["tenant_id"] = tenant_id
 
     resp = requests.get(
-        f"{base_url}/tos_config/collector/{task_type}/temporary_credentials",
+        f"{base_url}/tos_config/collector/temporary_credentials",
         headers={"Authorization": f"Bearer {token}"},
         params=params,
         timeout=30,

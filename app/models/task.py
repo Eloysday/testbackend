@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional, List
 from beanie import Document, PydanticObjectId
-from pydantic import Field
+from pydantic import Field, field_validator
 from enum import Enum
 from pydantic.json_schema import GenerateJsonSchema
 
@@ -32,7 +32,7 @@ class DeviceType(str, Enum):
 class Task(Document):
     project_id: PydanticObjectId = Field(..., description="归属项目id")
     scene_type: str = Field(..., description="场景代号")
-    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -63,6 +63,11 @@ class Task(Document):
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
+
+    @field_validator("task_type", mode="before")
+    @classmethod
+    def normalize_task_type(cls, value):
+        return value or "PRO"
 
     class Settings:
         name = "task"

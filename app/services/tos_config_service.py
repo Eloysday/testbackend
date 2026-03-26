@@ -8,7 +8,6 @@ from fastapi import HTTPException, status
 from app.core.config import settings
 from app.core.secret_crypto import decrypt_secret, encrypt_secret
 from app.core.volc_sts import assume_role
-from app.models.task import Task
 from app.models.tos_config import TOSConfig
 from app.schemas.response import PaginationModel
 from app.schemas.tos_config_schema import (
@@ -22,11 +21,6 @@ from app.schemas.tos_config_schema import (
 
 
 class TOSConfigService:
-    @staticmethod
-    def normalize_task_type(task_type: Optional[str]) -> str:
-        normalized = (task_type or "").strip().upper()
-        return "GO" if normalized == "GO" else "PRO"
-
     @staticmethod
     def _build_role_session_name(name: Optional[str]) -> str:
         raw = (name or "").strip() or "collector"
@@ -54,7 +48,6 @@ class TOSConfigService:
         return TOSConfigRead(
             id=config.id,
             tenant_id=config.tenant_id,
-            task_type=config.task_type,
             tos_role_trn=config.tos_role_trn,
             tos_src_bucket_prefix=config.tos_src_bucket_prefix,
             tos_dis_bucket_prefix=config.tos_dis_bucket_prefix,
@@ -75,13 +68,12 @@ class TOSConfigService:
     async def create_config(data: TOSConfigCreate) -> TOSConfigRead:
         existing = await TOSConfig.find_one(
             TOSConfig.tenant_id == data.tenant_id,
-            TOSConfig.task_type == data.task_type,
             TOSConfig.status != "DELETE",
         )
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"组织 {data.tenant_id} 的 {data.task_type} TOS配置已存在",
+                detail=f"组织 {data.tenant_id} 的 TOS配置已存在",
             )
         config = TOSConfig(
             **TOSConfigService._encrypt_sensitive_fields(
@@ -101,12 +93,9 @@ class TOSConfigService:
         return TOSConfigService._to_read_model(config)
 
     @staticmethod
-    async def get_config_by_tenant_task_type(
-        tenant_id: PydanticObjectId, task_type: str
-    ) -> TOSConfigRead:
+    async def get_config_by_tenant(tenant_id: PydanticObjectId) -> TOSConfigRead:
         config = await TOSConfig.find_one(
             TOSConfig.tenant_id == tenant_id,
-            TOSConfig.task_type == task_type,
             TOSConfig.status != "DELETE",
         )
         if not config:
@@ -120,19 +109,16 @@ class TOSConfigService:
         size: int = 20,
         current: int = 1,
         tenant_id: PydanticObjectId | None = None,
-        task_type: str | None = None,
     ) -> PaginationModel[TOSConfigRead]:
         filter_dict: dict = {"status": {"$ne": "DELETE"}}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
-        if task_type:
-            filter_dict["task_type"] = task_type
         total = await TOSConfig.find(filter_dict).count()
         docs = (
             await TOSConfig.find(filter_dict)
             .skip(size * (current - 1))
             .limit(size)
-            .sort([("tenant_id", 1), ("task_type", 1), ("created_at", -1)])
+            .sort([("tenant_id", 1), ("created_at", -1)])
             .to_list()
         )
         items: List[TOSConfigRead] = [
@@ -150,18 +136,6 @@ class TOSConfigService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="TOS配置未找到"
             )
         update_data = data.model_dump(exclude_unset=True)
-        if "task_type" in update_data and update_data["task_type"] != config.task_type:
-            duplicated = await TOSConfig.find_one(
-                TOSConfig.tenant_id == config.tenant_id,
-                TOSConfig.task_type == update_data["task_type"],
-                TOSConfig.status != "DELETE",
-                TOSConfig.id != config.id,
-            )
-            if duplicated:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"组织 {config.tenant_id} 的 {update_data['task_type']} TOS配置已存在",
-                )
         update_data = TOSConfigService._encrypt_sensitive_fields(update_data)
         update_data["updated_at"] = datetime.utcnow()
         await config.set(update_data)
@@ -180,18 +154,15 @@ class TOSConfigService:
 
     @staticmethod
     async def resolve_secret_config(
-        tenant_id: PydanticObjectId, task_type: str
+        tenant_id: PydanticObjectId,
     ) -> TOSConfigSecretResolved:
-        task_type = TOSConfigService.normalize_task_type(task_type)
         config = await TOSConfig.find_one(
             TOSConfig.tenant_id == tenant_id,
-            TOSConfig.task_type == task_type,
             TOSConfig.status != "DELETE",
         )
         if config:
             return TOSConfigSecretResolved(
                 tenant_id=tenant_id,
-                task_type=task_type,
                 tos_ak=decrypt_secret(config.tos_ak),
                 tos_sk=decrypt_secret(config.tos_sk),
                 tos_role_trn=config.tos_role_trn,
@@ -207,7 +178,6 @@ class TOSConfigService:
             )
         return TOSConfigSecretResolved(
             tenant_id=tenant_id,
-            task_type=task_type,
             tos_ak=settings.tos_ak,
             tos_sk=settings.tos_sk,
             tos_role_trn=settings.tos_role_trn,
@@ -226,47 +196,14 @@ class TOSConfigService:
     async def resolve_secret_config_for_out_task_ids(
         tenant_id: PydanticObjectId, out_task_ids: List[str]
     ) -> TOSConfigSecretResolved:
-        out_task_ids = [
-            task_id.strip() for task_id in out_task_ids if task_id and task_id.strip()
-        ]
-        if not out_task_ids:
-            return await TOSConfigService.resolve_secret_config(tenant_id, "PRO")
-
-        tasks = await Task.find(
-            {
-                "tenant_id": tenant_id,
-                "out_task_id": {"$in": list(set(out_task_ids))},
-                "status": {"$ne": "DELETE"},
-            }
-        ).to_list()
-
-        task_type_map = {
-            task.out_task_id: TOSConfigService.normalize_task_type(task.task_type)
-            for task in tasks
-            if task.out_task_id
-        }
-        resolved_types = {
-            task_type_map.get(out_task_id, "PRO") for out_task_id in set(out_task_ids)
-        }
-
-        if len(resolved_types) > 1:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "当前交付单包含多种任务类型，无法匹配单一TOS配置，请按任务类型拆分交付"
-                ),
-            )
-
-        task_type = resolved_types.pop() if resolved_types else "PRO"
-        return await TOSConfigService.resolve_secret_config(tenant_id, task_type)
+        return await TOSConfigService.resolve_secret_config(tenant_id)
 
     @staticmethod
     async def issue_collector_upload_credentials(
         tenant_id: PydanticObjectId,
-        task_type: str,
         principal_name: Optional[str] = None,
     ) -> TOSCollectorUploadCredentialRead:
-        config = await TOSConfigService.resolve_secret_config(tenant_id, task_type)
+        config = await TOSConfigService.resolve_secret_config(tenant_id)
         if not config.tos_role_trn:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -284,7 +221,6 @@ class TOSConfigService:
         credentials = sts_result.get("Result", {}).get("Credentials") or {}
         return TOSCollectorUploadCredentialRead(
             tenant_id=tenant_id,
-            task_type=config.task_type,
             tos_src_bucket=config.tos_src_bucket,
             tos_src_bucket_prefix=config.tos_src_bucket_prefix,
             tos_region=config.tos_region,
