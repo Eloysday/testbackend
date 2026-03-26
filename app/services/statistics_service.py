@@ -28,6 +28,10 @@ from app.utils.utc_util import (
 
 class StatisticsService:
     @staticmethod
+    def _round_pass_rate(value: float) -> float:
+        return round(value, 4)
+
+    @staticmethod
     async def get_statistics_overview(
         target_date: Optional[date] = None,
         start_date: Optional[date] = None,
@@ -118,13 +122,13 @@ class StatisticsService:
         return StatisticsOverviewInfo(
             total_data_count=total_data_count,
             total_instant_passed_data_count=total_instant_passed_data_count,
-            instant_pass_rate=(
+            instant_pass_rate=StatisticsService._round_pass_rate(
                 total_instant_passed_data_count / total_data_count
                 if total_data_count > 0
                 else 0.0
             ),
             total_evaluate_passed_data_count=total_evaluate_passed_data_count,
-            evaluate_pass_rate=(
+            evaluate_pass_rate=StatisticsService._round_pass_rate(
                 total_evaluate_passed_data_count / total_data_count
                 if total_data_count > 0
                 else 0.0
@@ -303,7 +307,9 @@ class StatisticsService:
         )
         total_target = task_result[0].get("total_target", 0) if task_result else 0
         total_passed = data_result[0].get("total_passed", 0) if data_result else 0
-        pass_rate = total_passed / total_target if total_target > 0 else 0.0
+        pass_rate = StatisticsService._round_pass_rate(
+            total_passed / total_target if total_target > 0 else 0.0
+        )
         return TaskProgressInfo.model_validate(
             {
                 "total_target": int(total_target),
@@ -363,7 +369,9 @@ class StatisticsService:
                 [{"$match": data_filter}, {"$count": "total_passed"}]
             ).to_list()
             total_passed = data_result[0].get("total_passed", 0) if data_result else 0
-        pass_rate = total_passed / total_target if total_target > 0 else 0.0
+        pass_rate = StatisticsService._round_pass_rate(
+            total_passed / total_target if total_target > 0 else 0.0
+        )
 
         return DateProgressInfo(
             statistic_date=target_date,
@@ -443,7 +451,9 @@ class StatisticsService:
         else:
             total = 0
             passed = 0
-        pass_rate = passed / total if total > 0 else 0.0
+        pass_rate = StatisticsService._round_pass_rate(
+            passed / total if total > 0 else 0.0
+        )
         return PassRateInfo(
             total_count=int(total), passed_count=int(passed), pass_rate=float(pass_rate)
         )
@@ -479,7 +489,9 @@ class StatisticsService:
         else:
             total = 0
             passed = 0
-        pass_rate = passed / total if total > 0 else 0.0
+        pass_rate = StatisticsService._round_pass_rate(
+            passed / total if total > 0 else 0.0
+        )
         return PassRateInfo(
             total_count=int(total), passed_count=int(passed), pass_rate=float(pass_rate)
         )
