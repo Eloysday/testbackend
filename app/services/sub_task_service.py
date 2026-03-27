@@ -226,6 +226,7 @@ class SubTaskService:
                             "status": "$task_doc.status",
                             "tag_ids": "$task_doc.tag_ids",
                             "task_type": "$task_doc.task_type",
+                            "data_source": "$task_doc.data_source",
                         },
                         "user": {
                             "$cond": {
@@ -412,6 +413,7 @@ class SubTaskService:
                     "task_data_count": "$task_doc.data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "data_source": "$task_doc.data_source",
                     "task_status": "$task_doc.status",
                     "subtask_status": "$status",
                     "_id": 0,
@@ -439,6 +441,9 @@ class SubTaskService:
             ]
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
+            ]
+            result["task_current_upload_tos_count"] = task_stats[
+                "current_upload_tos_count"
             ]
             result["task_status"] = (
                 result["task_status"]
@@ -559,6 +564,7 @@ class SubTaskService:
                     "task_data_count": "$task_doc.data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "data_source": "$task_doc.data_source",
                     "subtask_status": "$status",
                     "task_status": "$task_doc.status",
                     "_id": 0,
@@ -586,6 +592,9 @@ class SubTaskService:
             ]
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
+            ]
+            result["task_current_upload_tos_count"] = task_stats[
+                "current_upload_tos_count"
             ]
             result["task_status"] = (
                 result["task_status"]

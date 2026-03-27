@@ -27,6 +27,10 @@ class TaskCreate(BaseModel):
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
 
 
 class TaskRead(BaseModel):
@@ -85,6 +89,9 @@ class TaskRead(BaseModel):
     current_evaluate_pass_data_duration: int = Field(
         default=0, description="最终评估通过的数据时长(秒)", example="1000"
     )
+    current_upload_tos_count: int = Field(
+        default=0, description="已上传TOS的数据条数", example="1000"
+    )
     video_id: Optional[str] = Field(
         None,
         description="示例视频, 最终访问地址：http://<ip:port>/videos/<video_id>",
@@ -95,6 +102,10 @@ class TaskRead(BaseModel):
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
 
 
 class TaskTinyOut(BaseModel):
@@ -120,11 +131,18 @@ class TaskTinyOut(BaseModel):
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"
     )
+    current_upload_tos_count: int = Field(
+        default=0, description="已上传TOS的数据条数", example="1000"
+    )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    data_source: str = Field(
+        default="data_factory",
+        description="数据来源(data_factory/in_the_wild)",
+    )
 
 
 class TaskUpdate(BaseModel):
@@ -149,6 +167,9 @@ class TaskUpdate(BaseModel):
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    data_source: Optional[str] = Field(
+        None, description="数据来源(data_factory/in_the_wild)"
+    )
 
 
 class SubTaskWithDetails(BaseModel):

@@ -1,8 +1,13 @@
 import requests
 import json
 
+<<<<<<< HEAD
 BASE_URL = "http://192.168.1.106:8001/api/v1"
 # BASE_URL = "http://127.0.0.1:8001/api/v1"
+=======
+# BASE_URL = "http://192.168.1.106:8001/api/v1"
+BASE_URL = "http://127.0.0.1:8001/api/v1"
+>>>>>>> develop
 LOGIN_URL = f"{BASE_URL}/auth/login"
 PERMISSION_URL = f"{BASE_URL}/permission/"
 ROLE_URL = f"{BASE_URL}/role/"
@@ -216,11 +221,14 @@ ROLES_LIST = [
             "delivery:read",
             "delivery:exec",
             "delivery:preview",
+<<<<<<< HEAD
             "team:add",
             "team:list",
             "team:read",
             "team:update",
             "team:delete",
+=======
+>>>>>>> develop
             "tos-config:add",
             "tos-config:list",
             "tos-config:read",

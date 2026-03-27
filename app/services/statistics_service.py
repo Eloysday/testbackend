@@ -212,7 +212,10 @@ class StatisticsService:
         end_date: Optional[date] = None,
         tenant_id: PydanticObjectId = None,
     ) -> DateProgressInfo:
-        base_subtask_filter = {"status": {"$ne": "DELETE"}}
+        base_subtask_filter = {
+            "status": {"$ne": "DELETE"},
+            "user": {"$nin": [None, ""]},
+        }
         if tenant_id:
             base_subtask_filter["tenant_id"] = tenant_id
         if target_date is not None:

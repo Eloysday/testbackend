@@ -12,6 +12,7 @@ EMPTY_STATS: Dict[str, int] = {
     "current_pass_data_duration": 0,
     "current_evaluate_pass_data_count": 0,
     "current_evaluate_pass_data_duration": 0,
+    "current_upload_tos_count": 0,
 }
 
 
@@ -76,6 +77,9 @@ class DataStatsService:
                                 0,
                             ]
                         }
+                    },
+                    "current_upload_tos_count": {
+                        "$sum": {"$cond": [{"$eq": ["$upload_tos", True]}, 1, 0]}
                     },
                 }
             },
@@ -145,6 +149,9 @@ class DataStatsService:
                                 0,
                             ]
                         }
+                    },
+                    "current_upload_tos_count": {
+                        "$sum": {"$cond": [{"$eq": ["$upload_tos", True]}, 1, 0]}
                     },
                 }
             },

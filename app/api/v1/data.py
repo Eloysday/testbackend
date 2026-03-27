@@ -12,6 +12,10 @@ from app.schemas.data_query_schema import (
     DataQueryRequest,
     DataQueryExportTaskAcceptedResponse,
 )
+<<<<<<< HEAD
+=======
+from app.schemas.public_query_export_record_schema import PublicQueryExportRecordRead
+>>>>>>> develop
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.data_service import DataService
 from app.core.permissions import require_permissions
@@ -196,7 +200,7 @@ async def get_data(
 async def query_public_data(
     background_tasks: BackgroundTasks,
     params: Optional[DataQueryRequest] = Body(None, description="查询条件"),
-    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID(可选)"),
+    tenant_id: PydanticObjectId = Query(..., description="租户ID"),
 ):
     try:
         if params is None:
@@ -204,6 +208,27 @@ async def query_public_data(
         result = await DataService.query_public_data(
             tenant_id, params, background_tasks
         )
+<<<<<<< HEAD
+=======
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/query_public/{record_id}",
+    summary="查询异步导出进度(给算法)",
+    description="根据导出记录ID查询 query_public 导出任务状态。",
+    response_model=ResponseModel[PublicQueryExportRecordRead],
+)
+async def get_query_public_export_record(
+    record_id: PydanticObjectId = Path(..., description="导出记录ID"),
+):
+    try:
+        result = await DataService.get_public_query_export_record(record_id)
+>>>>>>> develop
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
