@@ -1,0 +1,15 @@
+from datetime import datetime, timezone
+from typing import Optional
+from beanie import Document, PydanticObjectId
+from pydantic import Field
+
+
+class Team(Document):
+    name: str = Field(..., description="小组名称", example="A组")
+    tenant_id: PydanticObjectId = Field(..., description="归属组织id")
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    class Settings:
+        name = "team"
+        indexes = ["tenant_id"]

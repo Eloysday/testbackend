@@ -32,11 +32,14 @@ class StatisticsService:
         start_date: Optional[date] = None,
         end_date: Optional[date] = None,
         tenant_id: Optional[PydanticObjectId] = None,
+        user_filter=None,
     ) -> StatisticsInfo:
         filter_conditions = {}
         filter_conditions["status"] = {"$ne": "DELETE"}
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
+        if user_filter is not None:
+            filter_conditions["user"] = user_filter
 
         if target_date is not None:
             start_of_day, next_day_start = date_to_utc_range(target_date)
@@ -99,7 +102,7 @@ class StatisticsService:
 
     @staticmethod
     async def get_daily_statistics(
-        start_date: date, end_date: date, tenant_id: PydanticObjectId = None
+        start_date: date, end_date: date, tenant_id: PydanticObjectId = None, user_filter=None
     ) -> List[DailyStatisticsInfo]:
         start_datetime = date_to_utc_start(start_date)
         end_datetime = date_to_utc_end(end_date)
@@ -110,6 +113,8 @@ class StatisticsService:
         }
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
+        if user_filter is not None:
+            filter_conditions["user"] = user_filter
 
         pipeline = [
             {"$match": filter_conditions},
