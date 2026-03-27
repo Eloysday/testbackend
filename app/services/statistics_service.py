@@ -42,9 +42,10 @@ class StatisticsService:
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
 
+        time_filter = None
         if target_date is not None:
             start_of_day, next_day_start = date_to_utc_range(target_date)
-            filter_conditions["created_at"] = {
+            time_filter = {
                 "$gte": start_of_day,
                 "$lt": next_day_start,
             }
@@ -55,7 +56,27 @@ class StatisticsService:
             if end_date is not None:
                 date_range_filter["$lt"] = date_to_utc_end(end_date)
             if date_range_filter:
-                filter_conditions["created_at"] = date_range_filter
+                time_filter = date_range_filter
+
+        if time_filter:
+            filter_conditions["$and"] = filter_conditions.get("$and", []) + [
+                {
+                    "$or": [
+                        {"collect_at": time_filter},
+                        {
+                            "$and": [
+                                {
+                                    "$or": [
+                                        {"collect_at": {"$exists": False}},
+                                        {"collect_at": None},
+                                    ]
+                                },
+                                {"created_at": time_filter},
+                            ]
+                        },
+                    ]
+                }
+            ]
 
         pipeline = [
             {"$match": filter_conditions},
