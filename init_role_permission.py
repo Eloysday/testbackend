@@ -1,8 +1,8 @@
 import requests
 import json
 
-# BASE_URL = "http://192.168.1.106:8001/api/v1"
-BASE_URL = "http://127.0.0.1:8001/api/v1"
+BASE_URL = "http://192.168.1.106:8001/api/v1"
+# BASE_URL = "http://127.0.0.1:8001/api/v1"
 LOGIN_URL = f"{BASE_URL}/auth/login"
 PERMISSION_URL = f"{BASE_URL}/permission/"
 ROLE_URL = f"{BASE_URL}/role/"
@@ -236,8 +236,8 @@ ROLES_LIST = [
     },
     {
         "code": "team_leader",
-        "name": "组长",
-        "description": "小组组长，可查看本组数据",
+        "name": "督导员",
+        "description": "小组督导员，可查看本组数据",
         "permissions": [
             "task:list",
             "task:read",

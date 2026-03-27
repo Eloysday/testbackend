@@ -29,15 +29,22 @@ class TeamService:
         member_ids = list(data.member_ids or [])
         leader_id = data.leader_id
 
-        # 如果指定了组长，确保组长也在成员列表中
+        # 如果指定了督导员，确保督导员也在成员列表中
         if leader_id and leader_id not in member_ids:
             member_ids.insert(0, leader_id)
+
+        # 组织管理员不能属于任何小组
+        for uid in member_ids:
+            u = await User.get(uid)
+            if u and "manager" in (u.roles or []):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"组织管理员 {u.email} 不能加入小组",
+                )
 
         team = Team(
             name=data.name,
             tenant_id=data.tenant_id,
-            leader_id=leader_id,
-            member_ids=member_ids,
             created_at=datetime.now(timezone.utc),
             updated_at=datetime.now(timezone.utc),
         )
@@ -49,7 +56,7 @@ class TeamService:
                 {"$set": {"team_id": team.id, "is_team_leader": False}}
             )
 
-        # 设置组长标记
+        # 设置督导员标记
         if leader_id:
             await User.find_one(User.id == leader_id).update(
                 {"$set": {"is_team_leader": True}}
@@ -67,24 +74,35 @@ class TeamService:
 
         update_fields = {}
         if data.name is not None:
-            update_fields["name"] = data.name
-        if data.leader_id is not None:
-            # 新组长必须是现有成员
-            if data.leader_id not in team.member_ids:
+            existing = await Team.find_one(
+                Team.name == data.name,
+                Team.tenant_id == tenant_id,
+                Team.id != team_id,
+            )
+            if existing:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="新组长必须是小组成员",
+                    detail=f"同一组织下已存在名为 '{data.name}' 的小组",
                 )
-            # 取消原组长
-            if team.leader_id:
-                await User.find_one(User.id == team.leader_id).update(
-                    {"$set": {"is_team_leader": False}}
-                )
-            # 设置新组长
-            await User.find_one(User.id == data.leader_id).update(
-                {"$set": {"is_team_leader": True}}
+            update_fields["name"] = data.name
+        if data.leader_id is not None:
+            # 新督导员必须是现有成员（通过 User.team_id 反查）
+            new_leader = await User.find_one(
+                User.id == data.leader_id, {"team_id": team_id}
             )
-            update_fields["leader_id"] = data.leader_id
+            if not new_leader:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="新督导员必须是小组成员",
+                )
+            # 取消原督导员
+            old_leader = await User.find_one(
+                {"team_id": team_id, "is_team_leader": True}
+            )
+            if old_leader:
+                await old_leader.update({"$set": {"is_team_leader": False}})
+            # 设置新督导员
+            await new_leader.update({"$set": {"is_team_leader": True}})
 
         if update_fields:
             update_fields["updated_at"] = datetime.now(timezone.utc)
@@ -101,10 +119,9 @@ class TeamService:
             )
 
         # 清除所有成员的 team_id 和 is_team_leader
-        if team.member_ids:
-            await User.find({"_id": {"$in": team.member_ids}}).update_many(
-                {"$set": {"team_id": None, "is_team_leader": False}}
-            )
+        await User.find({"team_id": team.id}).update_many(
+            {"$set": {"team_id": None, "is_team_leader": False}}
+        )
 
         await team.delete()
         return True
@@ -120,6 +137,7 @@ class TeamService:
             )
 
         # 检查用户是否已属于其他小组
+        new_ids = []
         for uid in member_ids:
             user = await User.get(uid)
             if not user:
@@ -127,21 +145,25 @@ class TeamService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"用户 {uid} 不存在",
                 )
+            if "manager" in (user.roles or []):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"组织管理员 {user.email} 不能加入小组",
+                )
             if user.team_id and user.team_id != team_id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"用户 {user.email} 已属于其他小组",
                 )
+            if user.team_id != team_id:
+                new_ids.append(uid)
 
-        new_ids = [uid for uid in member_ids if uid not in team.member_ids]
         if new_ids:
-            team.member_ids.extend(new_ids)
-            team.updated_at = datetime.now(timezone.utc)
-            await team.save()
-
             await User.find({"_id": {"$in": new_ids}}).update_many(
                 {"$set": {"team_id": team.id, "is_team_leader": False}}
             )
+            team.updated_at = datetime.now(timezone.utc)
+            await team.save()
 
         return await TeamService._to_read(await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id))
 
@@ -155,24 +177,26 @@ class TeamService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="小组不存在"
             )
 
-        # 不允许移除组长
-        if team.leader_id in member_ids:
+        # 不允许移除督导员（通过 User 表查询督导员）
+        leader = await User.find_one(
+            {"team_id": team_id, "is_team_leader": True}
+        )
+        if leader and leader.id in member_ids:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="不能移除组长，请先更换组长",
+                detail="不能移除督导员，请先更换督导员",
             )
 
-        removed = [uid for uid in member_ids if uid in team.member_ids]
-        if removed:
-            team.member_ids = [
-                uid for uid in team.member_ids if uid not in member_ids
-            ]
+        # 只移除确实属于该小组的用户
+        result = await User.find(
+            {"_id": {"$in": member_ids}, "team_id": team_id}
+        ).update_many(
+            {"$set": {"team_id": None, "is_team_leader": False}}
+        )
+
+        if result.modified_count > 0:
             team.updated_at = datetime.now(timezone.utc)
             await team.save()
-
-            await User.find({"_id": {"$in": removed}}).update_many(
-                {"$set": {"team_id": None, "is_team_leader": False}}
-            )
 
         return await TeamService._to_read(await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id))
 
@@ -186,24 +210,30 @@ class TeamService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="小组不存在"
             )
 
-        # 新组长必须是成员
-        if leader_id not in team.member_ids:
+        # 新督导员必须是成员（通过 User.team_id 反查）
+        new_leader = await User.find_one(
+            User.id == leader_id, {"team_id": team_id}
+        )
+        if not new_leader:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="新组长必须先是小组成员",
+                detail="新督导员必须先是小组成员",
+            )
+        if "manager" in (new_leader.roles or []):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"组织管理员 {new_leader.email} 不能担任督导员",
             )
 
-        # 取消原组长
-        if team.leader_id:
-            await User.find_one(User.id == team.leader_id).update(
-                {"$set": {"is_team_leader": False}}
-            )
-
-        # 设置新组长
-        await User.find_one(User.id == leader_id).update(
-            {"$set": {"is_team_leader": True}}
+        # 取消原督导员
+        old_leader = await User.find_one(
+            {"team_id": team_id, "is_team_leader": True}
         )
-        team.leader_id = leader_id
+        if old_leader:
+            await old_leader.update({"$set": {"is_team_leader": False}})
+
+        # 设置新督导员
+        await new_leader.update({"$set": {"is_team_leader": True}})
         team.updated_at = datetime.now(timezone.utc)
         await team.save()
 
@@ -247,31 +277,26 @@ class TeamService:
     @staticmethod
     async def get_team_member_emails(team_id: PydanticObjectId) -> List[str]:
         """获取指定小组所有成员的 email 列表，用于数据过滤"""
-        team = await Team.get(team_id)
-        if not team or not team.member_ids:
-            return []
-        members = await User.find({"_id": {"$in": team.member_ids}}).to_list()
+        members = await User.find({"team_id": team_id}).to_list()
         return [m.email for m in members]
 
     @staticmethod
     async def _to_read(team: Team, include_members: bool = False) -> TeamRead:
-        leader_name = None
-        if team.leader_id:
-            leader = await User.get(team.leader_id)
-            if leader:
-                leader_name = leader.nickname or leader.email
+        # 通过 User 表反查成员和督导员
+        member_users = await User.find({"team_id": team.id}).to_list()
+        leader = next((u for u in member_users if u.is_team_leader), None)
+
+        leader_id = leader.id if leader else None
+        leader_name = (leader.nickname or leader.email) if leader else None
 
         members_list = None
-        if include_members and team.member_ids:
-            member_users = await User.find(
-                {"_id": {"$in": team.member_ids}}
-            ).to_list()
+        if include_members:
             members_list = [
                 TeamMemberInfo(
                     id=u.id,
                     email=u.email,
                     nickname=u.nickname,
-                    is_team_leader=(u.id == team.leader_id),
+                    is_team_leader=u.is_team_leader,
                     roles=getattr(u, "roles", []),
                 )
                 for u in member_users
@@ -281,9 +306,9 @@ class TeamService:
             id=team.id,
             name=team.name,
             tenant_id=team.tenant_id,
-            leader_id=team.leader_id,
+            leader_id=leader_id,
             leader_name=leader_name,
-            member_count=len(team.member_ids),
+            member_count=len(member_users),
             members=members_list,
             created_at=team.created_at,
             updated_at=team.updated_at,

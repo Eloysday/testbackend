@@ -1,6 +1,5 @@
 from fastapi import Depends, Query, HTTPException
 from app.models.user import User
-from app.models.team import Team
 from app.api.v1.auth import current_active_user, current_active_user_optional
 from typing import Optional
 from beanie import PydanticObjectId
@@ -9,10 +8,7 @@ from app.core.logging_config import logger
 
 async def get_team_member_emails(team_id) -> list[str]:
     """获取小组内所有成员的 email 列表"""
-    team = await Team.get(team_id)
-    if not team or not team.member_ids:
-        return []
-    members = await User.find({"_id": {"$in": team.member_ids}}).to_list()
+    members = await User.find({"team_id": team_id}).to_list()
     return [m.email for m in members]
 
 
@@ -39,7 +35,7 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
     if team_id is not None:
         is_team_leader = getattr(current_user, "is_team_leader", False)
         if is_team_leader:
-            # 组长：按组内成员 email 过滤
+            # 督导员：按组内成员 email 过滤
             member_emails = await get_team_member_emails(team_id)
             logger.info(f"[get_data_filter] team_leader member_emails={member_emails}")
             if member_emails:
@@ -101,7 +97,7 @@ async def get_user_filter(
     data_filter: dict = Depends(get_data_filter),
 ) -> Optional[dict]:
     """
-    获取用户层面的数据过滤条件（组长看组内成员，组员看自己）。
+    获取用户层面的数据过滤条件（督导员看组内成员，组员看自己）。
     返回 None 表示不限制，否则返回 {"$in": [emails]} 或 email 字符串。
     """
     if "user" in data_filter:

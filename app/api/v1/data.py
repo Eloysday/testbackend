@@ -39,6 +39,12 @@ async def create_data(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
+        if not getattr(user, "is_superuser", False):
+            user_tenant_id = getattr(user, "tenant_id", None)
+            if not user_tenant_id:
+                return ResponseModel.err("未分配组织，无法上传数据")
+            if data.tenant_id and data.tenant_id != user_tenant_id:
+                return ResponseModel.err("不允许跨组织上传数据")
         data.tenant_id = tenant_id
         r = await DataService.create_data(data, user.email)
         return ResponseModel.ok(r)
@@ -60,6 +66,12 @@ async def insert_data(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
+        if not getattr(user, "is_superuser", False):
+            user_tenant_id = getattr(user, "tenant_id", None)
+            if not user_tenant_id:
+                return ResponseModel.err("未分配组织，无法上传数据")
+            if data.tenant_id and data.tenant_id != user_tenant_id:
+                return ResponseModel.err("不允许跨组织上传数据")
         data.tenant_id = tenant_id
         r = await DataService.insert_data(data)
         return ResponseModel.ok(r)

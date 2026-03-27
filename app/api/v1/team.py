@@ -54,7 +54,7 @@ async def list_teams(
     user=Depends(require_permissions("team:list")),
 ):
     try:
-        # 组长只能查看自己所在的小组
+        # 督导员只能查看自己所在的小组
         if getattr(user, "is_team_leader", False) and not user.is_superuser:
             team_id = getattr(user, "team_id", None)
             if team_id:
@@ -86,7 +86,7 @@ async def get_team(
     user=Depends(require_permissions("team:read")),
 ):
     try:
-        # 组长只能查看自己所在的小组
+        # 督导员只能查看自己所在的小组
         if getattr(user, "is_team_leader", False) and not user.is_superuser:
             user_team_id = getattr(user, "team_id", None)
             if user_team_id != team_id:
@@ -184,8 +184,8 @@ async def remove_members(
 
 @router.put(
     "/{team_id}/leader",
-    summary="设置组长",
-    description="设置/更换小组组长。权限要求：`team:update`",
+    summary="设置督导员",
+    description="设置/更换小组督导员。权限要求：`team:update`",
     response_model=ResponseModel[TeamRead],
     dependencies=[Depends(require_permissions("team:update"))],
 )

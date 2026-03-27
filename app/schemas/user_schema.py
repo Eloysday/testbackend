@@ -42,7 +42,7 @@ class UserRead(BaseUser[PydanticObjectId]):
     tenant_name: Optional[str] = Field(None, description="归属组织名字")
     team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
     team_name: Optional[str] = Field(None, description="所属小组名称")
-    is_team_leader: Optional[bool] = Field(None, description="是否组长")
+    is_team_leader: Optional[bool] = Field(None, description="是否督导员")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -78,7 +78,7 @@ class UserProfile(BaseModel):
     tenant_name: Optional[str] = Field(None, description="归属组织名称")
     team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
     team_name: Optional[str] = Field(None, description="所属小组名称")
-    is_team_leader: Optional[bool] = Field(None, description="是否组长")
+    is_team_leader: Optional[bool] = Field(None, description="是否督导员")
 
 
 class AdminUpdateUserRequest(BaseModel):
