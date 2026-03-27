@@ -1,1 +1,0 @@
-import{_ as t,j as o,o as a,k as s}from"./index-Bt5cqTeg.js";const c={},n={class:"product-detail-container"};function r(d,e){return a(),o("div",n,[...e[0]||(e[0]=[s("p",null,"商品详情",-1)])])}const l=t(c,[["render",r],["__scopeId","data-v-f2ad6261"]]);export{l as default};
