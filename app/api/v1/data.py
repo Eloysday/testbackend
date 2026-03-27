@@ -12,10 +12,7 @@ from app.schemas.data_query_schema import (
     DataQueryRequest,
     DataQueryExportTaskAcceptedResponse,
 )
-<<<<<<< HEAD
-=======
 from app.schemas.public_query_export_record_schema import PublicQueryExportRecordRead
->>>>>>> develop
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.data_service import DataService
 from app.core.permissions import require_permissions
@@ -208,8 +205,6 @@ async def query_public_data(
         result = await DataService.query_public_data(
             tenant_id, params, background_tasks
         )
-<<<<<<< HEAD
-=======
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -228,7 +223,6 @@ async def get_query_public_export_record(
 ):
     try:
         result = await DataService.get_public_query_export_record(record_id)
->>>>>>> develop
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -252,7 +246,9 @@ async def get_data_preview(
     user_filter=Depends(get_user_filter),
 ):
     try:
-        r = await DataService.transcode_video_by_data_id(data_id, user_filter=user_filter)
+        r = await DataService.transcode_video_by_data_id(
+            data_id, user_filter=user_filter
+        )
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

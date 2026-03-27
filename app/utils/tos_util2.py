@@ -1088,10 +1088,7 @@ def build_public_query_export_target(
             f"{tos_config.tos_dis_bucket}/{object_key}"
         )
     return DataQueryExportTaskAcceptedResponse(
-<<<<<<< HEAD
-=======
         record_id="",
->>>>>>> develop
         status="PENDING",
         bucket=tos_config.tos_dis_bucket,
         object_key=object_key,
@@ -1115,8 +1112,6 @@ def upload_local_file_to_tos(
         region=tos_config.tos_region,
         endpoint=tos_config.tos_endpoint,
     )
-<<<<<<< HEAD
-=======
     file_size = os.path.getsize(local_path)
     if file_size >= MULTIPART_UPLOAD_THRESHOLD:
         checkpoint_file = f"{local_path}.{hashlib.md5(f'{bucket}:{object_key}'.encode()).hexdigest()}.upload"
@@ -1158,7 +1153,6 @@ def upload_local_file_to_tos(
         except Exception:
             logger.exception("TOS 分片上传失败，回退为 put_object 直传")
 
->>>>>>> develop
     with open(local_path, "rb") as f:
         client.put_object(
             bucket,
