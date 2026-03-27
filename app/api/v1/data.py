@@ -12,7 +12,10 @@ from app.schemas.data_query_schema import (
     DataQueryRequest,
     DataQueryExportTaskAcceptedResponse,
 )
+<<<<<<< HEAD
+=======
 from app.schemas.public_query_export_record_schema import PublicQueryExportRecordRead
+>>>>>>> develop
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.data_service import DataService
 from app.core.permissions import require_permissions
@@ -21,7 +24,7 @@ from datetime import date
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
-from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
 from typing import Optional
 from app.core.logging_config import logger
 
@@ -40,6 +43,12 @@ async def create_data(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
+        if not getattr(user, "is_superuser", False):
+            user_tenant_id = getattr(user, "tenant_id", None)
+            if not user_tenant_id:
+                return ResponseModel.err("未分配组织，无法上传数据")
+            if data.tenant_id and data.tenant_id != user_tenant_id:
+                return ResponseModel.err("不允许跨组织上传数据")
         data.tenant_id = tenant_id
         r = await DataService.create_data(data, user.email)
         return ResponseModel.ok(r)
@@ -61,6 +70,12 @@ async def insert_data(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
+        if not getattr(user, "is_superuser", False):
+            user_tenant_id = getattr(user, "tenant_id", None)
+            if not user_tenant_id:
+                return ResponseModel.err("未分配组织，无法上传数据")
+            if data.tenant_id and data.tenant_id != user_tenant_id:
+                return ResponseModel.err("不允许跨组织上传数据")
         data.tenant_id = tenant_id
         r = await DataService.insert_data(data)
         return ResponseModel.ok(r)
@@ -92,6 +107,7 @@ async def list_data(
     user=Depends(require_permissions("data:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     out_task_id: str = Query(None, description="任务ID", example="20260202W001"),
+    user_filter=Depends(get_user_filter),
 ):
     try:
         r = await DataService.list_data(
@@ -105,6 +121,7 @@ async def list_data(
             task_type=task_type,
             tenant_id=tenant_id,
             out_task_id=out_task_id,
+            user_filter=user_filter,
         )
         return ResponseModel.ok(r)
     except Exception as e:
@@ -122,12 +139,14 @@ async def export_data(
     workstation: str = Query(..., description="工位号", example="1"),
     user=Depends(require_permissions("data:list")),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user_filter=Depends(get_user_filter),
 ):
     try:
         rows = await DataService.export(
             target_date=target_date,
             workstation=workstation,
             tenant_id=tenant_id,
+            user_filter=user_filter,
         )
         df = pd.DataFrame(rows)
         output = io.BytesIO()
@@ -161,9 +180,10 @@ async def get_data(
         description="数据id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    user_filter=Depends(get_user_filter),
 ):
     try:
-        r = await DataService.get_data(data_id)
+        r = await DataService.get_data(data_id, user_filter=user_filter)
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -188,6 +208,8 @@ async def query_public_data(
         result = await DataService.query_public_data(
             tenant_id, params, background_tasks
         )
+<<<<<<< HEAD
+=======
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -206,6 +228,7 @@ async def get_query_public_export_record(
 ):
     try:
         result = await DataService.get_public_query_export_record(record_id)
+>>>>>>> develop
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -226,9 +249,10 @@ async def get_data_preview(
         description="数据id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    user_filter=Depends(get_user_filter),
 ):
     try:
-        r = await DataService.transcode_video_by_data_id(data_id)
+        r = await DataService.transcode_video_by_data_id(data_id, user_filter=user_filter)
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

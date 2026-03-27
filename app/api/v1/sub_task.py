@@ -29,7 +29,7 @@ from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
 from app.api.v1.auth import current_active_user
-from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
 from app.core.logging_config import logger
 from app.core.file_util import save_image_file_to_storage
 import traceback
@@ -126,6 +126,7 @@ async def list_sub_tasks(
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
+    user_filter=Depends(get_user_filter),
 ):
     try:
         if task_tag_ids and include_child_tags:
@@ -144,6 +145,7 @@ async def list_sub_tasks(
             task_tag_ids=task_tag_ids,
             subtask_tag_ids=subtask_tag_ids,
             include_tag_detail=include_tag_detail,
+            user_filter=user_filter,
         )
         return ResponseModel.ok(data)
     except Exception as e:
@@ -164,6 +166,7 @@ async def filter_subtask(
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
+    user_filter=Depends(get_user_filter),
 ):
     try:
         data = await SubTaskService.filter_subtask(
@@ -173,6 +176,7 @@ async def filter_subtask(
             kw=kw,
             task_type=task_type,
             include_tag_detail=include_tag_detail,
+            user_filter=user_filter,
         )
         return ResponseModel.ok(data)
     except Exception as e:

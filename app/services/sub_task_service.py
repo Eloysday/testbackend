@@ -112,6 +112,7 @@ class SubTaskService:
         task_tag_ids: Optional[List[PydanticObjectId]] = None,
         subtask_tag_ids: Optional[List[PydanticObjectId]] = None,
         include_tag_detail: bool = False,
+        user_filter=None,
     ) -> list[SubTaskWithDetails]:
         start, end = date_to_utc_range(start_date)
         match_conditions = {
@@ -121,6 +122,8 @@ class SubTaskService:
         }
         if subtask_tag_ids is not None:
             match_conditions["tag_ids"] = {"$in": subtask_tag_ids}
+        if user_filter is not None:
+            match_conditions["user"] = user_filter
 
         pipeline: list[dict] = [
             {"$match": match_conditions},
@@ -669,6 +672,7 @@ class SubTaskService:
         kw: str = "",
         task_type: Optional[str] = None,
         include_tag_detail: bool = False,
+        user_filter=None,
     ) -> PaginationModel[SubTaskTinyOut]:
         filter_dict: dict = {"tenant_id": tenant_id}
 
@@ -678,6 +682,8 @@ class SubTaskService:
                 {"computer_sn": {"$regex": kw.strip(), "$options": "i"}},
                 {"start_date": {"$regex": kw.strip(), "$options": "i"}},
             ]
+        if user_filter is not None:
+            filter_dict["user"] = user_filter
 
         if task_type:
             pipeline = [
