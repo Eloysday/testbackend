@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, date, timezone
 from typing import Optional, List
 from beanie import Document, PydanticObjectId
 from pydantic import Field, field_validator
@@ -27,7 +27,6 @@ class DeviceType(str, Enum):
             ],
         )
         return json_schema
-
 
 class Task(Document):
     project_id: PydanticObjectId = Field(..., description="归属项目id")
@@ -63,6 +62,11 @@ class Task(Document):
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
+    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+    dispatch_status: str = Field(default="未下发", description="任务下发状态(未下发/已下发)")
+    material_confirmer_id: Optional[PydanticObjectId] = Field(None, description="物料确认人id")
+    material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
 
     @field_validator("task_type", mode="before")
     @classmethod

@@ -219,6 +219,8 @@ class TaskService:
         task_type: Optional[str] = None,
         tag_ids: Optional[List[PydanticObjectId]] = None,
         include_tag_detail: bool = False,
+        assigned_supervisor_id: Optional[PydanticObjectId] = None,
+        dispatch_status: Optional[str] = None,
     ) -> PaginationModel[TaskRead]:
         match_conditions = {"tenant_id": tenant_id}
 
@@ -239,6 +241,10 @@ class TaskService:
             match_conditions["tag_ids"] = {"$in": tag_ids}
         if priority is not None:
             match_conditions["priority"] = priority
+        if assigned_supervisor_id is not None:
+            match_conditions["assigned_supervisor_id"] = assigned_supervisor_id
+        if dispatch_status is not None:
+            match_conditions["dispatch_status"] = dispatch_status
 
         match_conditions["status"] = {"$ne": "DELETE"}
 
@@ -468,6 +474,38 @@ class TaskService:
         if not task:
             return None
         update_data = {"video_id": generated_file_id, "updated_at": datetime.utcnow()}
+        await task.set(update_data)
+        task = await Task.get(task.id)
+        return await TaskService._to_task_read(task)
+
+    @staticmethod
+    async def dispatch_task(
+        task_id: PydanticObjectId,
+        current_user_id: PydanticObjectId,
+        assigned_supervisor_id: PydanticObjectId = None,
+        deadline=None,
+    ) -> Optional[TaskRead]:
+        task = await Task.get(task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="任务不存在",
+            )
+        if task.dispatch_status == "已下发":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="任务已下发，不可重复下发",
+            )
+        update_data = {
+            "dispatch_status": "已下发",
+            "material_confirmer_id": current_user_id,
+            "material_confirm_time": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+        }
+        if assigned_supervisor_id is not None:
+            update_data["assigned_supervisor_id"] = assigned_supervisor_id
+        if deadline is not None:
+            update_data["deadline"] = deadline
         await task.set(update_data)
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
