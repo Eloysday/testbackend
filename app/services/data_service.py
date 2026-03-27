@@ -204,10 +204,6 @@ class DataService:
 =======
 
     @staticmethod
-    def _resolve_public_query_task_type(_: DataQueryRequest) -> str:
-        return "PRO"
-
-    @staticmethod
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
@@ -590,9 +586,7 @@ class DataService:
                 )
             export_finished_at = datetime.now(timezone.utc)
 
-            tos_config = await TOSConfigService.resolve_secret_config(
-                tenant_id, DataService._resolve_public_query_task_type(params)
-            )
+            tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
             upload_started_at = datetime.now(timezone.utc)
             await PublicQueryExportRecord.find_one(
                 PublicQueryExportRecord.id == record_id
@@ -749,9 +743,7 @@ class DataService:
     ) -> str:
         if tenant_id:
             try:
-                config = await TOSConfigService.resolve_secret_config(
-                    tenant_id, task_type or "PRO"
-                )
+                config = await TOSConfigService.resolve_secret_config(tenant_id)
                 if config.tos_src_bucket:
                     return config.tos_src_bucket
             except Exception as exc:
@@ -931,9 +923,7 @@ class DataService:
         params: DataQueryRequest,
         background_tasks: BackgroundTasks,
     ) -> DataQueryExportTaskAcceptedResponse:
-        tos_config = await TOSConfigService.resolve_secret_config(
-            tenant_id, DataService._resolve_public_query_task_type(params)
-        )
+        tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
         export_target = build_public_query_export_target(tos_config)
         record = PublicQueryExportRecord(
             tenant_id=tenant_id,
@@ -1492,7 +1482,7 @@ class DataService:
         out_task_id: Optional[str] = None,
         user_filter=None,
     ) -> PaginationModel[DataRead]:
-        filter_dict: dict = {}
+        filter_dict: dict = {"status": {"$ne": "DELETE"}}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
         if out_task_id:
@@ -1556,7 +1546,7 @@ class DataService:
         out_task_id: Optional[str] = None,
         user_filter=None,
     ) -> PaginationModel[DataRead]:
-        filter_dict: dict = {}
+        filter_dict: dict = {"status": {"$ne": "DELETE"}}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
         if out_task_id:
@@ -1834,9 +1824,8 @@ class DataService:
             session_path = data_doc.session_path
             logger.info(f"✅ 已找到 data_id={data_id} | session_path={session_path}")
 
-            task_type = TOSConfigService.normalize_task_type(data_doc.task_type)
             tos_config = await TOSConfigService.resolve_secret_config(
-                data_doc.tenant_id, task_type
+                data_doc.tenant_id
             )
 
             result = await tos_transcode_hand_videos_async(

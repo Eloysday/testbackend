@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from beanie import Document, PydanticObjectId
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ArmData(BaseModel):
@@ -28,7 +28,7 @@ class Data(Document):
     task_id: Optional[PydanticObjectId] = Field(None, description="归属任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
     scene_type: Optional[str] = Field(None, description="场景代号")
-    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -111,6 +111,11 @@ class Data(Document):
     )
     left_fusion: Optional[float] = Field(None, description="", example=100.0)
     right_fusion: Optional[float] = Field(None, description="", example=100.0)
+
+    @field_validator("task_type", mode="before")
+    @classmethod
+    def normalize_task_type(cls, value):
+        return value or "PRO"
 
     class Settings:
         name = "data"

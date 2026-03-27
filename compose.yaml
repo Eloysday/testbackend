@@ -17,7 +17,7 @@ services:
       - /mnt/sdc/delivery:/data/delivery
 
   mongo:
-    image: docker.1ms.run/mongo:8.2.2
+    image: docker.1ms.run/library/mongo:8.2.2
     restart: unless-stopped
     volumes:
       - /opt/data/mongo:/data/db

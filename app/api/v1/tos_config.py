@@ -18,7 +18,7 @@ router = APIRouter(prefix="/tos_config", tags=["TOS配置"])
 @router.post(
     "/",
     summary="新增TOS配置",
-    description="按组织和任务类型新增TOS配置。权限要求：`tos-config:add`",
+    description="按组织新增TOS配置。权限要求：`tos-config:add`",
     response_model=ResponseModel[TOSConfigRead],
     dependencies=[Depends(require_permissions("tos-config:add"))],
 )
@@ -42,12 +42,11 @@ async def list_tos_configs(
     current: int = Query(1, ge=1, description="第几页，从1开始"),
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     tenant_id: PydanticObjectId | None = Query(None, description="组织ID"),
-    task_type: str | None = Query(None, description="任务类型(PRO/GO)"),
     user=Depends(require_permissions("tos-config:list")),
 ):
     try:
         result = await TOSConfigService.list_configs(
-            size=size, current=current, tenant_id=tenant_id, task_type=task_type
+            size=size, current=current, tenant_id=tenant_id
         )
         return ResponseModel.ok(result)
     except Exception as e:
@@ -72,20 +71,17 @@ async def get_tos_config(config_id: PydanticObjectId = Path(..., description="�
 
 
 @router.get(
-    "/tenant/{tenant_id}/{task_type}",
-    summary="按组织和任务类型查看TOS配置",
-    description="按组织和任务类型查看TOS配置。权限要求：`tos-config:read`",
+    "/tenant/{tenant_id}",
+    summary="按组织查看TOS配置",
+    description="按组织查看TOS配置。权限要求：`tos-config:read`",
     response_model=ResponseModel[TOSConfigRead],
     dependencies=[Depends(require_permissions("tos-config:read"))],
 )
-async def get_tos_config_by_tenant_task_type(
+async def get_tos_config_by_tenant(
     tenant_id: PydanticObjectId = Path(..., description="组织ID"),
-    task_type: str = Path(..., description="任务类型(PRO/GO)"),
 ):
     try:
-        result = await TOSConfigService.get_config_by_tenant_task_type(
-            tenant_id, task_type
-        )
+        result = await TOSConfigService.get_config_by_tenant(tenant_id)
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -133,20 +129,18 @@ async def delete_tos_config(
 
 
 @router.get(
-    "/collector/{task_type}/temporary_credentials",
+    "/collector/temporary_credentials",
     summary="获取采集端上传临时凭证",
     description="返回采集端上传所需的源桶配置和临时 STS 凭证。权限要求：`data:add`",
     response_model=ResponseModel[TOSCollectorUploadCredentialRead],
 )
 async def get_collector_temporary_credentials(
-    task_type: str = Path(..., description="任务类型(PRO/GO)"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("data:add")),
 ):
     try:
         result = await TOSConfigService.issue_collector_upload_credentials(
             tenant_id=tenant_id,
-            task_type=task_type,
             principal_name=getattr(user, "email", None),
         )
         return ResponseModel.ok(result)

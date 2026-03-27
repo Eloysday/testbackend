@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
 from app.models.sub_task import Bg
 from app.models.task import DeviceType
@@ -117,7 +117,7 @@ class TaskWithDetails(BaseModel):
     device_type: Optional[DeviceType] = Field(
         None, description="设备类型", example="Portable"
     )
-    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
     data_source: Optional[str] = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -174,6 +174,11 @@ class TaskWithDetails(BaseModel):
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
+
+    @field_validator("task_type", mode="before")
+    @classmethod
+    def normalize_task_type(cls, value):
+        return value or "PRO"
 
 
 class SubTaskTinyOut(BaseModel):

@@ -1,16 +1,12 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Optional
 
 from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field
 
 
-TaskTypeLiteral = Literal["PRO", "GO"]
-
-
 class TOSConfigCreate(BaseModel):
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
-    task_type: TaskTypeLiteral = Field(..., description="任务类型(PRO/GO)")
     tos_ak: str = Field(..., description="TOS Access Key")
     tos_sk: str = Field(..., description="TOS Secret Key")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
@@ -26,7 +22,6 @@ class TOSConfigCreate(BaseModel):
 
 
 class TOSConfigUpdate(BaseModel):
-    task_type: Optional[TaskTypeLiteral] = Field(None, description="任务类型(PRO/GO)")
     tos_ak: Optional[str] = Field(None, description="TOS Access Key")
     tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
@@ -52,7 +47,6 @@ class TOSConfigRead(BaseModel):
 
     id: PydanticObjectId = Field(..., description="配置ID")
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
-    task_type: TaskTypeLiteral = Field(..., description="任务类型(PRO/GO)")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
     tos_src_bucket_prefix: str = Field(..., description="TOS 源桶统一目录前缀")
     tos_dis_bucket_prefix: str = Field(..., description="TOS 交付桶统一目录前缀")
@@ -71,7 +65,6 @@ class TOSConfigRead(BaseModel):
 
 class TOSConfigSecretResolved(BaseModel):
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
-    task_type: TaskTypeLiteral = Field(..., description="任务类型(PRO/GO)")
     tos_ak: str = Field(..., description="TOS Access Key")
     tos_sk: str = Field(..., description="TOS Secret Key")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
@@ -96,7 +89,6 @@ class STSTemporaryCredential(BaseModel):
 
 class TOSCollectorUploadCredentialRead(BaseModel):
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
-    task_type: TaskTypeLiteral = Field(..., description="任务类型(PRO/GO)")
     tos_src_bucket: str = Field(..., description="TOS 源桶")
     tos_src_bucket_prefix: str = Field(..., description="TOS 源桶统一目录前缀")
     tos_region: str = Field(..., description="TOS 区域")

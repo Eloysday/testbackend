@@ -1,4 +1,4 @@
-FROM docker.1ms.run/python:3.10-slim
+FROM docker.1ms.run/python:3.10
 RUN apt-get update && \
     apt-get install -y ffmpeg && \
     rm -rf /var/lib/apt/lists/*

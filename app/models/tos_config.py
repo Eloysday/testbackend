@@ -7,7 +7,6 @@ from pydantic import Field
 
 class TOSConfig(Document):
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
-    task_type: str = Field(..., description="任务类型(PRO/GO)", example="PRO")
     tos_ak: str = Field(..., description="TOS Access Key")
     tos_sk: str = Field(..., description="TOS Secret Key")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
@@ -33,6 +32,6 @@ class TOSConfig(Document):
     class Settings:
         name = "tos_config"
         indexes = [
-            [("tenant_id", 1), ("task_type", 1)],
-            [("tenant_id", 1), ("task_type", 1), ("status", 1)],
+            [("tenant_id", 1)],
+            [("tenant_id", 1), ("status", 1)],
         ]

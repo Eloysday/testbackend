@@ -1,5 +1,8 @@
 # Public Query Export API
 
+- 生产地址： http://192.168.32.64
+- 测试地址： http://192.168.32.154
+
 ## 概述
 
 `/api/v1/data/query_public` 是异步导出接口。 
@@ -544,4 +547,4 @@ curl -X POST "http://192.168.32.64/api/v1/data/query_public?tenant_id=67b6f8d3f9
 - 建议每隔几秒轮询一次 `GET /api/v1/data/query_public/{record_id}`
 - 在 `RUNNING` 状态下，可通过 `exported_count / total_records` 判断当前导出进度
 - 当状态变为 `SUCCESS` 后再下载结果文件
-- 如果是大批量数据查询，导出可能需要几分钟， 20w条数据大概1分钟，以此类推。
+- 如果是大批量数据查询，导出可能需要几分钟， 20w条数据大概45秒，以此类推。

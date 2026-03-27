@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List, Optional, Dict
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class UrdfEvaluationQuery(BaseModel):
@@ -109,13 +109,18 @@ class DataItem(BaseModel):
     created_at: datetime = Field(..., description="数据创建时间（UTC）")
     out_task_id: Optional[str] = Field(None, description="任务外部ID")
     scene_type: Optional[str] = Field(None, description="场景类型")
-    task_type: Optional[str] = Field(None, description="任务类型（PRO/GO）")
+    task_type: str = Field(default="PRO", description="任务类型（PRO/GO）")
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
     arm_type: Optional[str] = Field(None, description="臂类型（single/dual）")
     quality_info: QualityInfo = Field(..., description="质量评估信息")
+
+    @field_validator("task_type", mode="before")
+    @classmethod
+    def normalize_task_type(cls, value):
+        return value or "PRO"
 
 
 class DataQueryResponse(BaseModel):
