@@ -9,6 +9,7 @@ class WorkstationCreate(BaseModel):
     sn: str = Field(..., description="工位号", example="1")
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
     computer_sn: str = Field(..., description="主机号", example="s01")
+    if_quality_check: bool = Field(default=True, description="是否开启在线及时评估")
     remark: Optional[str] = Field(None, description="工位备注")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
@@ -17,6 +18,7 @@ class WorkstationCreate(BaseModel):
 class WorkstationUpdate(BaseModel):
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
+    if_quality_check: Optional[bool] = Field(None, description="是否开启在线及时评估")
     remark: Optional[str] = Field(None, description="工位备注")
 
 
@@ -32,6 +34,7 @@ class WorkstationRead(BaseModel):
     sn: str = Field(..., description="工位SN", example="nix_111")
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
+    if_quality_check: bool = Field(default=True, description="是否开启在线及时评估")
     created_at: datetime = Field(..., description="创建时间")
     remark: Optional[str] = Field(None, description="工位备注")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
@@ -45,3 +48,4 @@ class WorkstationTinyOut(BaseModel):
     sn: str = Field(..., description="工位SN", example="nix_111")
     name: Optional[str] = Field(None, description="工位名称", example="数采1组1号工位")
     computer_sn: Optional[str] = Field(None, description="主机号", example="s01")
+    if_quality_check: bool = Field(default=True, description="是否开启在线及时评估")
