@@ -627,9 +627,7 @@ class DataService:
         return None, ""
 
     @staticmethod
-    async def _resolve_tos_bucket(
-        tenant_id: Optional[PydanticObjectId], task_type: Optional[str]
-    ) -> str:
+    async def _resolve_tos_bucket(tenant_id: Optional[PydanticObjectId]) -> str:
         if tenant_id:
             try:
                 config = await TOSConfigService.resolve_secret_config(tenant_id)
@@ -670,9 +668,7 @@ class DataService:
             d["task_type"] = t.get("task_type")
             d["data_source"] = t.get("data_source") or "data_factory"
         if "tos_bucket" not in d:
-            d["tos_bucket"] = await DataService._resolve_tos_bucket(
-                d.get("tenant_id"), d.get("task_type")
-            )
+            d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
         datadoc = Data(**d)
         await datadoc.insert()
         return DataRead.model_validate(datadoc)
@@ -726,9 +722,7 @@ class DataService:
         if "evaluate_status" not in d:
             d["evaluate_status"] = DataService.check_evaluate_status(d.get("arms", []))
         if "tos_bucket" not in d:
-            d["tos_bucket"] = await DataService._resolve_tos_bucket(
-                d.get("tenant_id"), d.get("task_type")
-            )
+            d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
         existing = await Data.find_one(Data.session_path == session_path)
         if existing:
             for key, value in d.items():

@@ -5,4 +5,4 @@ RUN apt-get update && \
 WORKDIR /code
 COPY requirements.txt .
 RUN pip install -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com -r requirements.txt
-CMD ["./start_dev.sh"]
+CMD ["bash", "./start_dev.sh"]

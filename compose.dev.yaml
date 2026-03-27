@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile.dev
     image: lumos_fastumi_manager:dev
     restart: unless-stopped
+    environment:
+      DEBUG: "true"
     volumes:
       - .:/code
       - /code/__pycache__
