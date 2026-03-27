@@ -5,12 +5,13 @@ import sys
 from typing import Any, Dict, Optional
 
 import requests
+import urllib3
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "测试采集端临时凭证接口，并验证签发的临时凭证是否具备 ListBucket/ListObjects 权限"
+            "测试组织级唯一 TOS 配置的采集端临时凭证接口，并验证签发的临时凭证是否具备 ListBucket/ListObjects 权限"
         )
     )
     parser.add_argument(
@@ -21,15 +22,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--username", required=True, help="登录邮箱")
     parser.add_argument("--password", required=True, help="登录密码")
     parser.add_argument(
-        "--task-type",
-        default="PRO",
-        choices=["PRO", "GO"],
-        help="任务类型，默认 PRO",
-    )
-    parser.add_argument(
         "--tenant-id",
         default="",
-        help="可选，超管场景下显式指定 tenant_id",
+        help="可选，超管场景下显式指定 tenant_id；普通租户用户默认使用自己的组织配置",
     )
     parser.add_argument(
         "--prefix",
@@ -41,6 +36,11 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=5,
         help="list 时最多读取多少条，默认 5",
+    )
+    parser.add_argument(
+        "--insecure",
+        action="store_true",
+        help="跳过 HTTPS 证书校验，适用于测试环境",
     )
     return parser.parse_args()
 
@@ -64,18 +64,21 @@ def ensure_ok(resp: requests.Response, step: str) -> Dict[str, Any]:
     return payload
 
 
-def login(base_url: str, username: str, password: str) -> Dict[str, Any]:
+def login(
+    base_url: str, username: str, password: str, verify: bool = True
+) -> Dict[str, Any]:
     resp = requests.post(
         f"{base_url}/auth/login",
         data={"username": username, "password": password},
         timeout=30,
+        verify=verify,
     )
     payload = ensure_ok(resp, "登录")
     return payload["data"]
 
 
 def get_temp_credentials(
-    base_url: str, token: str, task_type: str, tenant_id: str
+    base_url: str, token: str, tenant_id: str, verify: bool = True
 ) -> Dict[str, Any]:
     params: Dict[str, Any] = {}
     if tenant_id:
@@ -86,6 +89,7 @@ def get_temp_credentials(
         headers={"Authorization": f"Bearer {token}"},
         params=params,
         timeout=30,
+        verify=verify,
     )
     payload = ensure_ok(resp, "获取临时凭证")
     return payload["data"]
@@ -183,17 +187,24 @@ def test_list_permission(cred: Dict[str, Any], prefix: str, max_keys: int) -> No
 def main() -> int:
     args = parse_args()
     base_url = args.base_url.rstrip("/")
+    verify = not args.insecure
+    if args.insecure:
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
     print(f"[1/3] 登录: {args.username}")
-    profile = login(base_url, args.username, args.password)
+    profile = login(base_url, args.username, args.password, verify=verify)
     token = profile["accessToken"]
     tenant_id = args.tenant_id or profile.get("tenant_id") or ""
+    if not tenant_id:
+        raise RuntimeError(
+            "未能确定 tenant_id。当前接口按组织唯一配置签发临时凭证，请显式传入 --tenant-id。"
+        )
     print(
         f"  登录成功: nickname={profile.get('nickname')} tenant_id={tenant_id or '-'}"
     )
 
-    print(f"[2/3] 获取临时凭证: task_type={args.task_type}")
-    cred = get_temp_credentials(base_url, token, args.task_type, tenant_id)
+    print("[2/3] 获取当前组织的临时凭证")
+    cred = get_temp_credentials(base_url, token, tenant_id, verify=verify)
     print(
         "  凭证获取成功:"
         f" bucket={cred.get('tos_src_bucket')}"
