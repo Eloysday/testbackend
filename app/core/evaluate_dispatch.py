@@ -9,6 +9,7 @@ from app.models.data import Data
 
 
 EVALUATE_DISPATCH_CUTOFF = datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)
+MAX_GROUPS_PER_MACHINE = 3
 
 
 def _extract_day_prefix(session_path: str) -> str:
@@ -201,6 +202,48 @@ def _enforce_group_limit(
     return trimmed_groups, dropped_count
 
 
+def _assign_groups_to_urls(
+    groups: List[dict[str, Any]],
+    urls: List[str],
+    per_machine_limit: int,
+    max_groups_per_machine: int,
+) -> tuple[List[dict[str, Any]], int]:
+    assignments = [{"url": url, "groups": [], "total": 0} for url in urls]
+    if not assignments:
+        return [], sum(len(group["session_paths"]) for group in groups)
+
+    dropped_paths = 0
+    machine_count = len(assignments)
+
+    for idx, group in enumerate(groups):
+        machine_idx = idx % machine_count
+        assignment = assignments[machine_idx]
+        if len(assignment["groups"]) >= max_groups_per_machine:
+            dropped_paths += len(group["session_paths"])
+            continue
+
+        remaining = per_machine_limit - assignment["total"]
+        if remaining <= 0:
+            dropped_paths += len(group["session_paths"])
+            continue
+
+        paths = group["session_paths"]
+        accepted_paths = paths[:remaining]
+        dropped_paths += max(0, len(paths) - len(accepted_paths))
+        if not accepted_paths:
+            continue
+
+        assignment["groups"].append(
+            {
+                "session_paths": accepted_paths,
+                "tos_bucket": group.get("tos_bucket"),
+            }
+        )
+        assignment["total"] += len(accepted_paths)
+
+    return assignments, dropped_paths
+
+
 async def _post_session_paths(
     url: str, session_paths: List[str], tos_bucket: str | None = None
 ) -> None:
@@ -261,13 +304,18 @@ async def evaluate_dispatch_job():
         if not prefix_groups:
             logger.info("evaluate_dispatch 无待处理数据")
             return
-        groups, dropped_groups = _prepare_dispatch_groups(prefix_groups, len(urls))
+        groups, dropped_groups = _prepare_dispatch_groups(
+            prefix_groups, len(urls) * MAX_GROUPS_PER_MACHINE
+        )
         if dropped_groups > 0:
             logger.info(
                 f"evaluate_dispatch 分组超限，已忽略 {dropped_groups} 组，等待下次任务"
             )
-        groups, dropped_paths = _enforce_group_limit(
-            groups, settings.evaluate_per_machine_per_hour
+        assignments, dropped_paths = _assign_groups_to_urls(
+            groups,
+            urls,
+            settings.evaluate_per_machine_per_hour,
+            MAX_GROUPS_PER_MACHINE,
         )
         if dropped_paths > 0:
             logger.info(
@@ -275,12 +323,13 @@ async def evaluate_dispatch_job():
                 f"已延后 {dropped_paths} 条到下次任务"
             )
 
-        for idx, group in enumerate(groups):
-            session_paths = group["session_paths"]
-            if not session_paths:
-                continue
-            url = urls[idx]
-            await _post_session_paths(url, session_paths, group.get("tos_bucket"))
-            await asyncio.sleep(0)  # 让出事件循环
+        for assignment in assignments:
+            url = assignment["url"]
+            for group in assignment["groups"]:
+                session_paths = group["session_paths"]
+                if not session_paths:
+                    continue
+                await _post_session_paths(url, session_paths, group.get("tos_bucket"))
+                await asyncio.sleep(0)  # 让出事件循环
     except Exception as e:
         logger.error(f"evaluate_dispatch 任务执行失败: {e}")

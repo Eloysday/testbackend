@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     volc_sts_http_timeout_seconds: int = 10
     volc_sts_session_name_prefix: str = "fastumi"
     evaluate_dispatch_urls: str = "http://192.168.65.86:2870/evaluate"
-    evaluate_per_machine_per_hour: int = 400
+    evaluate_per_machine_per_hour: int = 800
 
 
 settings = Settings()
