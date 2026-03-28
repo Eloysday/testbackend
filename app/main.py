@@ -149,8 +149,6 @@ app.mount(
     name="delivery_downloads",
 )
 
-mobile_dir = Path(__file__).parent.parent / "mobile"
-app.mount("/mobile", StaticFiles(directory=mobile_dir, html=True), name="mobile")
 frontend_dir = Path(__file__).parent.parent / "web"
 app.setup()
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")

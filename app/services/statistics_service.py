@@ -591,7 +591,7 @@ class StatisticsService:
             {"$sort": {"total_count": -1}},
         ]
         results = await Data.aggregate(pipeline).to_list()
-        return [ProjectDataCountInfo.model_validate(r) for r in results[:6]]
+        return [ProjectDataCountInfo.model_validate(r) for r in results]
 
     @staticmethod
     async def get_task_upload_summary(
