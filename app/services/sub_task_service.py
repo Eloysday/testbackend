@@ -340,7 +340,7 @@ class SubTaskService:
                 "$match": {
                     "start_date": {"$gte": start, "$lt": end},
                     "workstation": workstation,
-                    "status": {"$ne": "DELETE"},
+                    "status": {"$nin": ["DELETE", "CLOSE"]},
                     "tenant_id": tenant_id,
                 }
             },
@@ -353,6 +353,7 @@ class SubTaskService:
                 }
             },
             {"$unwind": "$task_doc"},
+            {"$match": {"task_doc.status": {"$nin": ["DELETE", "CLOSE"]}}},
             *(
                 [{"$match": {"task_doc.task_type": task_type}}]
                 if task_type is not None
@@ -439,6 +440,9 @@ class SubTaskService:
             result["task_current_pass_data_count"] = task_stats[
                 "current_pass_data_count"
             ]
+            result["task_current_offline_pass_data_count"] = task_stats[
+                "current_offline_pass_data_count"
+            ]
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
             ]
@@ -484,13 +488,17 @@ class SubTaskService:
         end: datetime,
         task_type: Optional[str] = None,
         include_tag_detail: bool = False,
+        exclude_closed: bool = False,
     ) -> list[TaskWithDetails]:
+        subtask_status_filter = (
+            {"$nin": ["DELETE", "CLOSE"]} if exclude_closed else {"$ne": "DELETE"}
+        )
         pipeline = [
             {
                 "$match": {
                     "start_date": {"$gte": start, "$lt": end},
                     "user": email,
-                    "status": {"$ne": "DELETE"},
+                    "status": subtask_status_filter,
                     "tenant_id": tenant_id,
                 }
             },
@@ -503,6 +511,11 @@ class SubTaskService:
                 }
             },
             {"$unwind": "$task_doc"},
+            *(
+                [{"$match": {"task_doc.status": {"$nin": ["DELETE", "CLOSE"]}}}]
+                if exclude_closed
+                else []
+            ),
             *(
                 [{"$match": {"task_doc.task_type": task_type}}]
                 if task_type is not None
@@ -590,6 +603,9 @@ class SubTaskService:
             result["task_current_pass_data_count"] = task_stats[
                 "current_pass_data_count"
             ]
+            result["task_current_offline_pass_data_count"] = task_stats[
+                "current_offline_pass_data_count"
+            ]
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
             ]
@@ -643,6 +659,7 @@ class SubTaskService:
             end=end,
             task_type=task_type,
             include_tag_detail=include_tag_detail,
+            exclude_closed=True,
         )
 
     # 根据账户查询指定日期历史排期
@@ -847,11 +864,19 @@ class SubTaskService:
         return True
 
     @staticmethod
-    async def close_subtask(sub_task_id: PydanticObjectId) -> bool:
+    async def close_subtask(
+        sub_task_id: PydanticObjectId, close_reason: Optional[str] = None
+    ) -> bool:
         task = await SubTask.get(sub_task_id)
         if not task:
             return False
-        await task.set({"status": "CLOSE", "updated_at": datetime.utcnow()})
+        await task.set(
+            {
+                "status": "CLOSE",
+                "close_reason": close_reason,
+                "updated_at": datetime.utcnow(),
+            }
+        )
         return True
 
     @staticmethod
@@ -859,7 +884,13 @@ class SubTaskService:
         task = await SubTask.get(sub_task_id)
         if not task:
             return False
-        await task.set({"status": "NORMAL", "updated_at": datetime.utcnow()})
+        await task.set(
+            {
+                "status": "NORMAL",
+                "close_reason": None,
+                "updated_at": datetime.utcnow(),
+            }
+        )
         return True
 
     @staticmethod

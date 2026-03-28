@@ -48,11 +48,11 @@ from app.schemas.response import ResponseModel
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 import traceback
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_ipaddr
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.errors import RateLimitExceeded
 from app.core.scheduled_jobs import start_scheduler, shutdown_scheduler
+from app.core.rate_limit import limiter
 
 
 @asynccontextmanager
@@ -92,8 +92,6 @@ async def lifespan(app: FastAPI):
     shutdown_scheduler()
     logger.info("Application is shutting down.")
 
-
-limiter = Limiter(key_func=get_ipaddr, default_limits=["100/second"])
 
 app = FastAPI(
     title=settings.app_name,

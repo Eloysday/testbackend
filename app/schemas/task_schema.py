@@ -56,6 +56,7 @@ class TaskRead(BaseModel):
         None, description="外部任务id", example="20251221W001"
     )
     status: Optional[str] = Field(None, description="状态")
+    close_reason: Optional[str] = Field(None, description="关闭原因")
     arm_count: Optional[int] = Field(None, description="手臂数量")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
@@ -82,6 +83,12 @@ class TaskRead(BaseModel):
     )
     current_pass_data_duration: int = Field(
         default=0, description="即时评估通过的数据时长(秒)", example="1000"
+    )
+    current_offline_pass_data_count: int = Field(
+        default=0, description="离线评估通过的数据条数", example="1000"
+    )
+    current_offline_pass_data_duration: int = Field(
+        default=0, description="离线评估通过的数据时长(秒)", example="1000"
     )
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"
@@ -124,9 +131,13 @@ class TaskTinyOut(BaseModel):
         None, description="外部任务组id", example="20251221W001"
     )
     status: Optional[str] = Field(None, description="状态")
+    close_reason: Optional[str] = Field(None, description="关闭原因")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
+    )
+    current_offline_pass_data_count: int = Field(
+        default=0, description="离线评估通过的数据条数", example="1000"
     )
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"
@@ -170,6 +181,10 @@ class TaskUpdate(BaseModel):
     data_source: Optional[str] = Field(
         None, description="数据来源(data_factory/in_the_wild)"
     )
+
+
+class TaskCloseRequest(BaseModel):
+    close_reason: Optional[str] = Field(None, description="关闭原因")
 
 
 class SubTaskWithDetails(BaseModel):

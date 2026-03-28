@@ -10,6 +10,8 @@ EMPTY_STATS: Dict[str, int] = {
     "current_pass_data_count": 0,
     "current_data_duration": 0,
     "current_pass_data_duration": 0,
+    "current_offline_pass_data_count": 0,
+    "current_offline_pass_data_duration": 0,
     "current_evaluate_pass_data_count": 0,
     "current_evaluate_pass_data_duration": 0,
     "current_upload_tos_count": 0,
@@ -45,6 +47,18 @@ class DataStatsService:
                         "$sum": {
                             "$cond": [
                                 {"$eq": ["$baseline0", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "current_offline_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline1", "PASS"]}, 1, 0]}
+                    },
+                    "current_offline_pass_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline1", "PASS"]},
                                 {"$ifNull": ["$duration", 0]},
                                 0,
                             ]
@@ -117,6 +131,18 @@ class DataStatsService:
                         "$sum": {
                             "$cond": [
                                 {"$eq": ["$baseline0", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "current_offline_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline1", "PASS"]}, 1, 0]}
+                    },
+                    "current_offline_pass_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline1", "PASS"]},
                                 {"$ifNull": ["$duration", 0]},
                                 0,
                             ]

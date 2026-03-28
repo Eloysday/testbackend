@@ -1,5 +1,5 @@
 from datetime import datetime, timezone, date
-from typing import Optional
+from typing import Optional, List
 from beanie import Document, PydanticObjectId
 from pydantic import Field
 
@@ -7,12 +7,17 @@ from pydantic import Field
 class Project(Document):
     name: str = Field(..., description="项目名称", example="电信项目")
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
+    demander: Optional[str] = Field(None, description="需求方", example="某某客户")
     delivery_date: Optional[date] = Field(None, description="交付日期")
-    production_owner: Optional[str] = Field(
-        None, description="项目生产主管邮箱", example="zhangsan@example.com"
+    production_owner: List[str] = Field(
+        default_factory=list,
+        description="项目生产主管邮箱列表",
+        example=["zhangsan@example.com"],
     )
-    delivery_owner: Optional[str] = Field(
-        None, description="项目交付主管邮箱", example="lisi@example.com"
+    delivery_owner: List[str] = Field(
+        default_factory=list,
+        description="项目交付主管邮箱列表",
+        example=["lisi@example.com"],
     )
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

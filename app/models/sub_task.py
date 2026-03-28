@@ -26,6 +26,7 @@ class SubTask(Document):
         default="NORMAL",
         description="状态(NORMAL, UNCOMPLETE, COMPLETE, CANCEL, CLOSE, DELETE)",
     )
+    close_reason: Optional[str] = Field(None, description="关闭原因")
     manual_performance_level: Optional[str] = Field(
         None, description="手动评级", example="B"
     )

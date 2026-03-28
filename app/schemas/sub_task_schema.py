@@ -42,6 +42,7 @@ class SubTaskRead(BaseModel):
     start_date: date = Field(..., description="开始时间", example="2026-01-27")
     bgs: Optional[list[Bg]] = Field(None, description="背景列表")
     status: Optional[str] = Field(None, description="状态")
+    close_reason: Optional[str] = Field(None, description="关闭原因")
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
@@ -51,6 +52,12 @@ class SubTaskRead(BaseModel):
     )
     current_pass_data_duration: int = Field(
         default=0, description="即时评估通过的数据时长(秒)", example="1000"
+    )
+    current_offline_pass_data_count: int = Field(
+        default=0, description="离线评估通过的数据条数", example="1000"
+    )
+    current_offline_pass_data_duration: int = Field(
+        default=0, description="离线评估通过的数据时长(秒)", example="1000"
     )
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"
@@ -88,6 +95,10 @@ class SubTaskUpdate(BaseModel):
         None, description="手动评级", example="B"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
+
+
+class SubTaskCloseRequest(BaseModel):
+    close_reason: Optional[str] = Field(None, description="关闭原因")
 
 
 # 采集员当日任务
@@ -145,6 +156,12 @@ class TaskWithDetails(BaseModel):
     current_pass_data_duration: int = Field(
         default=0, description="即时评估通过的数据时长(秒)", example="1000"
     )
+    current_offline_pass_data_count: int = Field(
+        default=0, description="离线评估通过的数据条数", example="1000"
+    )
+    current_offline_pass_data_duration: int = Field(
+        default=0, description="离线评估通过的数据时长(秒)", example="1000"
+    )
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"
     )
@@ -164,6 +181,9 @@ class TaskWithDetails(BaseModel):
     )
     task_current_pass_data_count: int = Field(
         ..., description="对应任务即时评估通过的数据条数", example="1000"
+    )
+    task_current_offline_pass_data_count: int = Field(
+        default=0, description="对应任务离线评估通过的数据条数", example="1000"
     )
     task_current_evaluate_pass_data_count: int = Field(
         default=0, description="对应任务最终评估通过的数据条数", example="1000"
@@ -193,8 +213,12 @@ class SubTaskTinyOut(BaseModel):
     start_date: date = Field(default_factory=date.today)
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     status: Optional[str] = Field(None, description="状态")
+    close_reason: Optional[str] = Field(None, description="关闭原因")
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
+    )
+    current_offline_pass_data_count: int = Field(
+        default=0, description="离线评估通过的数据条数", example="1000"
     )
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime, date
 from pydantic import BaseModel, Field, ConfigDict, EmailStr
 from beanie import PydanticObjectId
@@ -7,9 +7,14 @@ from beanie import PydanticObjectId
 class ProjectCreate(BaseModel):
     name: str = Field(..., description="项目名称", example="电信项目")
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
+    demander: Optional[str] = Field(None, description="需求方")
     delivery_date: Optional[date] = Field(None, description="交付日期")
-    production_owner: Optional[EmailStr] = Field(None, description="项目生产主管邮箱")
-    delivery_owner: Optional[EmailStr] = Field(None, description="项目交付主管邮箱")
+    production_owner: List[EmailStr] = Field(
+        default_factory=list, description="项目生产主管邮箱列表"
+    )
+    delivery_owner: List[EmailStr] = Field(
+        default_factory=list, description="项目交付主管邮箱列表"
+    )
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 
@@ -23,11 +28,20 @@ class ProjectRead(BaseModel):
     )
     name: str = Field(..., description="项目名称", example="电信项目")
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
+    demander: Optional[str] = Field(None, description="需求方")
     delivery_date: Optional[date] = Field(None, description="交付日期")
-    production_owner: Optional[EmailStr] = Field(None, description="项目生产主管邮箱")
-    production_owner_name: Optional[str] = Field(None, description="项目生产主管昵称")
-    delivery_owner: Optional[EmailStr] = Field(None, description="项目交付主管邮箱")
-    delivery_owner_name: Optional[str] = Field(None, description="项目交付主管昵称")
+    production_owner: List[EmailStr] = Field(
+        default_factory=list, description="项目生产主管邮箱列表"
+    )
+    production_owner_names: List[str] = Field(
+        default_factory=list, description="项目生产主管昵称列表"
+    )
+    delivery_owner: List[EmailStr] = Field(
+        default_factory=list, description="项目交付主管邮箱列表"
+    )
+    delivery_owner_names: List[str] = Field(
+        default_factory=list, description="项目交付主管昵称列表"
+    )
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
@@ -36,6 +50,11 @@ class ProjectRead(BaseModel):
 class ProjectUpdate(BaseModel):
     name: Optional[str] = Field(None, description="项目名称", example="电信项目")
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
+    demander: Optional[str] = Field(None, description="需求方")
     delivery_date: Optional[date] = Field(None, description="交付日期")
-    production_owner: Optional[EmailStr] = Field(None, description="项目生产主管邮箱")
-    delivery_owner: Optional[EmailStr] = Field(None, description="项目交付主管邮箱")
+    production_owner: Optional[List[EmailStr]] = Field(
+        None, description="项目生产主管邮箱列表"
+    )
+    delivery_owner: Optional[List[EmailStr]] = Field(
+        None, description="项目交付主管邮箱列表"
+    )

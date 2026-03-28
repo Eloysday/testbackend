@@ -6,6 +6,7 @@ from app.models.task import (
 )
 from app.models.project import Project
 from app.models.data import Data
+from app.models.sub_task import SubTask
 from app.schemas.response import PaginationModel
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
@@ -481,11 +482,29 @@ class TaskService:
         return True
 
     @staticmethod
-    async def close_task(task_id: PydanticObjectId) -> bool:
+    async def close_task(
+        task_id: PydanticObjectId, close_reason: Optional[str] = None
+    ) -> bool:
         task = await Task.get(task_id)
         if not task:
             return False
-        await task.set({"status": "CLOSE", "updated_at": datetime.utcnow()})
+        open_subtask_count = await SubTask.find(
+            SubTask.task_id == task_id,
+            SubTask.status != "DELETE",
+            SubTask.status != "CLOSE",
+        ).count()
+        if open_subtask_count > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"请先关闭旗下排期，当前还有 {open_subtask_count} 个未关闭排期",
+            )
+        await task.set(
+            {
+                "status": "CLOSE",
+                "close_reason": close_reason,
+                "updated_at": datetime.utcnow(),
+            }
+        )
         return True
 
     @staticmethod
@@ -493,7 +512,13 @@ class TaskService:
         task = await Task.get(task_id)
         if not task:
             return False
-        await task.set({"status": "NORMAL", "updated_at": datetime.utcnow()})
+        await task.set(
+            {
+                "status": "NORMAL",
+                "close_reason": None,
+                "updated_at": datetime.utcnow(),
+            }
+        )
         return True
 
     @staticmethod

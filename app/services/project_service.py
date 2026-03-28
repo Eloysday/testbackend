@@ -15,35 +15,39 @@ from typing import Optional
 
 class ProjectService:
     @staticmethod
+    async def _resolve_owner_names(
+        emails: List[str], tenant_id: Optional[PydanticObjectId]
+    ) -> List[str]:
+        names: List[str] = []
+        for email in emails:
+            user = await User.find_one(User.email == email, User.tenant_id == tenant_id)
+            if user:
+                names.append(user.nickname or user.email)
+            else:
+                names.append(email)
+        return names
+
+    @staticmethod
     async def _to_read(project: Project) -> ProjectRead:
-        production_owner_name = None
-        delivery_owner_name = None
-
-        if project.production_owner:
-            user = await User.find_one(
-                User.email == project.production_owner,
-                User.tenant_id == project.tenant_id,
-            )
-            if user:
-                production_owner_name = user.nickname or user.email
-
-        if project.delivery_owner:
-            user = await User.find_one(
-                User.email == project.delivery_owner,
-                User.tenant_id == project.tenant_id,
-            )
-            if user:
-                delivery_owner_name = user.nickname or user.email
+        production_owner = project.production_owner or []
+        delivery_owner = project.delivery_owner or []
+        production_owner_names = await ProjectService._resolve_owner_names(
+            production_owner, project.tenant_id
+        )
+        delivery_owner_names = await ProjectService._resolve_owner_names(
+            delivery_owner, project.tenant_id
+        )
 
         return ProjectRead(
             id=project.id,
             name=project.name,
             remark=project.remark,
+            demander=getattr(project, "demander", None),
             delivery_date=project.delivery_date,
-            production_owner=project.production_owner,
-            production_owner_name=production_owner_name,
-            delivery_owner=project.delivery_owner,
-            delivery_owner_name=delivery_owner_name,
+            production_owner=production_owner,
+            production_owner_names=production_owner_names,
+            delivery_owner=delivery_owner,
+            delivery_owner_names=delivery_owner_names,
             created_at=project.created_at,
             updated_at=project.updated_at,
             tenant_id=project.tenant_id,
@@ -59,7 +63,8 @@ class ProjectService:
                 status_code=status.HTTP_409_CONFLICT,  # 或 400
                 detail=f"项目名称 '{data.name}' 已存在",
             )
-        p = Project(**data.model_dump(exclude_none=True))
+        create_data = data.model_dump(exclude_none=True)
+        p = Project(**create_data)
         await p.insert()
         return await ProjectService._to_read(p)
 

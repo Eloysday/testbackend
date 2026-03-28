@@ -42,9 +42,10 @@ class StatisticsService:
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
 
+        time_filter = None
         if target_date is not None:
             start_of_day, next_day_start = date_to_utc_range(target_date)
-            filter_conditions["created_at"] = {
+            time_filter = {
                 "$gte": start_of_day,
                 "$lt": next_day_start,
             }
@@ -55,7 +56,27 @@ class StatisticsService:
             if end_date is not None:
                 date_range_filter["$lt"] = date_to_utc_end(end_date)
             if date_range_filter:
-                filter_conditions["created_at"] = date_range_filter
+                time_filter = date_range_filter
+
+        if time_filter:
+            filter_conditions["$and"] = filter_conditions.get("$and", []) + [
+                {
+                    "$or": [
+                        {"collect_at": time_filter},
+                        {
+                            "$and": [
+                                {
+                                    "$or": [
+                                        {"collect_at": {"$exists": False}},
+                                        {"collect_at": None},
+                                    ]
+                                },
+                                {"created_at": time_filter},
+                            ]
+                        },
+                    ]
+                }
+            ]
 
         pipeline = [
             {"$match": filter_conditions},
@@ -65,6 +86,9 @@ class StatisticsService:
                     "total_data_count": {"$sum": 1},
                     "total_instant_passed_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
+                    },
+                    "total_offline_passed_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline1", "PASS"]}, 1, 0]}
                     },
                     "total_evaluate_passed_data_count": {
                         "$sum": {
@@ -85,6 +109,15 @@ class StatisticsService:
                         "$sum": {
                             "$cond": [
                                 {"$eq": ["$baseline0", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "total_offline_passed_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline1", "PASS"]},
                                 {"$ifNull": ["$duration", 0]},
                                 0,
                             ]
@@ -115,6 +148,9 @@ class StatisticsService:
         total_instant_passed_data_count = int(
             doc.get("total_instant_passed_data_count", 0) or 0
         )
+        total_offline_passed_data_count = int(
+            doc.get("total_offline_passed_data_count", 0) or 0
+        )
         total_evaluate_passed_data_count = int(
             doc.get("total_evaluate_passed_data_count", 0) or 0
         )
@@ -127,6 +163,12 @@ class StatisticsService:
                 if total_data_count > 0
                 else 0.0
             ),
+            total_offline_passed_data_count=total_offline_passed_data_count,
+            offline_pass_rate=StatisticsService._round_pass_rate(
+                total_offline_passed_data_count / total_data_count
+                if total_data_count > 0
+                else 0.0
+            ),
             total_evaluate_passed_data_count=total_evaluate_passed_data_count,
             evaluate_pass_rate=StatisticsService._round_pass_rate(
                 total_evaluate_passed_data_count / total_data_count
@@ -136,6 +178,9 @@ class StatisticsService:
             total_data_duration=int(doc.get("total_data_duration", 0) or 0),
             total_instant_passed_data_duration=int(
                 doc.get("total_instant_passed_data_duration", 0) or 0
+            ),
+            total_offline_passed_data_duration=int(
+                doc.get("total_offline_passed_data_duration", 0) or 0
             ),
             total_evaluate_passed_data_duration=int(
                 doc.get("total_evaluate_passed_data_duration", 0) or 0
@@ -218,7 +263,10 @@ class StatisticsService:
 
     @staticmethod
     async def get_daily_statistics(
-        start_date: date, end_date: date, tenant_id: PydanticObjectId = None, user_filter=None
+        start_date: date,
+        end_date: date,
+        tenant_id: PydanticObjectId = None,
+        user_filter=None,
     ) -> List[DailyStatisticsInfo]:
         start_datetime = date_to_utc_start(start_date)
         end_datetime = date_to_utc_end(end_date)
@@ -245,13 +293,13 @@ class StatisticsService:
                     },
                     "total_data_count": {"$sum": 1},
                     "total_passed_data_count": {
-                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                        "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
                     },
                     "total_data_duration": {"$sum": "$duration"},
                     "total_passed_data_duration": {
                         "$sum": {
                             "$cond": [
-                                {"$eq": ["$evaluate_status", "PASS"]},
+                                {"$eq": ["$baseline0", "PASS"]},
                                 "$duration",
                                 0,
                             ]

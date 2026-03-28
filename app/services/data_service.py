@@ -640,8 +640,7 @@ class DataService:
     @staticmethod
     async def create_data(data: DataCreate, email: str) -> DataRead:
         d = data.model_dump(exclude_none=True)
-        d["evaluate_status"] = DataService.check_evaluate_status(d["arms"])
-        d["baseline0"] = d["evaluate_status"]
+        d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
         if not d["session_path"].startswith("all_raw_data"):
             pattern = r"multi_session_(\d{8})"
@@ -718,9 +717,6 @@ class DataService:
             dt_utc, _ = DataService._parse_datetime_from_path(session_path)
             if dt_utc:
                 d["collect_at"] = dt_utc
-        # 补 evaluate_status
-        if "evaluate_status" not in d:
-            d["evaluate_status"] = DataService.check_evaluate_status(d.get("arms", []))
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
         existing = await Data.find_one(Data.session_path == session_path)
@@ -779,6 +775,8 @@ class DataService:
         update_data = DataService._drop_empty_string_fields(
             update_data,
             [
+                "baseline0",
+                "baseline0_version",
                 "baseline1",
                 "baseline1_version",
                 "baseline1_bad_reason",

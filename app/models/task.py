@@ -59,6 +59,7 @@ class Task(Document):
         default="NORMAL",
         description="状态(NORMAL, UNCOMPLETE, COMPLETE, CANCEL, CLOSE, DELETE)",
     )
+    close_reason: Optional[str] = Field(None, description="关闭原因")
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")

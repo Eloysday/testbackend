@@ -120,6 +120,12 @@ class DataEvaluateUpdate(BaseModel):
         description="tos存储路径",
         example="all_raw_data/20260303/task_20260302H047B_Take_down_the_dustproof_curtain_and_wipe_the_appliance__background2_microwave_oven/background_01/multi_sessions_20260303_174658/session_010",
     )
+    baseline0: Optional[str] = Field(
+        None, description="即时评估 PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_version: Optional[str] = Field(
+        None, description="即时评估版本号", example="v1.0.0"
+    )
     evaluate_status: str = Field(
         default="UNKNOW",
         description="评估总结果：PASS, FAIL, UNKNOW",

@@ -15,6 +15,7 @@ from app.schemas.sub_task_schema import (
     TaskWithDetails,
     CopyDateRangeRequest,
     SubTaskTinyOut,
+    SubTaskCloseRequest,
 )
 from app.schemas.task_schema import (
     SubTaskWithDetails,
@@ -404,10 +405,11 @@ async def close_subtask(
         description="排期id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    data: SubTaskCloseRequest = Body(default_factory=SubTaskCloseRequest),
     user=Depends(require_permissions("subtask:update")),
 ):
     try:
-        r = await SubTaskService.close_subtask(subtask_id)
+        r = await SubTaskService.close_subtask(subtask_id, data.close_reason)
         if r:
             return ResponseModel.ok()
         return ResponseModel.err("subtask not found")

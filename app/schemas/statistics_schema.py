@@ -24,6 +24,12 @@ class StatisticsOverviewInfo(BaseModel):
     instant_pass_rate: float = Field(
         ..., description="即时评估通过率(0-1)", example=0.8
     )
+    total_offline_passed_data_count: int = Field(
+        ..., description="离线评估通过总量", example=750
+    )
+    offline_pass_rate: float = Field(
+        ..., description="离线评估通过率(0-1)", example=0.75
+    )
     total_evaluate_passed_data_count: int = Field(
         ..., description="最终评估通过总量", example=700
     )
@@ -33,6 +39,9 @@ class StatisticsOverviewInfo(BaseModel):
     total_data_duration: int = Field(..., description="总时长(秒)", example=1000)
     total_instant_passed_data_duration: int = Field(
         ..., description="即时评估通过总时长(秒)", example=800
+    )
+    total_offline_passed_data_duration: int = Field(
+        ..., description="离线评估通过总时长(秒)", example=750
     )
     total_evaluate_passed_data_duration: int = Field(
         ..., description="最终评估通过总时长(秒)", example=700
