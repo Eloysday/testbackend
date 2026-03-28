@@ -46,7 +46,7 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
     else:
         # 未分组，可看全部（受 tenant_id 限制）
         pass
-    logger.info(f"[get_data_filter] final filter_query={filter_query}")
+    # logger.info(f"[get_data_filter] final filter_query={filter_query}")
     return filter_query
 
 
