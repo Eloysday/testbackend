@@ -87,6 +87,9 @@ class StatisticsService:
                     "total_instant_passed_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
                     },
+                    "total_offline_passed_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline1", "PASS"]}, 1, 0]}
+                    },
                     "total_evaluate_passed_data_count": {
                         "$sum": {
                             "$cond": [
@@ -106,6 +109,15 @@ class StatisticsService:
                         "$sum": {
                             "$cond": [
                                 {"$eq": ["$baseline0", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "total_offline_passed_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline1", "PASS"]},
                                 {"$ifNull": ["$duration", 0]},
                                 0,
                             ]
@@ -136,6 +148,9 @@ class StatisticsService:
         total_instant_passed_data_count = int(
             doc.get("total_instant_passed_data_count", 0) or 0
         )
+        total_offline_passed_data_count = int(
+            doc.get("total_offline_passed_data_count", 0) or 0
+        )
         total_evaluate_passed_data_count = int(
             doc.get("total_evaluate_passed_data_count", 0) or 0
         )
@@ -148,6 +163,12 @@ class StatisticsService:
                 if total_data_count > 0
                 else 0.0
             ),
+            total_offline_passed_data_count=total_offline_passed_data_count,
+            offline_pass_rate=StatisticsService._round_pass_rate(
+                total_offline_passed_data_count / total_data_count
+                if total_data_count > 0
+                else 0.0
+            ),
             total_evaluate_passed_data_count=total_evaluate_passed_data_count,
             evaluate_pass_rate=StatisticsService._round_pass_rate(
                 total_evaluate_passed_data_count / total_data_count
@@ -157,6 +178,9 @@ class StatisticsService:
             total_data_duration=int(doc.get("total_data_duration", 0) or 0),
             total_instant_passed_data_duration=int(
                 doc.get("total_instant_passed_data_duration", 0) or 0
+            ),
+            total_offline_passed_data_duration=int(
+                doc.get("total_offline_passed_data_duration", 0) or 0
             ),
             total_evaluate_passed_data_duration=int(
                 doc.get("total_evaluate_passed_data_duration", 0) or 0
