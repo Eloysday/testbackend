@@ -15,7 +15,7 @@
 ```
 cp .env.example .env
 # change JWT_SECRET use shell 'openssl rand -hex 32' 
-# 修改其他相关信息， 开发模式建议debug=true
+# 修改其他相关信息
 ./start_dev_compose.sh
 ```
 
@@ -42,7 +42,7 @@ lumos@lumosbot.tech lumos123
 cp .env.example .env
 # change JWT_SECRET use shell 'openssl rand -hex 32'
 # 修改其他相关信息
-./start_compose.sh
+./start_prod_compose.sh
 ```
 
 - 2.创建超级账户
@@ -64,8 +64,7 @@ lumos@lumosbot.tech lumos123
 
 - 5.后期升级
 ```
-git pull
-docker compose up -d --build
+./prod_upgrade.sh
 ```
 
 ## 接口文档

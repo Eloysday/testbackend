@@ -1,5 +1,5 @@
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi_users import FastAPIUsers, BaseUserManager
 from fastapi_users.authentication import (
     JWTStrategy,
@@ -19,6 +19,7 @@ from app.core.logging_config import logger
 from app.schemas.response import ResponseModel
 from typing import List
 from pydantic import BaseModel
+from app.core.rate_limit import limiter
 
 
 class UserManager(BaseUserManager[User, PydanticObjectId]):
@@ -110,7 +111,9 @@ async def _get_team_name(user: User) -> str | None:
 @router.post(
     "/login", summary="登录", description="登录接口", response_model=ResponseModel[dict]
 )
+@limiter.limit("120/minute")
 async def login_with_profile(
+    request: Request,
     form: OAuth2PasswordRequestForm = Depends(),
     user_manager: UserManager = Depends(get_user_manager),
 ):
@@ -184,7 +187,9 @@ class RefreshRequest(BaseModel):
     description="使用刷新令牌获取新的 accessToken。",
     response_model=ResponseModel[dict],
 )
+@limiter.limit("240/minute")
 async def refresh_token(
+    request: Request,
     data: RefreshRequest,
     user_manager: UserManager = Depends(get_user_manager),
 ):

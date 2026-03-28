@@ -1,5 +1,8 @@
-FROM docker.1ms.run/python:3.10
-RUN apt-get update && \
+FROM docker.1ms.run/library/python:3.10
+# 通用换源方式
+RUN echo 'deb https://mirrors.aliyun.com/debian trixie main' > /etc/apt/sources.list && \
+    echo 'deb https://mirrors.aliyun.com/debian trixie-updates main' >> /etc/apt/sources.list && \
+    apt-get update && \
     apt-get install -y ffmpeg && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /code
