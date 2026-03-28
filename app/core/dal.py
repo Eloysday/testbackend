@@ -13,13 +13,13 @@ async def get_team_member_emails(team_id) -> list[str]:
 
 
 async def get_data_filter(current_user: User = Depends(current_active_user)) -> dict:
-    logger.info(
-        f"[get_data_filter] user={current_user.email}, "
-        f"is_superuser={current_user.is_superuser}, "
-        f"tenant_id={getattr(current_user, 'tenant_id', None)}, "
-        f"team_id={getattr(current_user, 'team_id', None)}, "
-        f"is_team_leader={getattr(current_user, 'is_team_leader', False)}"
-    )
+    # logger.info(
+    #     f"[get_data_filter] user={current_user.email}, "
+    #     f"is_superuser={current_user.is_superuser}, "
+    #     f"tenant_id={getattr(current_user, 'tenant_id', None)}, "
+    #     f"team_id={getattr(current_user, 'team_id', None)}, "
+    #     f"is_team_leader={getattr(current_user, 'is_team_leader', False)}"
+    # )
     if current_user.is_superuser:
         return {}
     filter_query = {}
@@ -103,4 +103,3 @@ async def get_user_filter(
     if "user" in data_filter:
         return data_filter["user"]
     return None
-

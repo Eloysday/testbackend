@@ -239,7 +239,10 @@ class StatisticsService:
 
     @staticmethod
     async def get_daily_statistics(
-        start_date: date, end_date: date, tenant_id: PydanticObjectId = None, user_filter=None
+        start_date: date,
+        end_date: date,
+        tenant_id: PydanticObjectId = None,
+        user_filter=None,
     ) -> List[DailyStatisticsInfo]:
         start_datetime = date_to_utc_start(start_date)
         end_datetime = date_to_utc_end(end_date)
@@ -266,13 +269,13 @@ class StatisticsService:
                     },
                     "total_data_count": {"$sum": 1},
                     "total_passed_data_count": {
-                        "$sum": {"$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]}
+                        "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
                     },
                     "total_data_duration": {"$sum": "$duration"},
                     "total_passed_data_duration": {
                         "$sum": {
                             "$cond": [
-                                {"$eq": ["$evaluate_status", "PASS"]},
+                                {"$eq": ["$baseline0", "PASS"]},
                                 "$duration",
                                 0,
                             ]
