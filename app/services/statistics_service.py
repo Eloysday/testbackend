@@ -321,7 +321,7 @@ class StatisticsService:
             {
                 "$project": {
                     "_id": 0,
-                    "statistic_date": 1,
+                    "statistic_date": "$_id",
                     "total_data_count": 1,
                     "total_passed_data_count": 1,
                     "total_data_duration": 1,
