@@ -17,6 +17,7 @@ from app.schemas.statistics_schema import (
     TaskUploadSummaryInfo,
 )
 from datetime import date
+import pytz
 from beanie import PydanticObjectId
 from app.utils.utc_util import (
     date_to_utc_start,
@@ -272,8 +273,21 @@ class StatisticsService:
         end_datetime = date_to_utc_end(end_date)
 
         filter_conditions = {
-            "created_at": {"$gte": start_datetime, "$lt": end_datetime},
             "status": {"$ne": "DELETE"},
+            "$or": [
+                {"collect_at": {"$gte": start_datetime, "$lt": end_datetime}},
+                {
+                    "$and": [
+                        {
+                            "$or": [
+                                {"collect_at": {"$exists": False}},
+                                {"collect_at": None},
+                            ]
+                        },
+                        {"created_at": {"$gte": start_datetime, "$lt": end_datetime}},
+                    ]
+                },
+            ],
         }
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
@@ -283,12 +297,17 @@ class StatisticsService:
         pipeline = [
             {"$match": filter_conditions},
             {
+                "$addFields": {
+                    "statistic_time": {"$ifNull": ["$collect_at", "$created_at"]}
+                }
+            },
+            {
                 "$group": {
                     "_id": {
                         "$dateToString": {
                             "format": "%Y-%m-%d",
-                            "date": "$created_at",
-                            "timezone": "UTC",
+                            "date": "$statistic_time",
+                            "timezone": "Asia/Shanghai",
                         }
                     },
                     "total_data_count": {"$sum": 1},
@@ -313,7 +332,7 @@ class StatisticsService:
                         "$dateFromString": {
                             "dateString": "$_id",
                             "format": "%Y-%m-%d",
-                            "timezone": "UTC",
+                            "timezone": "Asia/Shanghai",
                         }
                     }
                 }
@@ -321,7 +340,7 @@ class StatisticsService:
             {
                 "$project": {
                     "_id": 0,
-                    "statistic_date": 1,
+                    "statistic_date": "$_id",
                     "total_data_count": 1,
                     "total_passed_data_count": 1,
                     "total_data_duration": 1,
@@ -443,9 +462,22 @@ class StatisticsService:
     ) -> TodayAvgDurationInfo:
         start_dt, end_dt = today_utc_range()
         filter_conditions = {
-            "created_at": {"$gte": start_dt, "$lt": end_dt},
             "status": {"$ne": "DELETE"},
             "duration": {"$ne": None},
+            "$or": [
+                {"collect_at": {"$gte": start_dt, "$lt": end_dt}},
+                {
+                    "$and": [
+                        {
+                            "$or": [
+                                {"collect_at": {"$exists": False}},
+                                {"collect_at": None},
+                            ]
+                        },
+                        {"created_at": {"$gte": start_dt, "$lt": end_dt}},
+                    ]
+                },
+            ],
         }
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
@@ -471,7 +503,7 @@ class StatisticsService:
 
         avg_duration = total_duration / user_count if user_count > 0 else 0.0
         return TodayAvgDurationInfo(
-            statistic_date=start_dt.date(),
+            statistic_date=start_dt.astimezone(pytz.timezone("Asia/Shanghai")).date(),
             total_duration=int(total_duration),
             user_count=int(user_count),
             avg_duration=float(avg_duration),
