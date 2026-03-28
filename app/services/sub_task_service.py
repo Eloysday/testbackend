@@ -864,11 +864,19 @@ class SubTaskService:
         return True
 
     @staticmethod
-    async def close_subtask(sub_task_id: PydanticObjectId) -> bool:
+    async def close_subtask(
+        sub_task_id: PydanticObjectId, close_reason: Optional[str] = None
+    ) -> bool:
         task = await SubTask.get(sub_task_id)
         if not task:
             return False
-        await task.set({"status": "CLOSE", "updated_at": datetime.utcnow()})
+        await task.set(
+            {
+                "status": "CLOSE",
+                "close_reason": close_reason,
+                "updated_at": datetime.utcnow(),
+            }
+        )
         return True
 
     @staticmethod
@@ -876,7 +884,13 @@ class SubTaskService:
         task = await SubTask.get(sub_task_id)
         if not task:
             return False
-        await task.set({"status": "NORMAL", "updated_at": datetime.utcnow()})
+        await task.set(
+            {
+                "status": "NORMAL",
+                "close_reason": None,
+                "updated_at": datetime.utcnow(),
+            }
+        )
         return True
 
     @staticmethod

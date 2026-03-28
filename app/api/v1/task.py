@@ -14,6 +14,7 @@ from app.schemas.task_schema import (
     TaskRead,
     TaskUpdate,
     TaskTinyOut,
+    TaskCloseRequest,
 )
 import asyncio
 from app.schemas.response import ResponseModel, PaginationModel
@@ -275,10 +276,11 @@ async def close_task(
         description="任务id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    data: TaskCloseRequest = Body(default_factory=TaskCloseRequest),
     user=Depends(require_permissions("task:update")),
 ):
     try:
-        r = await TaskService.close_task(task_id)
+        r = await TaskService.close_task(task_id, data.close_reason)
         if r:
             return ResponseModel.ok()
         return ResponseModel.err("task not found")
