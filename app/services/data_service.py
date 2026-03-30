@@ -37,6 +37,7 @@ from app.utils.tos_util2 import (
     upload_local_file_to_tos,
 )
 from app.utils.utc_util import date_to_utc_range, parse_datetime_to_utc
+from pymongo.errors import DuplicateKeyError
 
 
 class DataService:
@@ -656,9 +657,6 @@ class DataService:
             dt_utc, _ = DataService._parse_datetime_from_path(d["session_path"])
             if dt_utc:
                 d["collect_at"] = dt_utc
-        existing = await Data.find_one(Data.session_path == d["session_path"])
-        if existing:
-            return DataRead.model_validate(existing)
 
         t = await TaskService.get_task_ks(
             d["task_id"],
@@ -673,8 +671,19 @@ class DataService:
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
         datadoc = Data(**d)
-        await datadoc.insert()
-        return DataRead.model_validate(datadoc)
+        try:
+            await datadoc.insert()
+            return DataRead.model_validate(datadoc)
+        except DuplicateKeyError:
+            existing = await Data.find_one(
+                Data.session_path == d["session_path"], Data.status == "NORMAL"
+            )
+            if existing:
+                logger.warning(
+                    f"create_data duplicate session_path detected, return existing: {d['session_path']}"
+                )
+                return DataRead.model_validate(existing)
+            raise
 
     @staticmethod
     async def insert_data(data: DataCreate) -> DataRead:
@@ -732,8 +741,22 @@ class DataService:
         else:
             d["session_path"] = session_path
             datadoc = Data(**d)
-            await datadoc.insert()
-            return DataRead.model_validate(datadoc)
+            try:
+                await datadoc.insert()
+                return DataRead.model_validate(datadoc)
+            except DuplicateKeyError:
+                existing = await Data.find_one(
+                    Data.session_path == session_path, Data.status == "NORMAL"
+                )
+                if not existing:
+                    raise
+                for key, value in d.items():
+                    setattr(existing, key, value)
+                await existing.save()
+                logger.warning(
+                    f"insert_data duplicate session_path detected, merged into existing: {session_path}"
+                )
+                return DataRead.model_validate(existing)
 
     @staticmethod
     async def recompute_task_stats(

@@ -58,7 +58,11 @@ from app.core.rate_limit import limiter
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
-    logger.info("🚀 Application started successfully!")
+    logger.info(
+        "🚀 Application started successfully! debug={} skip_indexes={}",
+        settings.debug,
+        not settings.debug,
+    )
 
     client = AsyncIOMotorClient(settings.mongo_url, uuidRepresentation="standard")
     database = client.get_database()
