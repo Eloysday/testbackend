@@ -31,9 +31,8 @@ class TaskCreate(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
-    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    team_leader: Optional[PydanticObjectId] = Field(None, description="指派督导员")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
-
 
 
 class TaskRead(BaseModel):
@@ -116,9 +115,10 @@ class TaskRead(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
-    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    team_leader: Optional[str] = Field(None, description="督导员邮箱")
+    team_leader_name: Optional[str] = Field(None, description="督导员昵称")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
-    dispatch_status: str = Field(default="未下发", description="任务下发状态(未下发/已下发)")
+    dispatch_status: str = Field(default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)")
     material_confirmer_id: Optional[PydanticObjectId] = Field(None, description="物料确认人id")
     material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
 
@@ -191,6 +191,10 @@ class TaskUpdate(BaseModel):
     )
     assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+
+
+class AssignTeamLeaderRequest(BaseModel):
+    team_leader: PydanticObjectId = Field(..., description="督导员id")
 
 
 class TaskCloseRequest(BaseModel):

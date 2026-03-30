@@ -63,12 +63,15 @@ class UserService:
         kw: str = "",
         is_superuser: bool = False,
         tenant_id: PydanticObjectId = None,
+        is_team_leader: bool = None,
     ) -> PaginationModel[UserRead]:
         match_conditions: dict = {}
         if not is_superuser:
             match_conditions["is_superuser"] = False
         if tenant_id:
             match_conditions["tenant_id"] = tenant_id
+        if is_team_leader is not None:
+            match_conditions["is_team_leader"] = is_team_leader
         if kw.strip():
             match_conditions["$or"] = [
                 {"email": {"$regex": kw.strip(), "$options": "i"}},

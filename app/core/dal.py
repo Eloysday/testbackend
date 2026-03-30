@@ -31,13 +31,6 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
     else:
         # 无组织，不限
         pass
-    user_roles = getattr(current_user, "roles", []) or []
-    _manager_roles = {"manager", "manager_read", "delivery_manager", "supervisor"}
-    if _manager_roles & set(user_roles):
-        # 管理类角色可看整个组织数据，不受小组过滤限制
-        logger.info(f"[get_data_filter] manager role detected, skip team filter")
-        return filter_query
-
     team_id = getattr(current_user, "team_id", None)
     if team_id is not None:
         is_team_leader = getattr(current_user, "is_team_leader", False)
