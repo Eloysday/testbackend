@@ -2,6 +2,17 @@ from datetime import datetime, timezone
 from typing import Optional
 from beanie import Document, PydanticObjectId
 from pydantic import BaseModel, Field, field_validator
+from pymongo import IndexModel
+
+
+MANUAL_INDEXES = {
+    "uniq_normal_session_path": IndexModel(
+        [("session_path", 1)],
+        unique=True,
+        name="uniq_normal_session_path",
+        partialFilterExpression={"status": "NORMAL"},
+    )
+}
 
 
 class ArmData(BaseModel):
@@ -126,7 +137,6 @@ class Data(Document):
             "tenant_id",
             "created_at",
             "out_task_id",
-            "session_path",
             "task_type",
             [("tenant_id", 1), ("created_at", -1)],
             [("tenant_id", 1), ("collect_at", -1)],
