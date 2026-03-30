@@ -6,10 +6,10 @@ from pymongo import IndexModel
 
 
 MANUAL_INDEXES = {
-    "uniq_normal_session_path": IndexModel(
-        [("session_path", 1)],
+    "uniq_normal_tenant_session_path": IndexModel(
+        [("tenant_id", 1), ("session_path", 1)],
         unique=True,
-        name="uniq_normal_session_path",
+        name="uniq_normal_tenant_session_path",
         partialFilterExpression={"status": "NORMAL"},
     )
 }

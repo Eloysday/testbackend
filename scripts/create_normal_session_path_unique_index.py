@@ -14,7 +14,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://mongo:27017/lumos_fastumi_manager")
 DB_NAME = os.environ.get("MONGO_DB", "lumos_fastumi_manager")
-INDEX_NAME = "uniq_normal_session_path"
+INDEX_NAME = "uniq_normal_tenant_session_path"
 
 
 def index_model_to_kwargs(
@@ -33,16 +33,34 @@ def main() -> None:
 
     dup_pipeline = [
         {"$match": {"status": "NORMAL"}},
-        {"$group": {"_id": "$session_path", "count": {"$sum": 1}}},
-        {"$match": {"_id": {"$ne": None}, "count": {"$gt": 1}}},
-        {"$sort": {"count": -1, "_id": 1}},
+        {
+            "$group": {
+                "_id": {"tenant_id": "$tenant_id", "session_path": "$session_path"},
+                "count": {"$sum": 1},
+            }
+        },
+        {
+            "$match": {
+                "_id.session_path": {"$ne": None},
+                "_id.tenant_id": {"$ne": None},
+                "count": {"$gt": 1},
+            }
+        },
+        {"$sort": {"count": -1, "_id.tenant_id": 1, "_id.session_path": 1}},
         {"$limit": 20},
     ]
     duplicates = list(collection.aggregate(dup_pipeline, allowDiskUse=True))
     if duplicates:
-        print("仍存在 status=NORMAL 的重复 session_path，不能创建部分唯一索引。")
+        print(
+            "仍存在 status=NORMAL 的重复 tenant_id + session_path，不能创建部分唯一索引。"
+        )
         for item in duplicates:
-            print(f"  session_path={item['_id']} count={item['count']}")
+            print(
+                "  "
+                f"tenant_id={item['_id']['tenant_id']} "
+                f"session_path={item['_id']['session_path']} "
+                f"count={item['count']}"
+            )
         client.close()
         raise SystemExit(1)
 
@@ -55,7 +73,14 @@ def main() -> None:
 
     for idx in existing_indexes:
         key = idx.get("key", {})
-        if list(key.items()) == [("session_path", 1)] and idx["name"] != INDEX_NAME:
+        if (
+            list(key.items())
+            in (
+                [("session_path", 1)],
+                [("tenant_id", 1), ("session_path", 1)],
+            )
+            and idx["name"] != INDEX_NAME
+        ):
             print(f"删除旧 session_path 索引: {idx['name']}")
             collection.drop_index(idx["name"])
 

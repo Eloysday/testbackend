@@ -676,11 +676,14 @@ class DataService:
             return DataRead.model_validate(datadoc)
         except DuplicateKeyError:
             existing = await Data.find_one(
-                Data.session_path == d["session_path"], Data.status == "NORMAL"
+                Data.tenant_id == d["tenant_id"],
+                Data.session_path == d["session_path"],
+                Data.status == "NORMAL",
             )
             if existing:
                 logger.warning(
-                    f"create_data duplicate session_path detected, return existing: {d['session_path']}"
+                    f"create_data duplicate session_path detected, "
+                    f"tenant_id={d['tenant_id']} session_path={d['session_path']}"
                 )
                 return DataRead.model_validate(existing)
             raise
@@ -732,7 +735,9 @@ class DataService:
                 d["collect_at"] = dt_utc
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
-        existing = await Data.find_one(Data.session_path == session_path)
+        existing = await Data.find_one(
+            Data.tenant_id == d["tenant_id"], Data.session_path == session_path
+        )
         if existing:
             for key, value in d.items():
                 setattr(existing, key, value)
@@ -746,7 +751,9 @@ class DataService:
                 return DataRead.model_validate(datadoc)
             except DuplicateKeyError:
                 existing = await Data.find_one(
-                    Data.session_path == session_path, Data.status == "NORMAL"
+                    Data.tenant_id == d["tenant_id"],
+                    Data.session_path == session_path,
+                    Data.status == "NORMAL",
                 )
                 if not existing:
                     raise
@@ -754,7 +761,8 @@ class DataService:
                     setattr(existing, key, value)
                 await existing.save()
                 logger.warning(
-                    f"insert_data duplicate session_path detected, merged into existing: {session_path}"
+                    "insert_data duplicate session_path detected, "
+                    f"tenant_id={d['tenant_id']} merged into existing: {session_path}"
                 )
                 return DataRead.model_validate(existing)
 
