@@ -22,7 +22,7 @@ def start_scheduler():
     )
     scheduler.add_job(
         evaluate_dispatch_job,
-        trigger=CronTrigger(minute=0),
+        trigger=CronTrigger(minute="0,30"),
         id="evaluate_dispatch",
         name="Evaluate任务",
         replace_existing=True,
