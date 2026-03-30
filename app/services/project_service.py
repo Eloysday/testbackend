@@ -98,7 +98,7 @@ class ProjectService:
             await Project.find(filter_dict)
             .skip(size * (current - 1))
             .limit(size)
-            .sort([("created_at", 1)])
+            .sort([("created_at", -1)])
             .to_list()
         )
         items: List[ProjectRead] = [await ProjectService._to_read(doc) for doc in docs]
