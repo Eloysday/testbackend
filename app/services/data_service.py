@@ -652,6 +652,10 @@ class DataService:
                 logger.error(
                     f"Date not found in the expected format. {d['session_path']}"
                 )
+        if "collect_at" not in d:
+            dt_utc, _ = DataService._parse_datetime_from_path(d["session_path"])
+            if dt_utc:
+                d["collect_at"] = dt_utc
         existing = await Data.find_one(Data.session_path == d["session_path"])
         if existing:
             return DataRead.model_validate(existing)
@@ -904,7 +908,7 @@ class DataService:
             filter_dict["task_type"] = task_type
         if start_date:
             start_of_day, next_day_start = date_to_utc_range(start_date)
-            filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
+            filter_dict["collect_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
             filter_dict["user"] = email
         elif user_filter is not None:
@@ -914,19 +918,13 @@ class DataService:
         total = await Data.find(filter_dict).count()
 
         try:
-            pipeline = [
-                {"$match": filter_dict},
-                {
-                    "$addFields": {
-                        "id": "$_id",
-                        "sort_time": {"$ifNull": ["$collect_at", "$created_at"]},
-                    }
-                },
-                {"$sort": {"sort_time": -1, "created_at": -1}},
-                {"$skip": size * (current - 1)},
-                {"$limit": size},
-            ]
-            paginated_docs = await Data.aggregate(pipeline).to_list()
+            paginated_docs = (
+                await Data.find(filter_dict)
+                .sort([("collect_at", -1), ("created_at", -1)])
+                .skip(size * (current - 1))
+                .limit(size)
+                .to_list()
+            )
             items: List[DataRead] = [
                 DataRead.model_validate(doc) for doc in paginated_docs
             ]
