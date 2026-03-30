@@ -26,22 +26,6 @@ class TeamService:
                 detail=f"同一组织下已存在名为 '{data.name}' 的小组",
             )
 
-        member_ids = list(data.member_ids or [])
-        leader_id = data.leader_id
-
-        # 如果指定了督导员，确保督导员也在成员列表中
-        if leader_id and leader_id not in member_ids:
-            member_ids.insert(0, leader_id)
-
-        # 组织管理员不能属于任何小组
-        for uid in member_ids:
-            u = await User.get(uid)
-            if u and "manager" in (u.roles or []):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"组织管理员 {u.email} 不能加入小组",
-                )
-
         team = Team(
             name=data.name,
             tenant_id=data.tenant_id,
@@ -49,18 +33,6 @@ class TeamService:
             updated_at=datetime.now(timezone.utc),
         )
         await team.insert()
-
-        # 更新成员的 team_id
-        if member_ids:
-            await User.find({"_id": {"$in": member_ids}}).update_many(
-                {"$set": {"team_id": team.id, "is_team_leader": False}}
-            )
-
-        # 设置督导员标记
-        if leader_id:
-            await User.find_one(User.id == leader_id).update(
-                {"$set": {"is_team_leader": True}}
-            )
 
         return await TeamService._to_read(team)
 

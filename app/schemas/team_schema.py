@@ -7,10 +7,6 @@ from beanie import PydanticObjectId
 class TeamCreate(BaseModel):
     name: str = Field(..., description="小组名称", example="A组")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
-    leader_id: Optional[PydanticObjectId] = Field(None, description="督导员用户ID")
-    member_ids: Optional[List[PydanticObjectId]] = Field(
-        default_factory=list, description="组员用户ID列表"
-    )
 
 class TeamUpdate(BaseModel):
     name: Optional[str] = Field(None, description="小组名称")
