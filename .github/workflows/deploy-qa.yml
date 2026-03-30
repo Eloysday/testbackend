@@ -1,0 +1,60 @@
+name: Deploy Backend QA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop
+
+concurrency:
+  group: deploy-backend-qa
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: QA
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.ECS_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -p "${{ vars.ECS_PORT }}" "${{ secrets.ECS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Ensure deploy directory
+        run: |
+          ssh -p "${{ vars.ECS_PORT }}" "${{ vars.ECS_USER }}@${{ secrets.ECS_HOST }}" \
+            "mkdir -p '${{ vars.ECS_DEPLOY_PATH }}'"
+
+      - name: Sync backend code
+        run: |
+          rsync -az --delete \
+            --exclude ".git/" \
+            --exclude ".github/" \
+            --exclude ".env" \
+            --exclude ".env.*" \
+            --exclude ".ruff_cache/" \
+            --exclude "__pycache__/" \
+            --exclude "*.pyc" \
+            --exclude ".DS_Store" \
+            --exclude "app/logs/" \
+            --exclude "uploaded_videos/" \
+            --exclude "uploaded_images/" \
+            --exclude "delivery_downloads/" \
+            --exclude "web/" \
+            --exclude "go/" \
+            --exclude "collect/" \
+            -e "ssh -p ${{ vars.ECS_PORT }}" \
+            ./ "${{ vars.ECS_USER }}@${{ secrets.ECS_HOST }}:${{ vars.ECS_DEPLOY_PATH }}/"
+
+      - name: Deploy QA backend
+        run: |
+          ssh -p "${{ vars.ECS_PORT }}" "${{ vars.ECS_USER }}@${{ secrets.ECS_HOST }}" "
+            cd '${{ vars.ECS_DEPLOY_PATH }}' &&
+            docker compose -f compose.dev.yaml up -d --build
+          "
