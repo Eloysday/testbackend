@@ -6,7 +6,6 @@ from pathlib import Path
 
 from pymongo import MongoClient
 from pymongo.operations import IndexModel
-from app.models.data import MANUAL_INDEXES
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -27,6 +26,8 @@ def index_model_to_kwargs(
 
 
 def main() -> None:
+    from app.models.data import MANUAL_INDEXES
+
     client = MongoClient(MONGO_URL)
     collection = client[DB_NAME].data
 
