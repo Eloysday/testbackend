@@ -5,6 +5,7 @@ from app.models.task import (
     Task,
 )
 from app.models.project import Project
+from app.models.user import User
 from app.models.data import Data
 from app.models.sub_task import SubTask
 from app.schemas.response import PaginationModel
@@ -75,6 +76,14 @@ class TaskService:
             tag_names = [p.split("/")[-1] for p in tag_paths]
 
         task_data = task.model_dump(exclude_none=True)
+        supervisor_id = task_data.pop("assigned_supervisor_id", None)
+        team_leader = None
+        team_leader_name = None
+        if supervisor_id:
+            supervisor = await User.get(supervisor_id)
+            if supervisor:
+                team_leader = supervisor.email
+                team_leader_name = supervisor.nickname
         task_data.update(task_stats)
         task_data["status"] = TaskService._task_status(
             task.status,
@@ -87,6 +96,8 @@ class TaskService:
             project_name=project_name,
             tag_paths=tag_paths,
             tag_names=tag_names,
+            team_leader=team_leader,
+            team_leader_name=team_leader_name,
         )
 
     @staticmethod
@@ -101,6 +112,8 @@ class TaskService:
                     detail=f"任务ID '{task_data.out_task_id}' 已存在",
                 )
         task_dict = task_data.model_dump(exclude_none=True)
+        if "team_leader" in task_dict:
+            task_dict["assigned_supervisor_id"] = task_dict.pop("team_leader")
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
         t = Task(**task_dict)
@@ -299,8 +312,26 @@ class TaskService:
                     }
                 }
             },
+            {
+                "$lookup": {
+                    "from": "user",
+                    "localField": "assigned_supervisor_id",
+                    "foreignField": "_id",
+                    "as": "supervisor_info",
+                }
+            },
+            {
+                "$addFields": {
+                    "team_leader": {
+                        "$ifNull": [{"$arrayElemAt": ["$supervisor_info.email", 0]}, None]
+                    },
+                    "team_leader_name": {
+                        "$ifNull": [{"$arrayElemAt": ["$supervisor_info.nickname", 0]}, None]
+                    },
+                }
+            },
             {"$set": {"id": "$_id"}},
-            {"$unset": ["project_info", "scene_info", "_id"]},
+            {"$unset": ["project_info", "scene_info", "supervisor_info", "assigned_supervisor_id", "_id"]},
             {"$sort": {"group_id": 1, "created_at": -1}},
             {
                 "$group": {
@@ -483,8 +514,6 @@ class TaskService:
     async def dispatch_task(
         task_id: PydanticObjectId,
         current_user_id: PydanticObjectId,
-        assigned_supervisor_id: PydanticObjectId = None,
-        deadline=None,
     ) -> Optional[TaskRead]:
         task = await Task.get(task_id)
         if not task:
@@ -492,22 +521,38 @@ class TaskService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="任务不存在",
             )
-        if task.dispatch_status == "已下发":
+        if task.dispatch_status == "dispatched":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="任务已下发，不可重复下发",
             )
-        update_data = {
-            "dispatch_status": "已下发",
+        await task.set({
+            "dispatch_status": "dispatched",
             "material_confirmer_id": current_user_id,
             "material_confirm_time": datetime.utcnow(),
             "updated_at": datetime.utcnow(),
-        }
-        if assigned_supervisor_id is not None:
-            update_data["assigned_supervisor_id"] = assigned_supervisor_id
-        if deadline is not None:
-            update_data["deadline"] = deadline
-        await task.set(update_data)
+        })
+        task = await Task.get(task.id)
+        return await TaskService._to_task_read(task)
+
+    @staticmethod
+    async def assign_team_leader(
+        task_id: PydanticObjectId,
+        team_leader_id: PydanticObjectId,
+    ) -> TaskRead:
+        task = await Task.get(task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="任务不存在",
+            )
+        supervisor = await User.get(team_leader_id)
+        if not supervisor:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="督导员不存在",
+            )
+        await task.set({"assigned_supervisor_id": team_leader_id, "updated_at": datetime.utcnow()})
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
 

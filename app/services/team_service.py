@@ -255,7 +255,7 @@ class TeamService:
     @staticmethod
     async def _to_read(team: Team, include_members: bool = False) -> TeamRead:
         # 通过 User 表反查成员和督导员
-        member_users = await User.find({"team_id": team.id}).to_list()
+        member_users = await User.find({"team_id": team.id, "tenant_id": team.tenant_id}).to_list()
         leader = next((u for u in member_users if u.is_team_leader), None)
 
         leader_id = leader.id if leader else None

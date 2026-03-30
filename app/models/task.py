@@ -65,7 +65,7 @@ class Task(Document):
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
     assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
-    dispatch_status: str = Field(default="未下发", description="任务下发状态(未下发/已下发)")
+    dispatch_status: str = Field(default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)")
     material_confirmer_id: Optional[PydanticObjectId] = Field(None, description="物料确认人id")
     material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
 

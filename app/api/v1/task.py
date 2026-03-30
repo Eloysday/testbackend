@@ -10,6 +10,7 @@ from fastapi import (
 )
 from typing import Optional
 from app.schemas.task_schema import (
+    AssignTeamLeaderRequest,
     TaskCreate,
     TaskRead,
     TaskUpdate,
@@ -89,20 +90,39 @@ async def dispatch_task(
         description="任务id",
         example="64b2f9a8d65f9a0012345678",
     ),
-    assigned_supervisor_id: Optional[PydanticObjectId] = Body(None, description="指派督导员id"),
-    deadline: Optional[str] = Body(None, description="截止日期(年月日, 格式: YYYY-MM-DD)"),
     user=Depends(require_permissions("task:update")),
 ):
     try:
-        from datetime import date as date_type
-        parsed_deadline = None
-        if deadline:
-            parsed_deadline = date_type.fromisoformat(deadline)
         task = await TaskService.dispatch_task(
             task_id=task_id,
             current_user_id=user.id,
-            assigned_supervisor_id=assigned_supervisor_id,
-            deadline=parsed_deadline,
+        )
+        return ResponseModel.ok(task)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/assign_team_leader/{task_id}",
+    summary="指派督导员",
+    description="为任务指派督导员。权限要求：`task:update`",
+    response_model=ResponseModel[TaskRead],
+)
+async def assign_team_leader(
+    task_id: PydanticObjectId = Path(
+        ...,
+        description="任务id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    data: AssignTeamLeaderRequest = Body(...),
+    user=Depends(require_permissions("task:update")),
+):
+    try:
+        task = await TaskService.assign_team_leader(
+            task_id=task_id,
+            team_leader_id=data.team_leader,
         )
         return ResponseModel.ok(task)
     except HTTPException as e:
@@ -168,7 +188,7 @@ async def list_tasks(
     complete: bool = Query(None, description="是否已完成", example=True),
     task_type: str = Query(None, description="任务类型", example="PRO"),
     assigned_supervisor_id: Optional[PydanticObjectId] = Query(None, description="指派督导员id，用于督导员查看分配给自己的任务"),
-    dispatch_status: Optional[str] = Query(None, description="下发状态(未下发/已下发)"),
+    dispatch_status: Optional[str] = Query(None, description="下发状态(not_dispatched/dispatched)"),
     tag_ids: Optional[list[PydanticObjectId]] = Query(
         None, description="标签ID(支持多值)"
     ),
