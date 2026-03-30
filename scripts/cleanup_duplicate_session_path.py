@@ -56,31 +56,42 @@ def main() -> None:
     pipeline = [
         {
             "$group": {
-                "_id": "$session_path",
+                "_id": {
+                    "tenant_id": "$tenant_id",
+                    "session_path": "$session_path",
+                },
                 "count": {"$sum": 1},
             }
         },
-        {"$match": {"_id": {"$ne": None}, "count": {"$gt": 1}}},
-        {"$sort": {"count": -1, "_id": 1}},
+        {
+            "$match": {
+                "_id.session_path": {"$ne": None},
+                "_id.tenant_id": {"$ne": None},
+                "count": {"$gt": 1},
+            }
+        },
+        {"$sort": {"count": -1, "_id.tenant_id": 1, "_id.session_path": 1}},
     ]
     if LIMIT_GROUPS > 0:
         pipeline.append({"$limit": LIMIT_GROUPS})
 
     duplicate_groups = list(collection.aggregate(pipeline, allowDiskUse=True))
 
-    print(f"命中重复 session_path 组数: {len(duplicate_groups)}")
+    print(f"命中重复 tenant_id + session_path 组数: {len(duplicate_groups)}")
     print(f"DRY_RUN={DRY_RUN}")
 
     deleted_docs = 0
     handled_groups = 0
 
     for idx, group in enumerate(duplicate_groups, start=1):
-        session_path = group["_id"]
+        tenant_id = group["_id"]["tenant_id"]
+        session_path = group["_id"]["session_path"]
         docs = list(
             collection.find(
-                {"session_path": session_path},
+                {"tenant_id": tenant_id, "session_path": session_path},
                 {
                     "_id": 1,
+                    "tenant_id": 1,
                     "status": 1,
                     "session_path": 1,
                     "baseline0": 1,
@@ -99,7 +110,7 @@ def main() -> None:
         keep_doc = sorted_docs[0]
         delete_docs = sorted_docs[1:]
 
-        print(f"\n[{idx}] session_path={session_path}")
+        print(f"\n[{idx}] tenant_id={tenant_id} session_path={session_path}")
         print(
             f"  KEEP   id={keep_doc['_id']} status={keep_doc.get('status')} "
             f"baseline0={keep_doc.get('baseline0')} baseline1={keep_doc.get('baseline1')} "
