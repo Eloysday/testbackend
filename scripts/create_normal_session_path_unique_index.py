@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 
 from pymongo import MongoClient
 from pymongo.operations import IndexModel
-
 from app.models.data import MANUAL_INDEXES
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://mongo:27017/lumos_fastumi_manager")
 DB_NAME = os.environ.get("MONGO_DB", "lumos_fastumi_manager")
