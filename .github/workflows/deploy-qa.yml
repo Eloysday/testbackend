@@ -52,6 +52,13 @@ jobs:
             -e "ssh -p ${{ vars.ECS_PORT }}" \
             ./ "${{ vars.ECS_USER }}@${{ secrets.ECS_HOST }}:${{ vars.ECS_DEPLOY_PATH }}/"
 
+      - name: Write deployed version
+        run: |
+          ssh -p "${{ vars.ECS_PORT }}" "${{ vars.ECS_USER }}@${{ secrets.ECS_HOST }}" "
+            printf '%s\n' '${{ github.sha }}' > '${{ vars.ECS_DEPLOY_PATH }}/DEPLOYED_SHA' &&
+            printf '%s\n' '{\"sha\":\"${{ github.sha }}\",\"ref\":\"${{ github.ref }}\",\"actor\":\"${{ github.actor }}\",\"run_id\":\"${{ github.run_id }}\",\"run_number\":\"${{ github.run_number }}\"}' > '${{ vars.ECS_DEPLOY_PATH }}/DEPLOYED_INFO.json'
+          "
+
       - name: Deploy QA backend
         run: |
           ssh -p "${{ vars.ECS_PORT }}" "${{ vars.ECS_USER }}@${{ secrets.ECS_HOST }}" "
