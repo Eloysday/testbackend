@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, date
 from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
@@ -31,6 +31,9 @@ class TaskCreate(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
+    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+
 
 
 class TaskRead(BaseModel):
@@ -113,6 +116,11 @@ class TaskRead(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
+    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+    dispatch_status: str = Field(default="未下发", description="任务下发状态(未下发/已下发)")
+    material_confirmer_id: Optional[PydanticObjectId] = Field(None, description="物料确认人id")
+    material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
 
 
 class TaskTinyOut(BaseModel):
@@ -181,6 +189,8 @@ class TaskUpdate(BaseModel):
     data_source: Optional[str] = Field(
         None, description="数据来源(data_factory/in_the_wild)"
     )
+    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    deadline: Optional[date] = Field(None, description="截止日期(年月日)")
 
 
 class TaskCloseRequest(BaseModel):

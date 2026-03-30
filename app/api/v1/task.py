@@ -77,6 +77,40 @@ async def translate(query: str = Body(..., embed=True)):
     return ResponseModel.ok(r)
 
 
+@router.put(
+    "/dispatch/{task_id}",
+    summary="下发任务",
+    description="生产主管下发任务.权限要求：`task:update`",
+    response_model=ResponseModel[TaskRead],
+)
+async def dispatch_task(
+    task_id: PydanticObjectId = Path(
+        ...,
+        description="任务id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    assigned_supervisor_id: Optional[PydanticObjectId] = Body(None, description="指派督导员id"),
+    deadline: Optional[str] = Body(None, description="截止日期(年月日, 格式: YYYY-MM-DD)"),
+    user=Depends(require_permissions("task:update")),
+):
+    try:
+        from datetime import date as date_type
+        parsed_deadline = None
+        if deadline:
+            parsed_deadline = date_type.fromisoformat(deadline)
+        task = await TaskService.dispatch_task(
+            task_id=task_id,
+            current_user_id=user.id,
+            assigned_supervisor_id=assigned_supervisor_id,
+            deadline=parsed_deadline,
+        )
+        return ResponseModel.ok(task)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
 @router.get(
     "/check_out_task_id",
     summary="检查taskid是否可用",
@@ -133,6 +167,8 @@ async def list_tasks(
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
     task_type: str = Query(None, description="任务类型", example="PRO"),
+    assigned_supervisor_id: Optional[PydanticObjectId] = Query(None, description="指派督导员id，用于督导员查看分配给自己的任务"),
+    dispatch_status: Optional[str] = Query(None, description="下发状态(未下发/已下发)"),
     tag_ids: Optional[list[PydanticObjectId]] = Query(
         None, description="标签ID(支持多值)"
     ),
@@ -156,6 +192,8 @@ async def list_tasks(
             task_type=task_type,
             tag_ids=tag_ids,
             include_tag_detail=include_tag_detail,
+            assigned_supervisor_id=assigned_supervisor_id,
+            dispatch_status=dispatch_status,
         )
         return ResponseModel.ok(data)
     except Exception as e:
