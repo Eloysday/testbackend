@@ -11,7 +11,12 @@ MANUAL_INDEXES = {
         unique=True,
         name="uniq_normal_tenant_session_path",
         partialFilterExpression={"status": "NORMAL"},
-    )
+    ),
+    "idx_normal_tenant_collect_created_at": IndexModel(
+        [("tenant_id", 1), ("collect_at", -1), ("created_at", -1)],
+        name="idx_normal_tenant_collect_created_at",
+        partialFilterExpression={"status": "NORMAL"},
+    ),
 }
 
 
