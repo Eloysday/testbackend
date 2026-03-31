@@ -109,6 +109,11 @@ async def list_sub_tasks(
         description="日期",
         example="2026-01-22",
     ),
+    task_id: PydanticObjectId = Query(
+        None,
+        description="任务id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
     project_id: PydanticObjectId = Query(
         None,
         description="项目id",
@@ -139,6 +144,7 @@ async def list_sub_tasks(
         data = await SubTaskService.list_sub_tasks_detail(
             tenant_id=tenant_id,
             start_date=start_date,
+            task_id=task_id,
             project_id=project_id,
             task_type=task_type,
             priority=priority,
