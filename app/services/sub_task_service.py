@@ -105,6 +105,7 @@ class SubTaskService:
     async def list_sub_tasks_detail(
         tenant_id: PydanticObjectId,
         start_date: date,
+        task_id: Optional[PydanticObjectId] = None,
         project_id: Optional[PydanticObjectId] = None,
         task_type: Optional[str] = None,
         priority: Optional[int] = None,
@@ -120,6 +121,8 @@ class SubTaskService:
             "status": {"$ne": "DELETE"},
             "tenant_id": tenant_id,
         }
+        if task_id is not None:
+            match_conditions["task_id"] = task_id
         if subtask_tag_ids is not None:
             match_conditions["tag_ids"] = {"$in": subtask_tag_ids}
         if user_filter is not None:
