@@ -138,10 +138,6 @@ async def login_with_profile(
             if role:
                 permissions.extend(role.permissions)
         permissions = list(set(permissions))
-        if getattr(user, "is_team_leader", False):
-            for p in ["team:list", "team:read"]:
-                if p not in permissions:
-                    permissions.append(p)
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
@@ -216,10 +212,6 @@ async def refresh_token(
             if role:
                 permissions.extend(role.permissions)
         permissions = list(set(permissions))
-        if getattr(user, "is_team_leader", False):
-            for p in ["team:list", "team:read"]:
-                if p not in permissions:
-                    permissions.append(p)
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
