@@ -60,6 +60,14 @@
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
 | `evaluate_status_query` | `string[]` | 否 | 评估结果筛选。底层匹配 `data.evaluate_status`，可选值 `PASS`、`FAIL`、`UNKNOW` |
+| `export_target` | `object` | 否 | 调用方自定义导出结果文件存放位置。包含目标桶名 `bucket` 和对象路径 `object_key`。不传时，服务端按默认规则生成导出路径 |
+
+### `export_target` 子字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `bucket` | `string` | 是 | 结果文件目标桶名 |
+| `object_key` | `string` | 是 | 结果文件对象路径。建议以 `.jsonl` 结尾；服务端会自动去掉开头多余的 `/` |
 
 ### `urdf_evaluation` 子字段说明
 
@@ -78,7 +86,11 @@
   "project_distribution": ["FastUMI工厂项目A"],
   "data_source_query": ["data_factory"],
   "scene_type_query": ["O"],
-  "evaluate_status_query": ["PASS"]
+  "evaluate_status_query": ["PASS"],
+  "export_target": {
+    "bucket": "onestar-tos-vla",
+    "object_key": "custom_exports/20260331/query_public_result.jsonl"
+  }
 }
 ```
 
@@ -127,6 +139,12 @@
 | `download_url` | 结果文件下载地址。只有在对象存储或 CDN 配置可生成对外访问地址时才有值 |
 | `file_format` | 当前固定为 `jsonl` |
 | `message` | 当前阶段提示信息，便于调用方展示给用户 |
+
+### `export_target` 使用说明
+
+- 不传 `export_target` 时，服务端沿用原有默认导出路径生成规则
+- 传了 `export_target` 后，结果文件会上传到指定的 `bucket + object_key`
+- 如果自定义桶名不是系统默认分发桶，且 CDN 仅绑定默认分发桶，则返回的 `download_url` 可能会退化为对象存储公网地址
 
 ## 2. 查询导出状态
 
