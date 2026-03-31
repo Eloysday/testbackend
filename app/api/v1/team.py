@@ -8,6 +8,7 @@ from app.schemas.team_schema import (
     TeamMemberAction,
     SetLeaderRequest,
 )
+from app.schemas.user_schema import UserCandidateRead
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.team_service import TeamService
 from app.core.permissions import require_permissions
@@ -59,17 +60,41 @@ async def list_teams(
             team_id = getattr(user, "team_id", None)
             if team_id:
                 team = await TeamService.get_team(team_id, tenant_id)
-                items = [team] if team else []
+                if team and (not kw.strip() or kw.strip().lower() in team.name.lower()):
+                    items = [team]
+                else:
+                    items = []
                 return ResponseModel.ok(
-                    PaginationModel(total=len(items), current=1, size=size, items=items)
+                    PaginationModel(total=len(items), current=current, size=size, items=items)
                 )
             return ResponseModel.ok(
-                PaginationModel(total=0, current=1, size=size, items=[])
+                PaginationModel(total=0, current=current, size=size, items=[])
             )
         data = await TeamService.list_teams(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/candidate-members",
+    summary="搜索可选组员",
+    description="按关键字搜索当前组织内可加入小组的用户（远程搜索）。权限要求：`team:update`",
+    response_model=ResponseModel[list[UserCandidateRead]],
+    dependencies=[Depends(require_permissions("team:update"))],
+)
+async def search_candidate_members(
+    kw: str = Query("", description="关键字，模糊匹配邮箱或昵称"),
+    size: int = Query(20, ge=1, le=50, description="返回条数上限"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        items = await TeamService.search_candidate_members(
+            tenant_id=tenant_id, kw=kw, size=size
+        )
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

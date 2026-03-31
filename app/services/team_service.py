@@ -11,6 +11,7 @@ from app.schemas.team_schema import (
     TeamRead,
     TeamMemberInfo,
 )
+from app.schemas.user_schema import UserCandidateRead
 from app.schemas.response import PaginationModel
 
 
@@ -60,7 +61,7 @@ class TeamService:
         if data.leader_id is not None:
             # 新督导员必须是现有成员（通过 User.team_id 反查）
             new_leader = await User.find_one(
-                User.id == data.leader_id, {"team_id": team_id}
+                User.id == data.leader_id, {"team_id": team_id, "tenant_id": tenant_id}
             )
             if not new_leader:
                 raise HTTPException(
@@ -116,6 +117,11 @@ class TeamService:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"用户 {uid} 不存在",
+                )
+            if user.tenant_id != team.tenant_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"用户 {user.email} 不属于该组织，无法加入小组",
                 )
             if "manager" in (user.roles or []):
                 raise HTTPException(
@@ -184,7 +190,7 @@ class TeamService:
 
         # 新督导员必须是成员（通过 User.team_id 反查）
         new_leader = await User.find_one(
-            User.id == leader_id, {"team_id": team_id}
+            User.id == leader_id, {"team_id": team_id, "tenant_id": tenant_id}
         )
         if not new_leader:
             raise HTTPException(
@@ -245,6 +251,40 @@ class TeamService:
             items.append(await TeamService._to_read(team, include_members=True))
 
         return PaginationModel(total=total, current=current, size=size, items=items)
+
+    @staticmethod
+    async def search_candidate_members(
+        tenant_id: PydanticObjectId,
+        kw: str = "",
+        size: int = 20,
+    ) -> List[UserCandidateRead]:
+        match_conditions: dict = {
+            "tenant_id": tenant_id,
+            "is_superuser": False,
+            "is_active": True,
+            "roles": {"$nin": ["manager", "supervisor"]},
+            "team_id": None,
+        }
+        if kw.strip():
+            match_conditions["$or"] = [
+                {"email": {"$regex": kw.strip(), "$options": "i"}},
+                {"nickname": {"$regex": kw.strip(), "$options": "i"}},
+            ]
+        users = (
+            await User.find(match_conditions)
+            .sort(User.email)
+            .limit(size)
+            .to_list()
+        )
+        return [
+            UserCandidateRead(
+                id=u.id,
+                email=u.email,
+                nickname=u.nickname,
+                roles=u.roles or [],
+            )
+            for u in users
+        ]
 
     @staticmethod
     async def get_team_member_emails(team_id: PydanticObjectId) -> List[str]:

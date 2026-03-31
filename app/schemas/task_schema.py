@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
 from beanie import PydanticObjectId
 from app.models.task import DeviceType
 from app.schemas.user_schema import UserRead
@@ -205,7 +205,7 @@ class TaskUpdate(BaseModel):
 
 
 class AssignTeamLeaderRequest(BaseModel):
-    team_leader: PydanticObjectId = Field(..., description="督导员id")
+    team_leader: EmailStr = Field(..., description="督导员邮箱")
 
 
 class TaskCloseRequest(BaseModel):
