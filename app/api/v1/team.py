@@ -79,6 +79,27 @@ async def list_teams(
 
 
 @router.get(
+    "/candidate-members",
+    summary="搜索可选组员",
+    description="按关键字搜索当前组织内可加入小组的用户（远程搜索）。权限要求：`team:update`",
+    response_model=ResponseModel[list[UserCandidateRead]],
+    dependencies=[Depends(require_permissions("team:update"))],
+)
+async def search_candidate_members(
+    kw: str = Query("", description="关键字，模糊匹配邮箱或昵称"),
+    size: int = Query(20, ge=1, le=50, description="返回条数上限"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        items = await TeamService.search_candidate_members(
+            tenant_id=tenant_id, kw=kw, size=size
+        )
+        return ResponseModel.ok(items)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
     "/{team_id}",
     summary="小组详情",
     description="获取小组详情。权限要求：`team:read`",
@@ -140,27 +161,6 @@ async def delete_team(
         return ResponseModel.ok()
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
-
-
-@router.get(
-    "/candidate-members",
-    summary="搜索可选组员",
-    description="按关键字搜索当前组织内可加入小组的用户（远程搜索）。权限要求：`team:update`",
-    response_model=ResponseModel[list[UserCandidateRead]],
-    dependencies=[Depends(require_permissions("team:update"))],
-)
-async def search_candidate_members(
-    kw: str = Query("", description="关键字，模糊匹配邮箱或昵称"),
-    size: int = Query(20, ge=1, le=50, description="返回条数上限"),
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
-):
-    try:
-        items = await TeamService.search_candidate_members(
-            tenant_id=tenant_id, kw=kw, size=size
-        )
-        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 
