@@ -840,7 +840,9 @@ class DataService:
         background_tasks: BackgroundTasks,
     ) -> DataQueryExportTaskAcceptedResponse:
         tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
-        export_target = build_public_query_export_target(tos_config)
+        export_target = build_public_query_export_target(
+            tos_config, params.export_target
+        )
         record = PublicQueryExportRecord(
             tenant_id=tenant_id,
             query_params=params.model_dump(exclude_none=True),

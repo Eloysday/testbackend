@@ -14,7 +14,10 @@ import traceback
 from app.core.logging_config import logger
 import asyncio
 from tos.enum import HttpMethodType
-from app.schemas.data_query_schema import DataQueryExportTaskAcceptedResponse
+from app.schemas.data_query_schema import (
+    DataQueryExportTaskAcceptedResponse,
+    DataQueryExportTargetRequest,
+)
 from app.schemas.tos_config_schema import TOSConfigSecretResolved
 
 LOCAL_WORK_DIR = Path("/data/delivery")
@@ -1072,27 +1075,37 @@ async def tos_transcode_hand_videos_async(
 
 def build_public_query_export_target(
     tos_config: TOSConfigSecretResolved,
+    export_target: Optional[DataQueryExportTargetRequest] = None,
 ) -> DataQueryExportTaskAcceptedResponse:
-    now = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    day = time.strftime("%Y%m%d", time.gmtime())
-    object_key = (
-        f"{tos_config.tos_dis_bucket_prefix.strip('/')}/query_public_exports/"
-        f"{day}/query_public_{now}_{uuid.uuid4().hex}.jsonl"
-    )
+    if export_target:
+        bucket = export_target.bucket.strip()
+        object_key = export_target.object_key.strip().lstrip("/")
+        if not bucket:
+            raise ValueError("export_target.bucket 不能为空")
+        if not object_key:
+            raise ValueError("export_target.object_key 不能为空")
+    else:
+        now = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        day = time.strftime("%Y%m%d", time.gmtime())
+        bucket = tos_config.tos_dis_bucket
+        object_key = (
+            f"{tos_config.tos_dis_bucket_prefix.strip('/')}/query_public_exports/"
+            f"{day}/query_public_{now}_{uuid.uuid4().hex}.jsonl"
+        )
+
     download_url = None
-    if tos_config.tos_cdn:
+    if tos_config.tos_cdn and bucket == tos_config.tos_dis_bucket:
         download_url = f"{tos_config.tos_cdn.rstrip('/')}/{object_key}"
     elif tos_config.tos_endpoint_public:
         download_url = (
-            f"{tos_config.tos_endpoint_public.rstrip('/')}/"
-            f"{tos_config.tos_dis_bucket}/{object_key}"
+            f"{tos_config.tos_endpoint_public.rstrip('/')}/{bucket}/{object_key}"
         )
     return DataQueryExportTaskAcceptedResponse(
         record_id="",
         status="PENDING",
-        bucket=tos_config.tos_dis_bucket,
+        bucket=bucket,
         object_key=object_key,
-        tos_uri=f"tos://{tos_config.tos_dis_bucket}/{object_key}",
+        tos_uri=f"tos://{bucket}/{object_key}",
         download_url=download_url,
         file_format="jsonl",
         message="导出任务已受理，请稍后前往返回地址下载结果文件",
