@@ -42,6 +42,7 @@ from app.api.v1 import (
     tag,
     tos_config,
     team,
+    download,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -137,6 +138,7 @@ app.include_router(delivery.router, prefix="/api/v1")
 app.include_router(tag.router, prefix="/api/v1")
 app.include_router(tos_config.router, prefix="/api/v1")
 app.include_router(team.router, prefix="/api/v1")
+app.include_router(download.router, prefix="/api/v1")
 
 video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")
