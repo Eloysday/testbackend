@@ -35,6 +35,29 @@ class TaskService:
         return "UNCOMPLETE" if pass_count < data_count else "COMPLETE"
 
     @staticmethod
+    async def _aggregate_subtask_target_sums(
+        task_ids: List[PydanticObjectId],
+    ) -> dict[PydanticObjectId, int]:
+        if not task_ids:
+            return {}
+        pipeline = [
+            {
+                "$match": {
+                    "task_id": {"$in": task_ids},
+                    "status": {"$ne": "DELETE"},
+                }
+            },
+            {
+                "$group": {
+                    "_id": "$task_id",
+                    "scheduled_count": {"$sum": {"$ifNull": ["$data_count", 0]}},
+                }
+            },
+        ]
+        rows = await SubTask.aggregate(pipeline).to_list()
+        return {row["_id"]: row["scheduled_count"] for row in rows}
+
+    @staticmethod
     async def out_task_id_is_exist(
         out_task_id: str, tenant_id: PydanticObjectId
     ) -> bool:
@@ -323,15 +346,29 @@ class TaskService:
             {
                 "$addFields": {
                     "team_leader": {
-                        "$ifNull": [{"$arrayElemAt": ["$supervisor_info.email", 0]}, None]
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$supervisor_info.email", 0]},
+                            None,
+                        ]
                     },
                     "team_leader_name": {
-                        "$ifNull": [{"$arrayElemAt": ["$supervisor_info.nickname", 0]}, None]
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$supervisor_info.nickname", 0]},
+                            None,
+                        ]
                     },
                 }
             },
             {"$set": {"id": "$_id"}},
-            {"$unset": ["project_info", "scene_info", "supervisor_info", "assigned_supervisor_id", "_id"]},
+            {
+                "$unset": [
+                    "project_info",
+                    "scene_info",
+                    "supervisor_info",
+                    "assigned_supervisor_id",
+                    "_id",
+                ]
+            },
             {"$sort": {"group_id": 1, "created_at": -1}},
             {
                 "$group": {
@@ -345,6 +382,9 @@ class TaskService:
             {"$replaceRoot": {"newRoot": "$docs"}},
         ]
         docs = await Task.aggregate(pipeline).to_list()
+        subtask_target_sum_map = await TaskService._aggregate_subtask_target_sums(
+            [doc["id"] for doc in docs]
+        )
         stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id,
             [doc["id"] for doc in docs],
@@ -353,6 +393,8 @@ class TaskService:
         for doc in docs:
             stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
             doc.update(stats)
+            scheduled_count = subtask_target_sum_map.get(doc["id"], 0)
+            doc["unscheduled_count"] = max(0, doc["data_count"] - scheduled_count)
             doc["status"] = TaskService._task_status(
                 doc["status"], doc["data_count"], doc["current_pass_data_count"]
             )
@@ -526,12 +568,14 @@ class TaskService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="任务已下发，不可重复下发",
             )
-        await task.set({
-            "dispatch_status": "dispatched",
-            "material_confirmer_id": current_user_id,
-            "material_confirm_time": datetime.utcnow(),
-            "updated_at": datetime.utcnow(),
-        })
+        await task.set(
+            {
+                "dispatch_status": "dispatched",
+                "material_confirmer_id": current_user_id,
+                "material_confirm_time": datetime.utcnow(),
+                "updated_at": datetime.utcnow(),
+            }
+        )
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
 
@@ -552,7 +596,9 @@ class TaskService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="督导员不存在",
             )
-        await task.set({"assigned_supervisor_id": team_leader_id, "updated_at": datetime.utcnow()})
+        await task.set(
+            {"assigned_supervisor_id": team_leader_id, "updated_at": datetime.utcnow()}
+        )
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
 
