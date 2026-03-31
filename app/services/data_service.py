@@ -1257,7 +1257,7 @@ class DataService:
         out_task_id: Optional[str] = None,
         user_filter=None,
     ) -> PaginationModel[DataRead]:
-        filter_dict: dict = {"status": {"$ne": "DELETE"}}
+        filter_dict: dict = {"status": "NORMAL"}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
         if out_task_id:
@@ -1280,7 +1280,6 @@ class DataService:
         elif user_filter is not None:
             filter_dict["user"] = user_filter
 
-        logger.info(f"[list_data] filter_dict={filter_dict}")
         total = await Data.find(filter_dict).count()
 
         try:
