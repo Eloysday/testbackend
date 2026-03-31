@@ -66,6 +66,18 @@ class DataService:
                     detail="无权访问该数据",
                 )
 
+    def _extract_session_path_date(session_path: Optional[str]) -> Optional[str]:
+        if not session_path:
+            return None
+        parts = session_path.split("/")
+        if len(parts) < 2:
+            return None
+        session_date = parts[1].strip()
+        if re.fullmatch(r"\d{8}", session_date):
+            return session_date
+        return None
+
+    @staticmethod
     async def get_public_query_export_record(
         record_id: PydanticObjectId,
     ) -> PublicQueryExportRecordRead:
@@ -900,6 +912,7 @@ class DataService:
         lease_expire_at: Optional[datetime] = None
         binding_lease_expire_at: Optional[datetime] = None
         claimed_task_ids: set[PydanticObjectId] = set()
+        selected_session_date: Optional[str] = None
 
         for _ in range(5):
             remaining = target_limit - len(claimed_docs)
@@ -938,6 +951,15 @@ class DataService:
                 if affinity_candidates:
                     seen_ids = {item.id for item in selected_candidates}
                     for item in affinity_candidates:
+                        item_session_date = DataService._extract_session_path_date(
+                            item.session_path
+                        )
+                        if item_session_date is None:
+                            continue
+                        if selected_session_date is None:
+                            selected_session_date = item_session_date
+                        if item_session_date != selected_session_date:
+                            continue
                         if item.id in seen_ids:
                             continue
                         selected_candidates.append(item)
