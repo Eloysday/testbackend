@@ -76,6 +76,11 @@ class TaskRead(BaseModel):
         None, description="设备类型", example="Portable"
     )
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")
+    unscheduled_count: int = Field(
+        default=0,
+        description="未排期数量=任务总目标-排期目标总和",
+        example="120",
+    )
     current_data_count: int = Field(..., description="已采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
@@ -118,8 +123,12 @@ class TaskRead(BaseModel):
     team_leader: Optional[str] = Field(None, description="督导员邮箱")
     team_leader_name: Optional[str] = Field(None, description="督导员昵称")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
-    dispatch_status: str = Field(default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)")
-    material_confirmer_id: Optional[PydanticObjectId] = Field(None, description="物料确认人id")
+    dispatch_status: str = Field(
+        default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)"
+    )
+    material_confirmer_id: Optional[PydanticObjectId] = Field(
+        None, description="物料确认人id"
+    )
     material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
 
 
@@ -189,7 +198,9 @@ class TaskUpdate(BaseModel):
     data_source: Optional[str] = Field(
         None, description="数据来源(data_factory/in_the_wild)"
     )
-    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    assigned_supervisor_id: Optional[PydanticObjectId] = Field(
+        None, description="指派督导员id"
+    )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
 
 

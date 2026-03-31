@@ -42,6 +42,15 @@ class ProjectRead(BaseModel):
     delivery_owner_names: List[str] = Field(
         default_factory=list, description="项目交付主管昵称列表"
     )
+    task_target_total: int = Field(
+        default=0, description="项目下所有任务目标总和", example=1000
+    )
+    current_pass_data_count: int = Field(
+        default=0, description="项目数据及时通过数", example=600
+    )
+    completion_progress: float = Field(
+        default=0, description="项目完成进度百分比", example=60.0
+    )
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
