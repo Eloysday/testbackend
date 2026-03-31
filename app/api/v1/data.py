@@ -7,7 +7,14 @@ from fastapi import (
     Body,
     BackgroundTasks,
 )
-from app.schemas.data_schema import DataCreate, DataRead, DataUpdate, DataEvaluateUpdate
+from app.schemas.data_schema import (
+    DataCreate,
+    DataRead,
+    DataUpdate,
+    DataEvaluateUpdate,
+    EvaluateDispatchPullRequest,
+    EvaluateDispatchPullResponse,
+)
 from app.schemas.data_query_schema import (
     DataQueryRequest,
     DataQueryExportTaskAcceptedResponse,
@@ -293,6 +300,30 @@ async def update_evaluate_data(
     try:
         data = await DataService.update_evaluate_data(data)
         return ResponseModel.ok(data)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/evaluate_dispatch_pull",
+    summary="评估机主动拉取待离线评估数据",
+    description="按时间顺序主动领取待离线评估数据，单次最多返回500条。",
+    response_model=ResponseModel[EvaluateDispatchPullResponse],
+)
+async def evaluate_dispatch_pull(
+    data: EvaluateDispatchPullRequest = Body(
+        ...,
+        description="评估机领取离线评估任务请求",
+    ),
+):
+    try:
+        result = await DataService.pull_evaluate_dispatch_data(
+            machine_id=data.machine_id,
+            limit=data.limit,
+        )
+        return ResponseModel.ok(EvaluateDispatchPullResponse(**result))
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
     except Exception as e:

@@ -164,6 +164,35 @@ class DataEvaluateUpdate(BaseModel):
     right_fusion: Optional[float] = Field(None, description="", example=100.0)
 
 
+class EvaluateDispatchPullRequest(BaseModel):
+    machine_id: str = Field(
+        ..., description="评估机唯一标识", example="evaluate-node-01"
+    )
+    limit: int = Field(
+        default=500, ge=1, le=500, description="单次领取数量上限", example=500
+    )
+
+
+class EvaluateDispatchPullItem(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+
+    id: PydanticObjectId = Field(..., description="数据id")
+    session_path: str = Field(..., description="数据路径")
+    tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
+    created_at: datetime = Field(..., description="创建时间（UTC）")
+    collect_at: Optional[datetime] = Field(None, description="采集时间（UTC）")
+
+
+class EvaluateDispatchPullResponse(BaseModel):
+    items: list[EvaluateDispatchPullItem] = Field(default_factory=list)
+    count: int = Field(default=0, description="本次实际领取数量")
+    lease_expire_at: Optional[datetime] = Field(
+        None, description="本批任务租约过期时间（UTC）"
+    )
+
+
 class DataRead(BaseModel):
     model_config = ConfigDict(
         from_attributes=True, json_encoders={PydanticObjectId: str}

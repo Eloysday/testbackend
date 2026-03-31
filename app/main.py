@@ -23,6 +23,7 @@ from app.models.delivery import Delivery, DeliveryRecord
 from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.tag import Tag
 from app.models.team import Team
+from app.models.task_dispatch_binding import TaskDispatchBinding
 from app.api.v1 import (
     auth,
     workstation,
@@ -87,6 +88,7 @@ async def lifespan(app: FastAPI):
             PublicQueryExportRecord,
             Tag,
             Team,
+            TaskDispatchBinding,
         ],
         skip_indexes=not settings.debug,
     )

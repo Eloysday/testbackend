@@ -25,7 +25,8 @@ from app.schemas.public_query_export_record_schema import PublicQueryExportRecor
 from app.services.task_service import TaskService
 from app.services.tos_config_service import TOSConfigService
 from app.models.public_query_export_record import PublicQueryExportRecord
-from datetime import datetime, date, timezone
+from app.models.task_dispatch_binding import TaskDispatchBinding
+from datetime import datetime, date, timezone, timedelta
 from app.core.config import settings
 from app.core.logging_config import logger
 import asyncio
@@ -41,6 +42,12 @@ from pymongo.errors import DuplicateKeyError
 
 
 class DataService:
+    OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT = 500
+    OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS = 1
+    OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS = 5
+    OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT = 3
+    OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW = 2000
+
     @staticmethod
     def _check_user_access(data_user: Optional[str], user_filter) -> None:
         """检查当前用户是否有权访问该数据，无权时抛出 403"""
@@ -59,6 +66,18 @@ class DataService:
                     detail="无权访问该数据",
                 )
 
+    def _extract_session_path_date(session_path: Optional[str]) -> Optional[str]:
+        if not session_path:
+            return None
+        parts = session_path.split("/")
+        if len(parts) < 2:
+            return None
+        session_date = parts[1].strip()
+        if re.fullmatch(r"\d{8}", session_date):
+            return session_date
+        return None
+
+    @staticmethod
     async def get_public_query_export_record(
         record_id: PydanticObjectId,
     ) -> PublicQueryExportRecordRead:
@@ -824,6 +843,10 @@ class DataService:
             ],
         )
         update_data["updated_at"] = datetime.utcnow()
+        update_data["offline_dispatch_status"] = "DONE"
+        update_data["offline_dispatch_machine_id"] = None
+        update_data["offline_dispatch_claimed_at"] = None
+        update_data["offline_dispatch_lease_expire_at"] = None
         existing = await Data.find_one({"session_path": d.session_path})
         if not existing:
             raise HTTPException(
@@ -832,6 +855,316 @@ class DataService:
 
         await existing.set(update_data)
         return DataRead(**existing.model_dump(exclude_none=True))
+
+    @staticmethod
+    def _build_offline_dispatch_available_query(now: datetime) -> Dict[str, Any]:
+        return {
+            "status": {"$ne": "DELETE"},
+            "session_path": {"$regex": r"^all_raw_data/"},
+            "upload_tos": True,
+            "$and": [
+                {
+                    "$or": [
+                        {"task_type": {"$exists": False}},
+                        {"task_type": None},
+                        {"task_type": ""},
+                        {"task_type": "PRO"},
+                    ]
+                },
+                {
+                    "$or": [
+                        {"offline_dispatch_retry_count": {"$exists": False}},
+                        {
+                            "offline_dispatch_retry_count": {
+                                "$lt": DataService.OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT
+                            }
+                        },
+                    ]
+                },
+                {
+                    "$or": [
+                        {"offline_dispatch_status": {"$exists": False}},
+                        {"offline_dispatch_status": None},
+                        {"offline_dispatch_status": "PENDING"},
+                        {
+                            "$and": [
+                                {"offline_dispatch_status": "CLAIMED"},
+                                {"offline_dispatch_lease_expire_at": {"$lte": now}},
+                            ]
+                        },
+                    ]
+                },
+            ],
+            "created_at": {"$gte": datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)},
+            "$or": [
+                {"baseline1": {"$exists": False}},
+                {"baseline1": None},
+                {"baseline1": ""},
+            ],
+        }
+
+    @staticmethod
+    async def pull_evaluate_dispatch_data(
+        machine_id: str, limit: int = OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT
+    ) -> Dict[str, Any]:
+        machine_id = (machine_id or "").strip()
+        if not machine_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="machine_id不能为空"
+            )
+
+        target_limit = max(
+            1, min(limit, DataService.OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT)
+        )
+        claimed_docs: list[Data] = []
+        lease_expire_at: Optional[datetime] = None
+        binding_lease_expire_at: Optional[datetime] = None
+        claimed_task_ids: set[PydanticObjectId] = set()
+        selected_session_date: Optional[str] = None
+
+        logger.info(
+            "evaluate_dispatch_pull 收到请求: "
+            f"machine_id={machine_id} requested_limit={target_limit}"
+        )
+
+        for _ in range(5):
+            remaining = target_limit - len(claimed_docs)
+            if remaining <= 0:
+                break
+
+            now = datetime.now(timezone.utc)
+            lease_expire_at = now + timedelta(
+                hours=DataService.OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS
+            )
+            binding_lease_expire_at = now + timedelta(
+                hours=DataService.OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS
+            )
+            available_query = DataService._build_offline_dispatch_available_query(now)
+            selected_candidates: list[Data] = []
+            scan_offset = 0
+            while len(selected_candidates) < remaining:
+                candidates = (
+                    await Data.find(available_query)
+                    .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])
+                    .skip(scan_offset)
+                    .limit(DataService.OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW)
+                    .to_list()
+                )
+                if not candidates:
+                    break
+
+                affinity_candidates = (
+                    await DataService._select_candidates_with_task_affinity(
+                        machine_id=machine_id,
+                        candidates=candidates,
+                        limit=remaining - len(selected_candidates),
+                        now=now,
+                    )
+                )
+                if affinity_candidates:
+                    seen_ids = {item.id for item in selected_candidates}
+                    for item in affinity_candidates:
+                        item_session_date = DataService._extract_session_path_date(
+                            item.session_path
+                        )
+                        if item_session_date is None:
+                            continue
+                        if selected_session_date is None:
+                            selected_session_date = item_session_date
+                        if item_session_date != selected_session_date:
+                            continue
+                        if item.id in seen_ids:
+                            continue
+                        selected_candidates.append(item)
+                        seen_ids.add(item.id)
+                        if len(selected_candidates) >= remaining:
+                            break
+
+                if (
+                    len(candidates)
+                    < DataService.OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW
+                ):
+                    break
+                scan_offset += DataService.OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW
+
+            if not selected_candidates:
+                break
+
+            candidate_ids = [item.id for item in selected_candidates]
+            claim_filter = {
+                "_id": {"$in": candidate_ids},
+                **DataService._build_offline_dispatch_available_query(now),
+            }
+            await Data.find(claim_filter).update_many(
+                {
+                    "$set": {
+                        "offline_dispatch_status": "CLAIMED",
+                        "offline_dispatch_machine_id": machine_id,
+                        "offline_dispatch_claimed_at": now,
+                        "offline_dispatch_lease_expire_at": lease_expire_at,
+                        "updated_at": datetime.utcnow(),
+                    },
+                    "$inc": {"offline_dispatch_retry_count": 1},
+                }
+            )
+
+            claimed_batch = (
+                await Data.find(
+                    {
+                        "_id": {"$in": candidate_ids},
+                        "offline_dispatch_machine_id": machine_id,
+                        "offline_dispatch_claimed_at": now,
+                    }
+                )
+                .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])
+                .to_list()
+            )
+            if claimed_batch:
+                claimed_docs.extend(claimed_batch)
+                claimed_task_ids.update(
+                    item.task_id
+                    for item in claimed_batch
+                    if getattr(item, "task_id", None)
+                )
+
+            if len(selected_candidates) < remaining:
+                break
+
+        if claimed_task_ids and binding_lease_expire_at:
+            await DataService._refresh_task_dispatch_bindings(
+                task_ids=list(claimed_task_ids),
+                machine_id=machine_id,
+                lease_expire_at=binding_lease_expire_at,
+                claimed_docs=claimed_docs,
+            )
+
+        items = [
+            {
+                "id": item.id,
+                "session_path": item.session_path,
+                "tos_bucket": getattr(item, "tos_bucket", None),
+                "created_at": item.created_at,
+                "collect_at": getattr(item, "collect_at", None),
+            }
+            for item in claimed_docs
+        ]
+        returned_session_dates = sorted(
+            {
+                session_date
+                for session_date in (
+                    DataService._extract_session_path_date(item.session_path)
+                    for item in claimed_docs
+                )
+                if session_date
+            }
+        )
+        returned_out_task_ids = sorted(
+            {
+                str(item.out_task_id)
+                for item in claimed_docs
+                if getattr(item, "out_task_id", None)
+            }
+        )
+        logger.info(
+            "evaluate_dispatch_pull 领取完成: "
+            f"machine_id={machine_id} count={len(items)} "
+            f"session_dates={returned_session_dates or ['-']} "
+            f"out_task_count={len(returned_out_task_ids)} "
+            f"out_task_ids_sample={returned_out_task_ids[:10]} "
+            f"lease_expire_at={lease_expire_at.isoformat() if lease_expire_at else '-'}"
+        )
+        return {
+            "items": items,
+            "count": len(items),
+            "lease_expire_at": lease_expire_at if items else None,
+        }
+
+    @staticmethod
+    async def _select_candidates_with_task_affinity(
+        machine_id: str,
+        candidates: list[Data],
+        limit: int,
+        now: datetime,
+    ) -> list[Data]:
+        if not candidates or limit <= 0:
+            return []
+
+        task_ids = list(
+            {
+                item.task_id
+                for item in candidates
+                if getattr(item, "task_id", None) is not None
+            }
+        )
+        active_bindings = {}
+        if task_ids:
+            bindings = await TaskDispatchBinding.find(
+                {
+                    "task_id": {"$in": task_ids},
+                    "lease_expire_at": {"$gt": now},
+                }
+            ).to_list()
+            active_bindings = {binding.task_id: binding for binding in bindings}
+
+        preferred: list[Data] = []
+        fallback: list[Data] = []
+        for item in candidates:
+            task_id = getattr(item, "task_id", None)
+            if not task_id:
+                fallback.append(item)
+                continue
+
+            binding = active_bindings.get(task_id)
+            if not binding:
+                fallback.append(item)
+                continue
+
+            if binding.machine_id == machine_id:
+                preferred.append(item)
+
+        selected: list[Data] = []
+        seen_ids: set[PydanticObjectId] = set()
+        for bucket in (preferred, fallback):
+            for item in bucket:
+                if item.id in seen_ids:
+                    continue
+                selected.append(item)
+                seen_ids.add(item.id)
+                if len(selected) >= limit:
+                    return selected
+        return selected
+
+    @staticmethod
+    async def _refresh_task_dispatch_bindings(
+        task_ids: list[PydanticObjectId],
+        machine_id: str,
+        lease_expire_at: datetime,
+        claimed_docs: list[Data],
+    ) -> None:
+        task_tenant_map = {}
+        for item in claimed_docs:
+            task_id = getattr(item, "task_id", None)
+            if task_id and task_id not in task_tenant_map:
+                task_tenant_map[task_id] = getattr(item, "tenant_id", None)
+
+        for task_id in task_ids:
+            binding_data = {
+                "machine_id": machine_id,
+                "lease_expire_at": lease_expire_at,
+                "updated_at": datetime.now(timezone.utc),
+                "tenant_id": task_tenant_map.get(task_id),
+            }
+            await TaskDispatchBinding.get_motor_collection().update_one(
+                {"task_id": task_id},
+                {
+                    "$set": binding_data,
+                    "$setOnInsert": {
+                        "task_id": task_id,
+                        "created_at": datetime.now(timezone.utc),
+                    },
+                },
+                upsert=True,
+            )
 
     @staticmethod
     async def query_public_data(
