@@ -96,6 +96,23 @@ class Data(Document):
         description="离线评估没过的原因",
         example="VideoQuality-video_path:,Frequency_Consistency,FilterBadData_IntraArmPair",
     )
+    offline_dispatch_status: str = Field(
+        default="PENDING",
+        description="离线评估分发状态：PENDING, CLAIMED, DONE",
+        example="PENDING",
+    )
+    offline_dispatch_machine_id: Optional[str] = Field(
+        None, description="领取离线评估任务的机器标识"
+    )
+    offline_dispatch_claimed_at: Optional[datetime] = Field(
+        None, description="离线评估任务领取时间"
+    )
+    offline_dispatch_lease_expire_at: Optional[datetime] = Field(
+        None, description="离线评估任务租约过期时间"
+    )
+    offline_dispatch_retry_count: int = Field(
+        default=0, description="离线评估任务自动领取次数", example=0
+    )
     urdf_acone: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
@@ -145,4 +162,11 @@ class Data(Document):
             [("sub_task_id", 1), ("tenant_id", 1)],
             [("evaluate_status", 1), ("created_at", -1)],
             [("urdf_acone", 1), ("created_at", -1)],
+            [
+                ("upload_tos", 1),
+                ("offline_dispatch_status", 1),
+                ("offline_dispatch_retry_count", 1),
+                ("offline_dispatch_lease_expire_at", 1),
+                ("created_at", 1),
+            ],
         ]

@@ -25,7 +25,7 @@ from app.schemas.public_query_export_record_schema import PublicQueryExportRecor
 from app.services.task_service import TaskService
 from app.services.tos_config_service import TOSConfigService
 from app.models.public_query_export_record import PublicQueryExportRecord
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timezone, timedelta
 from app.core.config import settings
 from app.core.logging_config import logger
 import asyncio
@@ -41,6 +41,10 @@ from pymongo.errors import DuplicateKeyError
 
 
 class DataService:
+    OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT = 500
+    OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS = 1
+    OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT = 3
+
     @staticmethod
     def _check_user_access(data_user: Optional[str], user_filter) -> None:
         """检查当前用户是否有权访问该数据，无权时抛出 403"""
@@ -824,6 +828,10 @@ class DataService:
             ],
         )
         update_data["updated_at"] = datetime.utcnow()
+        update_data["offline_dispatch_status"] = "DONE"
+        update_data["offline_dispatch_machine_id"] = None
+        update_data["offline_dispatch_claimed_at"] = None
+        update_data["offline_dispatch_lease_expire_at"] = None
         existing = await Data.find_one({"session_path": d.session_path})
         if not existing:
             raise HTTPException(
@@ -832,6 +840,136 @@ class DataService:
 
         await existing.set(update_data)
         return DataRead(**existing.model_dump(exclude_none=True))
+
+    @staticmethod
+    def _build_offline_dispatch_available_query(now: datetime) -> Dict[str, Any]:
+        return {
+            "status": {"$ne": "DELETE"},
+            "session_path": {"$regex": r"^all_raw_data/"},
+            "upload_tos": True,
+            "created_at": {"$gte": datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)},
+            "$or": [
+                {"baseline1": {"$exists": False}},
+                {"baseline1": None},
+                {"baseline1": ""},
+            ],
+            "$and": [
+                {
+                    "$or": [
+                        {"offline_dispatch_retry_count": {"$exists": False}},
+                        {
+                            "offline_dispatch_retry_count": {
+                                "$lt": DataService.OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT
+                            }
+                        },
+                    ]
+                },
+                {
+                    "$or": [
+                        {"offline_dispatch_status": {"$exists": False}},
+                        {"offline_dispatch_status": None},
+                        {"offline_dispatch_status": "PENDING"},
+                        {
+                            "$and": [
+                                {"offline_dispatch_status": "CLAIMED"},
+                                {"offline_dispatch_lease_expire_at": {"$lte": now}},
+                            ]
+                        },
+                    ]
+                },
+            ],
+        }
+
+    @staticmethod
+    async def pull_evaluate_dispatch_data(
+        machine_id: str, limit: int = OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT
+    ) -> Dict[str, Any]:
+        machine_id = (machine_id or "").strip()
+        if not machine_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="machine_id不能为空"
+            )
+
+        target_limit = max(
+            1, min(limit, DataService.OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT)
+        )
+        claimed_docs: list[Data] = []
+        lease_expire_at: Optional[datetime] = None
+
+        for _ in range(5):
+            remaining = target_limit - len(claimed_docs)
+            if remaining <= 0:
+                break
+
+            now = datetime.now(timezone.utc)
+            lease_expire_at = now + timedelta(
+                hours=DataService.OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS
+            )
+            available_query = DataService._build_offline_dispatch_available_query(now)
+            candidates = (
+                await Data.find(available_query)
+                .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])
+                .limit(remaining)
+                .to_list()
+            )
+            if not candidates:
+                break
+
+            candidate_ids = [item.id for item in candidates]
+            claim_filter = {
+                "_id": {"$in": candidate_ids},
+                **DataService._build_offline_dispatch_available_query(now),
+            }
+            await Data.find(claim_filter).update_many(
+                {
+                    "$set": {
+                        "offline_dispatch_status": "CLAIMED",
+                        "offline_dispatch_machine_id": machine_id,
+                        "offline_dispatch_claimed_at": now,
+                        "offline_dispatch_lease_expire_at": lease_expire_at,
+                        "updated_at": datetime.utcnow(),
+                    },
+                    "$inc": {"offline_dispatch_retry_count": 1},
+                }
+            )
+
+            claimed_batch = (
+                await Data.find(
+                    {
+                        "_id": {"$in": candidate_ids},
+                        "offline_dispatch_machine_id": machine_id,
+                        "offline_dispatch_claimed_at": now,
+                    }
+                )
+                .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])
+                .to_list()
+            )
+            if claimed_batch:
+                claimed_docs.extend(claimed_batch)
+
+            if len(candidates) < remaining:
+                break
+
+        items = [
+            {
+                "id": item.id,
+                "session_path": item.session_path,
+                "tos_bucket": getattr(item, "tos_bucket", None),
+                "created_at": item.created_at,
+                "collect_at": getattr(item, "collect_at", None),
+            }
+            for item in claimed_docs
+        ]
+        logger.info(
+            "evaluate_dispatch_pull 领取完成: "
+            f"machine_id={machine_id} count={len(items)} "
+            f"lease_expire_at={lease_expire_at.isoformat() if lease_expire_at else '-'}"
+        )
+        return {
+            "items": items,
+            "count": len(items),
+            "lease_expire_at": lease_expire_at if items else None,
+        }
 
     @staticmethod
     async def query_public_data(

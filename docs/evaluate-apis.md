@@ -1,47 +1,99 @@
 # 离线评估相关接口文档
 
-## 1. 评估调度调用接口（由定时任务调用），平台调评估机器
+## 当前生效逻辑
 
-**用途**：定时任务会将待评估数据的 `session_path` 分发到多个评估服务地址，按地址数量自动分组调用。
+当前离线评估分发已切换为“评估端主动拉取”模式。
+
+- 平台侧定时推送任务代码仍保留，但调度器中已注释停用
+- 评估机处理完一批数据后，应主动再次请求领取下一批
+- 不再按日期和任务分组，直接按时间顺序领取
+- 单次最多返回 `500` 条
+- 多台评估机并发领取时，平台会先占用再返回，避免重复领取
+
+### 领取范围
+
+主动拉取接口当前会从以下数据中挑选待处理记录：
+
+- `status != DELETE`
+- `upload_tos = True`
+- `created_at >= 2026-03-20 00:00:00 UTC`
+- `baseline1` 不存在 / `null` / 空字符串
+
+### 占用与重试规则
+
+- 每次成功领取后，平台会把这批数据标记为 `CLAIMED`
+- 租约时长固定为 `1` 小时
+- `1` 小时内未回传结果的记录，到期后可再次被领取
+- 为避免脏数据长期堵住队头，平台会记录自动领取次数
+- 排序规则为：
+  - `offline_dispatch_retry_count` 升序
+  - `created_at` 升序
+- 单条数据自动领取次数达到 `3` 次后，将不再进入自动领取队列
+
+---
+
+## 1. 主动拉取待离线评估数据接口
+
+**用途**：评估机主动领取一批待离线评估数据。
 
 **请求**
 - 方法：`POST`
+- 路径：`/api/v1/data/evaluate_dispatch_pull`
 - Content-Type：`application/json`
 - 请求体：
 
 ```json
 {
-  "session_paths": [
-    "all_raw_data/20260310/task_xxx/background_01/multi_session_20260310/session_000001",
-    "all_raw_data/20260310/task_xxx/background_01/multi_session_20260310/session_000002"
-  ]
+  "machine_id": "evaluate-node-01",
+  "limit": 500
 }
 ```
 
 **字段说明**
-- `session_paths`: `string[]`，需要评估的数据路径列表
+- `machine_id`: `string`，评估机唯一标识，必填
+- `limit`: `int`，单次领取数量上限，选填，默认 `500`，最大 `500`
 
-**响应**
-- 由评估服务自定义，建议返回 `200` 表示接收成功。
+**响应示例**
 
-**调度规则**
-- 调度地址通过环境变量 `EVALUATE_DISPATCH_URLS` 配置（英文逗号分隔多个地址）。
-- 每次调度的最大数量：`evaluate_per_machine_per_hour * URL数量`。 暂定每台机器每小时上限400条
-- **查询范围限定为当天数据（UTC 日范围）**。
-- 数据条件：
-  - `status != DELETE`
-  - `upload_tos = True`
-  - `urdf_acone` 为空或不存在
+```json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "items": [
+      {
+        "id": "67dfe4f2d65f9a0012345678",
+        "session_path": "all_raw_data/20260310/task_xxx/background_01/multi_session_20260310/session_000001",
+        "tos_bucket": "onestar-tos-vla",
+        "created_at": "2026-03-31T01:20:00Z",
+        "collect_at": "2026-03-31T01:18:30Z"
+      }
+    ],
+    "count": 1,
+    "lease_expire_at": "2026-03-31T02:20:00Z"
+  }
+}
+```
+
+**响应字段说明**
+- `items`: 本次实际领取到的数据列表
+- `count`: 本次实际领取数量
+- `lease_expire_at`: 本批任务租约到期时间（UTC）
+
+**接口说明**
+- 接口内部会先占用再返回，避免多台评估机拿到同一批数据
+- 如果可领取数据不足 `limit`，则按实际数量返回
+- 如果没有可领取数据，返回空列表
 
 ---
 
-## 2. 更新评估结果接口（update_evaluate_data）评估机器调平台
+## 2. 更新评估结果接口（update_evaluate_data）
 
 **用途**：评估服务回写评估结果到系统。
 
 **请求**
 - 方法：`PUT`
-- 路径：`http://192.168.32.64/api/v1/data/evaluate`
+- 路径：`/api/v1/data/evaluate`
 - Content-Type：`application/json`
 - 请求体：
 
@@ -55,6 +107,7 @@
   "urdf_acone": "PASS",
   "urdf_realman": "PASS",
   "urdf_galaxea": "PASS",
+  "urdf_franka": "PASS",
   "layout": "dual",
   "baseline0": "PASS",
   "baseline0_version": "v1.0.0"
@@ -62,7 +115,7 @@
 ```
 
 **字段说明**
-- `session_path`: `string`，数据唯一定位路径（必填）
+- `session_path`: `string`，数据唯一定位路径，必填
 - `evaluate_status`: `string`，总评估结果（PASS / FAIL / UNKNOW）
 - `baseline1`: `string`，离线评估结果（PASS / FAIL / UNKNOW）
 - `baseline1_version`: `string`，离线评估版本号
@@ -74,6 +127,19 @@
 - `baseline0`: `string`，即时评估结果（PASS / FAIL / UNKNOW）
 - `baseline0_version`: `string`，即时评估版本号
 
+**回写后的平台处理**
+- 将本条数据的离线评估结果写回 `Data`
+- 将该条数据的主动领取状态标记为 `DONE`
+- 清空当前租约相关字段，避免重复占用
+
 **响应**
-- 成功：返回更新后的 Data 记录
+- 成功：返回更新后的 `Data` 记录
 - 失败：返回错误信息
+
+---
+
+## 3. 旧的定时推送逻辑说明
+
+原先平台存在“由定时任务主动推送 session_paths 到评估机”的逻辑，代码仍在：
+
+但当前调度器中已注释停用，不再作为实际生产分发入口。
