@@ -922,6 +922,11 @@ class DataService:
         claimed_task_ids: set[PydanticObjectId] = set()
         selected_session_date: Optional[str] = None
 
+        logger.info(
+            "evaluate_dispatch_pull 收到请求: "
+            f"machine_id={machine_id} requested_limit={target_limit}"
+        )
+
         for _ in range(5):
             remaining = target_limit - len(claimed_docs)
             if remaining <= 0:
@@ -1043,9 +1048,29 @@ class DataService:
             }
             for item in claimed_docs
         ]
+        returned_session_dates = sorted(
+            {
+                session_date
+                for session_date in (
+                    DataService._extract_session_path_date(item.session_path)
+                    for item in claimed_docs
+                )
+                if session_date
+            }
+        )
+        returned_out_task_ids = sorted(
+            {
+                str(item.out_task_id)
+                for item in claimed_docs
+                if getattr(item, "out_task_id", None)
+            }
+        )
         logger.info(
             "evaluate_dispatch_pull 领取完成: "
             f"machine_id={machine_id} count={len(items)} "
+            f"session_dates={returned_session_dates or ['-']} "
+            f"out_task_count={len(returned_out_task_ids)} "
+            f"out_task_ids_sample={returned_out_task_ids[:10]} "
             f"lease_expire_at={lease_expire_at.isoformat() if lease_expire_at else '-'}"
         )
         return {
