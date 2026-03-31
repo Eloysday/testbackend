@@ -73,9 +73,9 @@ class TeamService:
                 {"team_id": team_id, "is_team_leader": True}
             )
             if old_leader:
-                await old_leader.update({"$set": {"is_team_leader": False}, "$pull": {"roles": "team_leader"}})
+                await old_leader.update({"$set": {"is_team_leader": False}})
             # 设置新督导员
-            await new_leader.update({"$set": {"is_team_leader": True}, "$addToSet": {"roles": "team_leader"}})
+            await new_leader.update({"$set": {"is_team_leader": True}})
 
         if update_fields:
             update_fields["updated_at"] = datetime.now(timezone.utc)
@@ -93,7 +93,7 @@ class TeamService:
 
         # 清除所有成员的 team_id 和 is_team_leader
         await User.find({"team_id": team.id}).update_many(
-            {"$set": {"team_id": None, "is_team_leader": False}, "$pull": {"roles": "team_leader"}}
+            {"$set": {"team_id": None, "is_team_leader": False}}
         )
 
         await team.delete()
@@ -169,7 +169,7 @@ class TeamService:
         result = await User.find(
             {"_id": {"$in": member_ids}, "team_id": team_id}
         ).update_many(
-            {"$set": {"team_id": None, "is_team_leader": False}, "$pull": {"roles": "team_leader"}}
+            {"$set": {"team_id": None, "is_team_leader": False}}
         )
 
         if result.modified_count > 0:
@@ -208,10 +208,10 @@ class TeamService:
             {"team_id": team_id, "is_team_leader": True}
         )
         if old_leader:
-            await old_leader.update({"$set": {"is_team_leader": False}, "$pull": {"roles": "team_leader"}})
+            await old_leader.update({"$set": {"is_team_leader": False}})
 
         # 设置新督导员
-        await new_leader.update({"$set": {"is_team_leader": True}, "$addToSet": {"roles": "team_leader"}})
+        await new_leader.update({"$set": {"is_team_leader": True}})
         team.updated_at = datetime.now(timezone.utc)
         await team.save()
 
