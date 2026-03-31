@@ -862,13 +862,15 @@ class DataService:
             "status": {"$ne": "DELETE"},
             "session_path": {"$regex": r"^all_raw_data/"},
             "upload_tos": True,
-            "created_at": {"$gte": datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)},
-            "$or": [
-                {"baseline1": {"$exists": False}},
-                {"baseline1": None},
-                {"baseline1": ""},
-            ],
             "$and": [
+                {
+                    "$or": [
+                        {"task_type": {"$exists": False}},
+                        {"task_type": None},
+                        {"task_type": ""},
+                        {"task_type": "PRO"},
+                    ]
+                },
                 {
                     "$or": [
                         {"offline_dispatch_retry_count": {"$exists": False}},
@@ -892,6 +894,12 @@ class DataService:
                         },
                     ]
                 },
+            ],
+            "created_at": {"$gte": datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)},
+            "$or": [
+                {"baseline1": {"$exists": False}},
+                {"baseline1": None},
+                {"baseline1": ""},
             ],
         }
 

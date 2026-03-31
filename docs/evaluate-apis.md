@@ -19,8 +19,11 @@
 - `status != DELETE`
 - `session_path` 以 `all_raw_data/` 开头
 - `upload_tos = True`
+- `task_type` 为空 / `null` / 空字符串 / `PRO`
 - `created_at >= 2026-03-20 00:00:00 UTC`
 - `baseline1` 不存在 / `null` / 空字符串
+
+当前主动拉取接口暂不返回 `task_type = GO` 的数据。
 
 ### 占用与重试规则
 
