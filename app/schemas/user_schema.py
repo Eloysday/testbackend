@@ -90,8 +90,6 @@ class UserCandidateRead(BaseModel):
     email: EmailStr = Field(..., description="邮箱")
     nickname: Optional[str] = Field(None, description="昵称")
     roles: List[str] = Field([], description="角色code")
-    team_id: Optional[PydanticObjectId] = Field(None, description="已所属小组id")
-    is_team_leader: bool = Field(False, description="是否已是督导员")
 
 
 class AdminUpdateUserRequest(BaseModel):

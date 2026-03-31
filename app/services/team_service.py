@@ -262,7 +262,8 @@ class TeamService:
             "tenant_id": tenant_id,
             "is_superuser": False,
             "is_active": True,
-            "roles": {"$nin": ["manager"]},
+            "roles": {"$nin": ["manager", "supervisor"]},
+            "team_id": None,
         }
         if kw.strip():
             match_conditions["$or"] = [
@@ -281,8 +282,6 @@ class TeamService:
                 email=u.email,
                 nickname=u.nickname,
                 roles=u.roles or [],
-                team_id=u.team_id,
-                is_team_leader=u.is_team_leader,
             )
             for u in users
         ]
