@@ -4,6 +4,8 @@ from fastapi import HTTPException, status
 from beanie import PydanticObjectId
 from app.models.project import Project
 from app.models.user import User
+from app.models.task import Task
+from app.models.data import Data
 from app.schemas.project_schema import (
     ProjectCreate,
     ProjectUpdate,
@@ -14,6 +16,73 @@ from typing import Optional
 
 
 class ProjectService:
+    @staticmethod
+    async def _aggregate_project_progress(
+        tenant_id: Optional[PydanticObjectId],
+        project_ids: List[PydanticObjectId],
+    ) -> dict[PydanticObjectId, dict]:
+        if not tenant_id or not project_ids:
+            return {}
+
+        task_pipeline = [
+            {
+                "$match": {
+                    "tenant_id": tenant_id,
+                    "project_id": {"$in": project_ids},
+                    "status": {"$ne": "DELETE"},
+                }
+            },
+            {
+                "$group": {
+                    "_id": "$project_id",
+                    "task_target_total": {"$sum": {"$ifNull": ["$data_count", 0]}},
+                }
+            },
+        ]
+        data_pipeline = [
+            {
+                "$match": {
+                    "tenant_id": tenant_id,
+                    "project_id": {"$in": project_ids},
+                    "status": {"$ne": "DELETE"},
+                    "baseline0": "PASS",
+                }
+            },
+            {
+                "$group": {
+                    "_id": "$project_id",
+                    "current_pass_data_count": {"$sum": 1},
+                }
+            },
+        ]
+
+        task_rows = await Task.aggregate(task_pipeline).to_list()
+        data_rows = await Data.aggregate(data_pipeline).to_list()
+
+        result: dict[PydanticObjectId, dict] = {
+            project_id: {
+                "task_target_total": 0,
+                "current_pass_data_count": 0,
+                "completion_progress": 0.0,
+            }
+            for project_id in project_ids
+        }
+
+        for row in task_rows:
+            result[row["_id"]]["task_target_total"] = row["task_target_total"]
+        for row in data_rows:
+            result[row["_id"]]["current_pass_data_count"] = row[
+                "current_pass_data_count"
+            ]
+        for stats in result.values():
+            target_total = stats["task_target_total"]
+            pass_count = stats["current_pass_data_count"]
+            stats["completion_progress"] = (
+                round((pass_count / target_total) * 100, 2) if target_total else 0.0
+            )
+
+        return result
+
     @staticmethod
     async def _resolve_owner_names(
         emails: List[str], tenant_id: Optional[PydanticObjectId]
@@ -28,7 +97,9 @@ class ProjectService:
         return names
 
     @staticmethod
-    async def _to_read(project: Project) -> ProjectRead:
+    async def _to_read(
+        project: Project, progress_stats: Optional[dict] = None
+    ) -> ProjectRead:
         production_owner = project.production_owner or []
         delivery_owner = project.delivery_owner or []
         production_owner_names = await ProjectService._resolve_owner_names(
@@ -37,6 +108,7 @@ class ProjectService:
         delivery_owner_names = await ProjectService._resolve_owner_names(
             delivery_owner, project.tenant_id
         )
+        progress_stats = progress_stats or {}
 
         return ProjectRead(
             id=project.id,
@@ -51,6 +123,9 @@ class ProjectService:
             created_at=project.created_at,
             updated_at=project.updated_at,
             tenant_id=project.tenant_id,
+            task_target_total=progress_stats.get("task_target_total", 0),
+            current_pass_data_count=progress_stats.get("current_pass_data_count", 0),
+            completion_progress=progress_stats.get("completion_progress", 0.0),
         )
 
     @staticmethod
@@ -75,7 +150,10 @@ class ProjectService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
             )
-        return await ProjectService._to_read(project)
+        progress_map = await ProjectService._aggregate_project_progress(
+            project.tenant_id, [project.id]
+        )
+        return await ProjectService._to_read(project, progress_map.get(project.id))
 
     @staticmethod
     async def list_projects(
@@ -101,7 +179,12 @@ class ProjectService:
             .sort([("created_at", -1)])
             .to_list()
         )
-        items: List[ProjectRead] = [await ProjectService._to_read(doc) for doc in docs]
+        progress_map = await ProjectService._aggregate_project_progress(
+            tenant_id, [doc.id for doc in docs]
+        )
+        items: List[ProjectRead] = [
+            await ProjectService._to_read(doc, progress_map.get(doc.id)) for doc in docs
+        ]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
@@ -117,7 +200,10 @@ class ProjectService:
         update_data["updated_at"] = datetime.utcnow()
         await project.set(update_data)
         refreshed = await Project.get(project_id)
-        return await ProjectService._to_read(refreshed)
+        progress_map = await ProjectService._aggregate_project_progress(
+            refreshed.tenant_id, [refreshed.id]
+        )
+        return await ProjectService._to_read(refreshed, progress_map.get(refreshed.id))
 
     @staticmethod
     async def delete_project(project_id: PydanticObjectId) -> bool:
