@@ -118,7 +118,7 @@ async def list_users(
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
     is_team_leader: Optional[bool] = Query(None, description="是否督导员"),
-    team_leader_email: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
+    team_leader: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("user:list")),
 ):
@@ -130,7 +130,7 @@ async def list_users(
             is_superuser=user.is_superuser,
             tenant_id=tenant_id,
             is_team_leader=is_team_leader,
-            team_leader_email=team_leader_email,
+            team_leader=team_leader,
         )
         return ResponseModel.ok(data)
     except Exception as e:

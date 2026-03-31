@@ -582,7 +582,7 @@ class TaskService:
     @staticmethod
     async def assign_team_leader(
         task_id: PydanticObjectId,
-        team_leader_email: str,
+        team_leader: str,
     ) -> TaskRead:
         task = await Task.get(task_id)
         if not task:
@@ -590,7 +590,7 @@ class TaskService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="任务不存在",
             )
-        supervisor = await User.find_one({"email": team_leader_email})
+        supervisor = await User.find_one({"email": team_leader})
         if not supervisor:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

@@ -122,7 +122,7 @@ async def assign_team_leader(
     try:
         task = await TaskService.assign_team_leader(
             task_id=task_id,
-            team_leader_email=data.team_leader,
+            team_leader=data.team_leader,
         )
         return ResponseModel.ok(task)
     except HTTPException as e:

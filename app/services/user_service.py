@@ -64,7 +64,7 @@ class UserService:
         is_superuser: bool = False,
         tenant_id: PydanticObjectId = None,
         is_team_leader: bool = None,
-        team_leader_email: str = None,
+        team_leader: str = None,
     ) -> PaginationModel[UserRead]:
         match_conditions: dict = {}
         if not is_superuser:
@@ -73,9 +73,9 @@ class UserService:
             match_conditions["tenant_id"] = tenant_id
         if is_team_leader is not None:
             match_conditions["is_team_leader"] = is_team_leader
-        if team_leader_email and team_leader_email.strip():
+        if team_leader and team_leader.strip():
             leader = await User.find_one(
-                {"email": team_leader_email.strip(), "is_team_leader": True}
+                {"email": team_leader.strip(), "is_team_leader": True}
             )
             if not leader or not leader.team_id:
                 return PaginationModel(total=0, current=current, size=size, items=[])
