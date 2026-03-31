@@ -596,18 +596,12 @@ class TaskService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="用户不存在",
             )
-<<<<<<< HEAD
-        await task.set(
-            {"assigned_supervisor_id": team_leader_id, "updated_at": datetime.utcnow()}
-        )
-=======
         if not supervisor.is_team_leader:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="该用户不是督导员",
             )
         await task.set({"assigned_supervisor_id": supervisor.id, "updated_at": datetime.utcnow()})
->>>>>>> feature/team-updates
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
 
