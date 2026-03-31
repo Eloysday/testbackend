@@ -81,6 +81,19 @@ class UserProfile(BaseModel):
     is_team_leader: Optional[bool] = Field(None, description="是否督导员")
 
 
+class UserCandidateRead(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+
+    id: PydanticObjectId = Field(..., description="用户id")
+    email: EmailStr = Field(..., description="邮箱")
+    nickname: Optional[str] = Field(None, description="昵称")
+    roles: List[str] = Field([], description="角色code")
+    team_id: Optional[PydanticObjectId] = Field(None, description="已所属小组id")
+    is_team_leader: bool = Field(False, description="是否已是督导员")
+
+
 class AdminUpdateUserRequest(BaseModel):
     nickname: Optional[str] = Field(None, description="昵称")
     phone: Optional[str] = Field(None, description="头像")
