@@ -116,6 +116,8 @@ class ProjectService:
             remark=project.remark,
             demander=getattr(project, "demander", None),
             delivery_date=project.delivery_date,
+            status=project.status,
+            close_reason=getattr(project, "close_reason", None),
             production_owner=production_owner,
             production_owner_names=production_owner_names,
             delivery_owner=delivery_owner,
@@ -213,4 +215,47 @@ class ProjectService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
             )
         await project.set({"status": "DELETE"})
+        return True
+
+    @staticmethod
+    async def close_project(
+        project_id: PydanticObjectId, close_reason: Optional[str] = None
+    ) -> bool:
+        project = await Project.get(project_id)
+        if not project:
+            return False
+
+        open_task_count = await Task.find(
+            Task.project_id == project_id,
+            Task.status != "DELETE",
+            Task.status != "CLOSE",
+        ).count()
+        if open_task_count > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"请先关闭旗下任务，当前还有 {open_task_count} 个未关闭任务",
+            )
+
+        await project.set(
+            {
+                "status": "CLOSE",
+                "close_reason": close_reason,
+                "updated_at": datetime.utcnow(),
+            }
+        )
+        return True
+
+    @staticmethod
+    async def reopen_project(project_id: PydanticObjectId) -> bool:
+        project = await Project.get(project_id)
+        if not project:
+            return False
+
+        await project.set(
+            {
+                "status": "NORMAL",
+                "close_reason": None,
+                "updated_at": datetime.utcnow(),
+            }
+        )
         return True

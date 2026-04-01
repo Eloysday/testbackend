@@ -22,8 +22,9 @@ class Project(Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     status: Optional[str] = Field(
-        default="NORMAL", description="状态(NORMAL, COMPLETE, CANCEL, DELETE)"
+        default="NORMAL", description="状态(NORMAL, CLOSE, DELETE)"
     )
+    close_reason: Optional[str] = Field(None, description="关闭原因")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
 
     class Settings:
