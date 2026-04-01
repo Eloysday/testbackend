@@ -63,7 +63,7 @@ class Task(Document):
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
-    assigned_supervisor_id: Optional[PydanticObjectId] = Field(None, description="指派督导员id")
+    assigned_supervisor_ids: Optional[List[PydanticObjectId]] = Field(None, description="指派督导员id列表")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
     dispatch_status: str = Field(default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)")
     material_confirmer_id: Optional[PydanticObjectId] = Field(None, description="物料确认人id")

@@ -31,7 +31,7 @@ class TaskCreate(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
-    team_leader: Optional[str] = Field(None, description="督导员邮箱")
+    team_leader: Optional[List[str]] = Field(None, description="督导员邮箱列表")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
 
 
@@ -120,8 +120,8 @@ class TaskRead(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
-    team_leader: Optional[str] = Field(None, description="督导员邮箱")
-    team_leader_name: Optional[str] = Field(None, description="督导员昵称")
+    team_leader: Optional[List[str]] = Field(None, description="督导员邮箱列表")
+    team_leader_name: Optional[List[str]] = Field(None, description="督导员昵称列表")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
     dispatch_status: str = Field(
         default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)"
@@ -198,12 +198,12 @@ class TaskUpdate(BaseModel):
     data_source: Optional[str] = Field(
         None, description="数据来源(data_factory/in_the_wild)"
     )
-    team_leader: Optional[str] = Field(None, description="督导员邮箱")
+    team_leader: Optional[List[str]] = Field(None, description="督导员邮箱列表")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
 
 
 class AssignTeamLeaderRequest(BaseModel):
-    team_leader: EmailStr = Field(..., description="督导员邮箱")
+    team_leader: List[EmailStr] = Field(..., description="督导员邮箱列表")
 
 
 class TaskCloseRequest(BaseModel):

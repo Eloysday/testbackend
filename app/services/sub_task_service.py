@@ -233,7 +233,7 @@ class SubTaskService:
                             "data_source": "$task_doc.data_source",
                             "tenant_id": "$task_doc.tenant_id",
                             "dispatch_status": "$task_doc.dispatch_status",
-                            "assigned_supervisor_id": "$task_doc.assigned_supervisor_id",
+                            "assigned_supervisor_ids": "$task_doc.assigned_supervisor_ids",
                             "deadline": "$task_doc.deadline",
                             "material_confirmer_id": "$task_doc.material_confirmer_id",
                             "material_confirm_time": "$task_doc.material_confirm_time",

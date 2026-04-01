@@ -30,6 +30,24 @@ from app.utils.utc_util import today_local_date
 
 class TaskService:
     @staticmethod
+    async def _resolve_team_leader_ids(emails: List[str]) -> List[PydanticObjectId]:
+        ids = []
+        for email in emails:
+            user = await User.find_one({"email": email})
+            if not user:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"用户 {email} 不存在",
+                )
+            if not user.is_team_leader:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"用户 {email} 不是督导员",
+                )
+            ids.append(user.id)
+        return ids
+
+    @staticmethod
     def _task_status(base_status: str, data_count: int, pass_count: int) -> str:
         if base_status != "NORMAL":
             return base_status
@@ -100,14 +118,17 @@ class TaskService:
             tag_names = [p.split("/")[-1] for p in tag_paths]
 
         task_data = task.model_dump(exclude_none=True)
-        supervisor_id = task_data.pop("assigned_supervisor_id", None)
-        team_leader = None
-        team_leader_name = None
-        if supervisor_id:
-            supervisor = await User.get(supervisor_id)
-            if supervisor:
-                team_leader = supervisor.email
-                team_leader_name = supervisor.nickname
+        leader_ids = task_data.pop("assigned_supervisor_ids", None) or []
+        team_leader = []
+        team_leader_name = []
+        if leader_ids:
+            leaders = await User.find({"_id": {"$in": leader_ids}}).to_list()
+            leader_map = {u.id: u for u in leaders}
+            for lid in leader_ids:
+                u = leader_map.get(lid)
+                if u:
+                    team_leader.append(u.email)
+                    team_leader_name.append(u.nickname or u.email)
         task_data.update(task_stats)
         task_data["status"] = TaskService._task_status(
             task.status,
@@ -120,8 +141,8 @@ class TaskService:
             project_name=project_name,
             tag_paths=tag_paths,
             tag_names=tag_names,
-            team_leader=team_leader,
-            team_leader_name=team_leader_name,
+            team_leader=team_leader or None,
+            team_leader_name=team_leader_name or None,
         )
 
     @staticmethod
@@ -137,19 +158,8 @@ class TaskService:
                 )
         task_dict = task_data.model_dump(exclude_none=True)
         if "team_leader" in task_dict:
-            email = task_dict.pop("team_leader")
-            supervisor = await User.find_one({"email": email})
-            if not supervisor:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="用户不存在",
-                )
-            if not supervisor.is_team_leader:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="该用户不是督导员",
-                )
-            task_dict["assigned_supervisor_id"] = supervisor.id
+            emails = task_dict.pop("team_leader")
+            task_dict["assigned_supervisor_ids"] = await TaskService._resolve_team_leader_ids(emails)
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
         t = Task(**task_dict)
@@ -220,12 +230,25 @@ class TaskService:
         task_data = task.model_dump(exclude_none=True)
         task_data["status"] = task_status
         task_data.update(task_stats)
+        leader_ids = task_data.pop("assigned_supervisor_ids", None) or []
+        team_leader = []
+        team_leader_name = []
+        if leader_ids:
+            leaders = await User.find({"_id": {"$in": leader_ids}}).to_list()
+            leader_map = {u.id: u for u in leaders}
+            for lid in leader_ids:
+                u = leader_map.get(lid)
+                if u:
+                    team_leader.append(u.email)
+                    team_leader_name.append(u.nickname or u.email)
         return TaskRead(
             **task_data,
             project_name=project.name if project else None,
             sub_tasks=sub_tasks,
             tag_paths=tag_paths,
             tag_names=tag_names,
+            team_leader=team_leader or None,
+            team_leader_name=team_leader_name or None,
         )
 
     @staticmethod
@@ -293,7 +316,7 @@ class TaskService:
         if priority is not None:
             match_conditions["priority"] = priority
         if assigned_supervisor_id is not None:
-            match_conditions["assigned_supervisor_id"] = assigned_supervisor_id
+            match_conditions["assigned_supervisor_ids"] = assigned_supervisor_id
         if dispatch_status is not None:
             match_conditions["dispatch_status"] = dispatch_status
         if due_in_days is not None:
@@ -356,7 +379,7 @@ class TaskService:
             {
                 "$lookup": {
                     "from": "user",
-                    "localField": "assigned_supervisor_id",
+                    "localField": "assigned_supervisor_ids",
                     "foreignField": "_id",
                     "as": "supervisor_info",
                 }
@@ -364,16 +387,18 @@ class TaskService:
             {
                 "$addFields": {
                     "team_leader": {
-                        "$ifNull": [
-                            {"$arrayElemAt": ["$supervisor_info.email", 0]},
-                            None,
-                        ]
+                        "$cond": {
+                            "if": {"$gt": [{"$size": {"$ifNull": ["$supervisor_info", []]}}, 0]},
+                            "then": "$supervisor_info.email",
+                            "else": None,
+                        }
                     },
                     "team_leader_name": {
-                        "$ifNull": [
-                            {"$arrayElemAt": ["$supervisor_info.nickname", 0]},
-                            None,
-                        ]
+                        "$cond": {
+                            "if": {"$gt": [{"$size": {"$ifNull": ["$supervisor_info", []]}}, 0]},
+                            "then": "$supervisor_info.nickname",
+                            "else": None,
+                        }
                     },
                 }
             },
@@ -383,7 +408,7 @@ class TaskService:
                     "project_info",
                     "scene_info",
                     "supervisor_info",
-                    "assigned_supervisor_id",
+                    "assigned_supervisor_ids",
                     "_id",
                 ]
             },
@@ -527,22 +552,11 @@ class TaskService:
             return None
         update_data = data.model_dump(exclude_unset=True)
         if "team_leader" in update_data:
-            email = update_data.pop("team_leader")
-            if email:
-                supervisor = await User.find_one({"email": email})
-                if not supervisor:
-                    raise HTTPException(
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        detail="用户不存在",
-                    )
-                if not supervisor.is_team_leader:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="该用户不是督导员",
-                    )
-                update_data["assigned_supervisor_id"] = supervisor.id
+            emails = update_data.pop("team_leader")
+            if emails:
+                update_data["assigned_supervisor_ids"] = await TaskService._resolve_team_leader_ids(emails)
             else:
-                update_data["assigned_supervisor_id"] = None
+                update_data["assigned_supervisor_ids"] = None
         if (
             "out_task_id" in update_data
             and update_data["out_task_id"] != task.out_task_id
@@ -617,7 +631,7 @@ class TaskService:
     @staticmethod
     async def assign_team_leader(
         task_id: PydanticObjectId,
-        team_leader: str,
+        team_leader: List[str],
     ) -> TaskRead:
         task = await Task.get(task_id)
         if not task:
@@ -625,19 +639,9 @@ class TaskService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="任务不存在",
             )
-        supervisor = await User.find_one({"email": team_leader})
-        if not supervisor:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="用户不存在",
-            )
-        if not supervisor.is_team_leader:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="该用户不是督导员",
-            )
+        leader_ids = await TaskService._resolve_team_leader_ids(team_leader)
         await task.set(
-            {"assigned_supervisor_id": supervisor.id, "updated_at": datetime.utcnow()}
+            {"assigned_supervisor_ids": leader_ids, "updated_at": datetime.utcnow()}
         )
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
