@@ -9,7 +9,6 @@ from app.core.config import settings
 from app.core.secret_crypto import decrypt_secret, encrypt_secret
 from app.core.volc_sts import assume_role
 from app.models.tos_config import TOSConfig
-from app.schemas.response import PaginationModel
 from app.schemas.tos_config_schema import (
     STSTemporaryCredential,
     TOSCollectorUploadCredentialRead,
@@ -84,15 +83,6 @@ class TOSConfigService:
         return TOSConfigService._to_read_model(config)
 
     @staticmethod
-    async def get_config(config_id: PydanticObjectId) -> TOSConfigRead:
-        config = await TOSConfig.get(config_id)
-        if not config or config.status == "DELETE":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="TOS配置未找到"
-            )
-        return TOSConfigService._to_read_model(config)
-
-    @staticmethod
     async def get_config_by_tenant(tenant_id: PydanticObjectId) -> TOSConfigRead:
         config = await TOSConfig.find_one(
             TOSConfig.tenant_id == tenant_id,
@@ -103,28 +93,6 @@ class TOSConfigService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="TOS配置未找到"
             )
         return TOSConfigService._to_read_model(config)
-
-    @staticmethod
-    async def list_configs(
-        size: int = 20,
-        current: int = 1,
-        tenant_id: PydanticObjectId | None = None,
-    ) -> PaginationModel[TOSConfigRead]:
-        filter_dict: dict = {"status": {"$ne": "DELETE"}}
-        if tenant_id:
-            filter_dict["tenant_id"] = tenant_id
-        total = await TOSConfig.find(filter_dict).count()
-        docs = (
-            await TOSConfig.find(filter_dict)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("tenant_id", 1), ("created_at", -1)])
-            .to_list()
-        )
-        items: List[TOSConfigRead] = [
-            TOSConfigService._to_read_model(doc) for doc in docs
-        ]
-        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def update_config(
@@ -141,16 +109,6 @@ class TOSConfigService:
         await config.set(update_data)
         config = await TOSConfig.get(config.id)
         return TOSConfigService._to_read_model(config)
-
-    @staticmethod
-    async def delete_config(config_id: PydanticObjectId) -> bool:
-        config = await TOSConfig.get(config_id)
-        if not config or config.status == "DELETE":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="TOS配置未找到"
-            )
-        await config.set({"status": "DELETE", "updated_at": datetime.utcnow()})
-        return True
 
     @staticmethod
     async def resolve_secret_config(
