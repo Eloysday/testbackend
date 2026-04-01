@@ -508,6 +508,23 @@ class TaskService:
         if not task:
             return None
         update_data = data.model_dump(exclude_unset=True)
+        if "team_leader" in update_data:
+            email = update_data.pop("team_leader")
+            if email:
+                supervisor = await User.find_one({"email": email})
+                if not supervisor:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="用户不存在",
+                    )
+                if not supervisor.is_team_leader:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="该用户不是督导员",
+                    )
+                update_data["assigned_supervisor_id"] = supervisor.id
+            else:
+                update_data["assigned_supervisor_id"] = None
         if (
             "out_task_id" in update_data
             and update_data["out_task_id"] != task.out_task_id
