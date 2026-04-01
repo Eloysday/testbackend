@@ -52,7 +52,7 @@
 | --- | --- | --- | --- |
 | `keyword_query` | `string` | 否 | 关键字。模糊匹配任务名称 `task.name` 或任务英文名 `task.en_name`。仅在 `task_id_query` 未传时生效，且至少需要 2 个字符 |
 | `task_id_query` | `string[]` | 否 | 任务外部 ID 列表。匹配 `data.out_task_id`，多个值之间是 OR 关系 |
-| `time_range_query` | `string[]` | 否 | 时间范围 `[start, end]`。支持带时区的 ISO 8601 字符串，也支持 `YYYY-MM-DD`。过滤口径为：优先 `collect_at`，若 `collect_at` 为空则回退 `created_at` |
+| `time_range_query` | `string[]` | 否 | 时间范围 `[start, end)`，包前不包后。支持带时区的 ISO 8601 字符串，也支持 `YYYY-MM-DD`。过滤口径为：优先 `collect_at`，若 `collect_at` 为空则回退 `created_at`。例如传 `["2026-03-30", "2026-04-01"]` 表示包含 2026-03-30 和 2026-03-31 两整天；传 `["2026-03-30", "2026-03-31"]` 只包含 2026-03-30 这一天 |
 | `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选。外层数组之间是 OR，单个对象内部的 `urdf_type_query` 之间是 AND。适合表达“同时满足多个 URDF 结果”的条件 |
 | `arm_type_query` | `string[]` | 否 | 臂类型筛选。底层匹配 `data.layout`，常见值如 `single`、`dual` |
 | `gripper_distribution` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation` |
@@ -77,6 +77,15 @@
 | `passed` | `boolean` | 是 | `true` 表示对应 URDF 字段必须为 `PASS`；`false` 表示对应字段不是 `PASS` |
 
 ### 请求体示例
+
+时间范围说明：
+
+- `time_range_query` 采用 `[start, end)` 语义，即开始时间包含、结束时间不包含。
+- 当传 `YYYY-MM-DD` 时，会按该日期当天 `00:00:00` 解释。
+- 如果要表达“包含某天整天”，结束日期应传到下一天。
+- 例如：
+  - `["2026-02-25", "2026-03-04"]` 表示包含 2026-02-25、26、27、28、2026-03-01、02、03，不包含 2026-03-04
+  - `["2026-03-30", "2026-04-01"]` 表示完整覆盖 2026-03-30 和 2026-03-31 两天
 
 ```json
 {

@@ -43,8 +43,8 @@ from pymongo.errors import DuplicateKeyError
 
 class DataService:
     OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT = 500
-    OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS = 1
-    OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS = 5
+    OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS = 2
+    OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS = 6
     OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT = 3
     OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW = 2000
 
@@ -1331,13 +1331,27 @@ class DataService:
             filter_dict["task_type"] = task_type
         if start_date:
             start_of_day, next_day_start = date_to_utc_range(start_date)
-            filter_dict["created_at"] = {"$gte": start_of_day, "$lt": next_day_start}
+            filter_dict["$or"] = [
+                {"collect_at": {"$gte": start_of_day, "$lt": next_day_start}},
+                {
+                    "$and": [
+                        {
+                            "$or": [
+                                {"collect_at": {"$exists": False}},
+                                {"collect_at": None},
+                            ]
+                        },
+                        {"created_at": {"$gte": start_of_day, "$lt": next_day_start}},
+                    ]
+                },
+            ]
         if email:
             filter_dict["user"] = email
         elif user_filter is not None:
             filter_dict["user"] = user_filter
         pipeline = [
             {"$match": filter_dict},
+            {"$addFields": {"sort_time": {"$ifNull": ["$collect_at", "$created_at"]}}},
             {
                 "$lookup": {
                     "from": "task",
@@ -1372,6 +1386,7 @@ class DataService:
                     "computer_sn": 1,
                     "user": 1,
                     "user_name": "$user_info.nickname",
+                    "collect_at": 1,
                     "created_at": 1,
                     "session_path": 1,
                     "arms": 1,
@@ -1385,7 +1400,7 @@ class DataService:
             {
                 "$facet": {
                     "paginated_results": [
-                        {"$sort": {"created_at": -1}},
+                        {"$sort": {"sort_time": -1, "created_at": -1}},
                         {"$skip": size * (current - 1)},
                         {"$limit": size},
                     ],
@@ -1412,7 +1427,20 @@ class DataService:
     ) -> dict:
         start_of_day, next_day_start = date_to_utc_range(target_date)
         filter_dict: dict = {
-            "created_at": {"$gte": start_of_day, "$lt": next_day_start},
+            "$or": [
+                {"collect_at": {"$gte": start_of_day, "$lt": next_day_start}},
+                {
+                    "$and": [
+                        {
+                            "$or": [
+                                {"collect_at": {"$exists": False}},
+                                {"collect_at": None},
+                            ]
+                        },
+                        {"created_at": {"$gte": start_of_day, "$lt": next_day_start}},
+                    ]
+                },
+            ],
             "workstation": workstation,
         }
         logger.info(filter_dict)
@@ -1447,6 +1475,7 @@ class DataService:
                     "workstation": 1,
                     "computer_sn": 1,
                     "user_name": "$user_info.nickname",
+                    "collect_at": 1,
                     "created_at": 1,
                     "session_path": 1,
                     "arms": 1,
@@ -1463,6 +1492,7 @@ class DataService:
         for doc in documents:
             base_row = {
                 "task_id": str(doc["task_id"]),
+                "collect_at": doc.get("collect_at"),
                 "created_at": doc["created_at"],
                 "task_name": doc["task_name"],
                 "user_name": doc["user_name"],
