@@ -186,9 +186,16 @@ async def list_tasks(
     out_task_id: str = Query(None, description="任务id", example="20260202"),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
+    due_in_days: Optional[int] = Query(
+        None, ge=0, description="距离到期天数，小于该值则命中", example=3
+    ),
     task_type: str = Query(None, description="任务类型", example="PRO"),
-    assigned_supervisor_id: Optional[PydanticObjectId] = Query(None, description="指派督导员id，用于督导员查看分配给自己的任务"),
-    dispatch_status: Optional[str] = Query(None, description="下发状态(not_dispatched/dispatched)"),
+    assigned_supervisor_id: Optional[PydanticObjectId] = Query(
+        None, description="指派督导员id，用于督导员查看分配给自己的任务"
+    ),
+    dispatch_status: Optional[str] = Query(
+        None, description="下发状态(not_dispatched/dispatched)"
+    ),
     tag_ids: Optional[list[PydanticObjectId]] = Query(
         None, description="标签ID(支持多值)"
     ),
@@ -208,6 +215,7 @@ async def list_tasks(
             project_id=project_id,
             priority=priority,
             complete=complete,
+            due_in_days=due_in_days,
             out_task_id=out_task_id,
             task_type=task_type,
             tag_ids=tag_ids,
