@@ -136,7 +136,19 @@ class TaskService:
                 )
         task_dict = task_data.model_dump(exclude_none=True)
         if "team_leader" in task_dict:
-            task_dict["assigned_supervisor_id"] = task_dict.pop("team_leader")
+            email = task_dict.pop("team_leader")
+            supervisor = await User.find_one({"email": email})
+            if not supervisor:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="用户不存在",
+                )
+            if not supervisor.is_team_leader:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="该用户不是督导员",
+                )
+            task_dict["assigned_supervisor_id"] = supervisor.id
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
         t = Task(**task_dict)
