@@ -198,6 +198,9 @@ async def list_tasks(
     user=Depends(require_permissions("task:list")),
 ):
     try:
+        if user.is_team_leader:
+            assigned_supervisor_id = user.id
+            dispatch_status = "dispatched"
         if tag_ids and include_child_tags:
             tag_ids = await TagService.expand_tag_ids(tenant_id, tag_ids)
         data = await TaskService.list_tasks(

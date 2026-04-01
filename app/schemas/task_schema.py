@@ -31,7 +31,7 @@ class TaskCreate(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
-    team_leader: Optional[PydanticObjectId] = Field(None, description="指派督导员")
+    team_leader: Optional[str] = Field(None, description="督导员邮箱")
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
 
 
