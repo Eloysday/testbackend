@@ -3,6 +3,14 @@ from typing import Tuple
 import pytz
 
 
+def today_local_date(timezone_name: str = "Asia/Shanghai") -> date:
+    """
+    获取业务时区下的"今天"日期对象。
+    """
+    tz = pytz.timezone(timezone_name)
+    return datetime.now(tz).date()
+
+
 def today_utc_range(timezone_name: str = "Asia/Shanghai") -> Tuple[datetime, datetime]:
     """
     获取"今天"的UTC时间范围（用于查询今日数据）
