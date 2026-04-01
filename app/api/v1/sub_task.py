@@ -104,8 +104,8 @@ async def create_subtask(
     response_model=ResponseModel[list[SubTaskWithDetails]],
 )
 async def list_sub_tasks(
-    start_date: date = Query(
-        ...,
+    start_date: Optional[date] = Query(
+        None,
         description="日期",
         example="2026-01-22",
     ),

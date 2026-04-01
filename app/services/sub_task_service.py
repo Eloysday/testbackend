@@ -104,7 +104,7 @@ class SubTaskService:
     @staticmethod
     async def list_sub_tasks_detail(
         tenant_id: PydanticObjectId,
-        start_date: date,
+        start_date: Optional[date] = None,
         task_id: Optional[PydanticObjectId] = None,
         project_id: Optional[PydanticObjectId] = None,
         task_type: Optional[str] = None,
@@ -115,12 +115,13 @@ class SubTaskService:
         include_tag_detail: bool = False,
         user_filter=None,
     ) -> list[SubTaskWithDetails]:
-        start, end = date_to_utc_range(start_date)
         match_conditions = {
-            "start_date": {"$gte": start, "$lt": end},
             "status": {"$ne": "DELETE"},
             "tenant_id": tenant_id,
         }
+        if start_date is not None:
+            start, end = date_to_utc_range(start_date)
+            match_conditions["start_date"] = {"$gte": start, "$lt": end}
         if task_id is not None:
             match_conditions["task_id"] = task_id
         if subtask_tag_ids is not None:

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
 from app.schemas.project_schema import (
     ProjectCreate,
+    ProjectCloseRequest,
     ProjectRead,
     ProjectUpdate,
 )
@@ -126,6 +127,53 @@ async def delete_project(
 ):
     try:
         r = await ProjectService.delete_project(project_id)
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("project not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/close/{project_id}",
+    summary="关闭项目",
+    description="关闭指定项目。权限要求：`project:update`",
+    response_model=ResponseModel[str],
+)
+async def close_project(
+    project_id: PydanticObjectId = Path(
+        ...,
+        description="项目id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    data: ProjectCloseRequest = Body(default_factory=ProjectCloseRequest),
+    user=Depends(require_permissions("project:update")),
+):
+    try:
+        r = await ProjectService.close_project(project_id, data.close_reason)
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("project not found")
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/reopen/{project_id}",
+    summary="重新打开项目",
+    description="重新打开指定项目。权限要求：`project:update`",
+    response_model=ResponseModel[str],
+)
+async def reopen_project(
+    project_id: PydanticObjectId = Path(
+        ...,
+        description="项目id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("project:update")),
+):
+    try:
+        r = await ProjectService.reopen_project(project_id)
         if r:
             return ResponseModel.ok()
         return ResponseModel.err("project not found")

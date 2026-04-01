@@ -18,7 +18,7 @@ from app.schemas.task_schema import (
     TaskUpdate,
     TaskTinyOut,
 )
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from app.core.logging_config import logger
 import pandas as pd
 import asyncio
@@ -252,6 +252,7 @@ class TaskService:
         project_id: Optional[PydanticObjectId] = None,
         priority: Optional[int] = None,
         complete: Optional[bool] = None,
+        due_in_days: Optional[int] = None,
         out_task_id: Optional[str] = None,
         task_type: Optional[str] = None,
         tag_ids: Optional[List[PydanticObjectId]] = None,
@@ -282,6 +283,9 @@ class TaskService:
             match_conditions["assigned_supervisor_id"] = assigned_supervisor_id
         if dispatch_status is not None:
             match_conditions["dispatch_status"] = dispatch_status
+        if due_in_days is not None:
+            cutoff_date = date.today() + timedelta(days=due_in_days)
+            match_conditions["deadline"] = {"$ne": None, "$lt": cutoff_date}
 
         match_conditions["status"] = {"$ne": "DELETE"}
 
@@ -618,7 +622,9 @@ class TaskService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="该用户不是督导员",
             )
-        await task.set({"assigned_supervisor_id": supervisor.id, "updated_at": datetime.utcnow()})
+        await task.set(
+            {"assigned_supervisor_id": supervisor.id, "updated_at": datetime.utcnow()}
+        )
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
 

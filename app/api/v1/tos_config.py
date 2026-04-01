@@ -1,9 +1,9 @@
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Path
 
 from app.core.dal import get_tenant_id
 from app.core.permissions import require_permissions
-from app.schemas.response import PaginationModel, ResponseModel
+from app.schemas.response import ResponseModel
 from app.schemas.tos_config_schema import (
     TOSCollectorUploadCredentialRead,
     TOSConfigCreate,
@@ -25,44 +25,6 @@ router = APIRouter(prefix="/tos_config", tags=["TOS配置"])
 async def create_tos_config(data: TOSConfigCreate):
     try:
         result = await TOSConfigService.create_config(data)
-        return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
-
-
-@router.get(
-    "/",
-    summary="分页查询TOS配置",
-    description="分页查询TOS配置。权限要求：`tos-config:list`",
-    response_model=ResponseModel[PaginationModel[TOSConfigRead]],
-)
-async def list_tos_configs(
-    current: int = Query(1, ge=1, description="第几页，从1开始"),
-    size: int = Query(20, ge=1, le=200, description="每页条数"),
-    tenant_id: PydanticObjectId | None = Query(None, description="组织ID"),
-    user=Depends(require_permissions("tos-config:list")),
-):
-    try:
-        result = await TOSConfigService.list_configs(
-            size=size, current=current, tenant_id=tenant_id
-        )
-        return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
-
-
-@router.get(
-    "/{config_id}",
-    summary="TOS配置详情",
-    description="根据配置ID查看TOS配置。权限要求：`tos-config:read`",
-    response_model=ResponseModel[TOSConfigRead],
-    dependencies=[Depends(require_permissions("tos-config:read"))],
-)
-async def get_tos_config(config_id: PydanticObjectId = Path(..., description="配置ID")):
-    try:
-        result = await TOSConfigService.get_config(config_id)
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -103,25 +65,6 @@ async def update_tos_config(
     try:
         result = await TOSConfigService.update_config(config_id, data)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
-
-
-@router.delete(
-    "/{config_id}",
-    summary="删除TOS配置",
-    description="删除指定TOS配置。权限要求：`tos-config:delete`",
-    response_model=ResponseModel[str],
-    dependencies=[Depends(require_permissions("tos-config:delete"))],
-)
-async def delete_tos_config(
-    config_id: PydanticObjectId = Path(..., description="配置ID"),
-):
-    try:
-        await TOSConfigService.delete_config(config_id)
-        return ResponseModel.ok("success")
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
     except Exception as e:
