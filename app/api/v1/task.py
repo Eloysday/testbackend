@@ -36,7 +36,7 @@ from app.services.tag_service import TagService
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
-MAX_FILE_SIZE = 500 * 1024 * 1024  # 字节
+MAX_FILE_SIZE = 1024 * 1024 * 1024  # 字节
 
 
 @router.post(
@@ -54,7 +54,7 @@ async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = Fil
         if file.size and file.size > MAX_FILE_SIZE:
             raise HTTPException(
                 status_code=413,
-                detail=f"File size exceeds maximum allowed size of 500MB ({MAX_FILE_SIZE} bytes). Actual size: {file.size} bytes.",
+                detail=f"File size exceeds maximum allowed size of 1GB ({MAX_FILE_SIZE} bytes). Actual size: {file.size} bytes.",
             )
         if not file.content_type.startswith("video/"):
             raise HTTPException(status_code=400, detail="Uploaded file is not a video")
