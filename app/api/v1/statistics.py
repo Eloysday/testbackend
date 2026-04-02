@@ -5,6 +5,7 @@ from app.schemas.statistics_schema import (
     DateProgressInfo,
     TodayAvgDurationInfo,
     ProjectDataCountInfo,
+    TaskUploadSummaryInfo,
 )
 from app.schemas.response import ResponseModel
 from app.services.statistics_service import StatisticsService
@@ -121,6 +122,27 @@ async def project_total_counts(
 ):
     try:
         data = await StatisticsService.get_project_total_counts(tenant_id)
+        return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/task_upload_summary",
+    summary="任务上传统计",
+    description="按任务ID统计上传数量、大小和耗时。权限要求：`statistics:daily_total`",
+    response_model=ResponseModel[TaskUploadSummaryInfo],
+)
+async def task_upload_summary(
+    out_task_id: str = Query(..., description="任务ID", example="20260330Oaaa2"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("statistics:daily_total")),
+):
+    try:
+        data = await StatisticsService.get_task_upload_summary(
+            out_task_id=out_task_id,
+            tenant_id=tenant_id,
+        )
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))
