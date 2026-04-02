@@ -1,6 +1,10 @@
 from typing import List, Optional, Any
 from fastapi import HTTPException, status
 from beanie import PydanticObjectId
+from pathlib import Path
+import tempfile
+import tos
+import re
 from app.models.task import (
     Task,
 )
@@ -12,14 +16,18 @@ from app.schemas.response import PaginationModel
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
 from app.services.tag_service import TagService
+from app.services.tos_config_service import TOSConfigService
+from app.utils.tos_util2 import upload_local_file_to_tos
 from app.schemas.task_schema import (
     TaskCreate,
+    TaskVideoDirectUploadPrepareRead,
     TaskRead,
     TaskUpdate,
     TaskTinyOut,
 )
 from datetime import datetime, time, timedelta
 from app.core.logging_config import logger
+from app.core.config import settings
 import pandas as pd
 import asyncio
 import io
@@ -29,6 +37,9 @@ from app.utils.utc_util import today_local_date
 
 
 class TaskService:
+    TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE = 500 * 1024 * 1024
+    TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE = "video/mp4"
+
     @staticmethod
     async def _resolve_team_leader_ids(emails: List[str]) -> List[PydanticObjectId]:
         ids = []
@@ -52,6 +63,86 @@ class TaskService:
         if base_status != "NORMAL":
             return base_status
         return "UNCOMPLETE" if pass_count < data_count else "COMPLETE"
+
+    @staticmethod
+    def _build_video_url(
+        video_id: Optional[str], tos_cdn: Optional[str] = None
+    ) -> Optional[str]:
+        if not video_id:
+            return None
+        if "/" in video_id:
+            cdn_base = (tos_cdn or settings.tos_cdn or "").rstrip("/")
+            return f"{cdn_base}/{video_id.lstrip('/')}" if cdn_base else video_id
+        return f"/videos/{video_id}"
+
+    @staticmethod
+    def _build_task_video_object_key(task_id: PydanticObjectId) -> str:
+        return f"task_videos/{task_id}.mp4"
+
+    @staticmethod
+    def _build_task_origin_video_object_key(task_id: PydanticObjectId) -> str:
+        return f"task_origin_videos/{task_id}"
+
+    @staticmethod
+    def _sanitize_video_filename(filename: str) -> str:
+        sanitized = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("._")
+        return sanitized or "video"
+
+    @staticmethod
+    async def _download_tos_object_to_local(
+        tenant_id: PydanticObjectId,
+        bucket: str,
+        object_key: str,
+        output_path: Path,
+    ) -> None:
+        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        client = tos.TosClientV2(
+            ak=config.tos_ak,
+            sk=config.tos_sk,
+            region=config.tos_region,
+            endpoint=config.tos_endpoint,
+        )
+        response = client.get_object(bucket, object_key)
+        with open(output_path, "wb") as f:
+            while True:
+                chunk = response.read(8192)
+                if not chunk:
+                    break
+                f.write(chunk)
+
+    @staticmethod
+    async def _transcode_local_video_to_mp4(
+        input_path: Path,
+        output_path: Path,
+    ) -> None:
+        cmd = [
+            "ffmpeg",
+            "-i",
+            str(input_path),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "23",
+            "-c:a",
+            "aac",
+            "-y",
+            str(output_path),
+            "-loglevel",
+            "error",
+        ]
+        process = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr = await process.communicate()
+        if process.returncode != 0:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"视频转码失败: {stderr.decode().strip()}",
+            )
 
     @staticmethod
     async def _aggregate_subtask_target_sums(
@@ -100,9 +191,16 @@ class TaskService:
         )
 
         project_name = None
+        tos_cdn = None
         if task.project_id:
             project = await Project.get(task.project_id)
             project_name = project.name if project else None
+        try:
+            tos_cdn = (
+                await TOSConfigService.resolve_secret_config(task.tenant_id)
+            ).tos_cdn
+        except Exception:
+            tos_cdn = settings.tos_cdn
 
         tag_paths = []
         tag_names = []
@@ -135,6 +233,10 @@ class TaskService:
             task.data_count,
             task_stats["current_pass_data_count"],
         )
+        task_data["video_url"] = TaskService._build_video_url(
+            task.video_id,
+            tos_cdn=tos_cdn,
+        )
 
         return TaskRead(
             **task_data,
@@ -159,7 +261,9 @@ class TaskService:
         task_dict = task_data.model_dump(exclude_none=True)
         if "team_leader" in task_dict:
             emails = task_dict.pop("team_leader")
-            task_dict["assigned_supervisor_ids"] = await TaskService._resolve_team_leader_ids(emails)
+            task_dict[
+                "assigned_supervisor_ids"
+            ] = await TaskService._resolve_team_leader_ids(emails)
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
         t = Task(**task_dict)
@@ -395,14 +499,24 @@ class TaskService:
                 "$addFields": {
                     "team_leader": {
                         "$cond": {
-                            "if": {"$gt": [{"$size": {"$ifNull": ["$supervisor_info", []]}}, 0]},
+                            "if": {
+                                "$gt": [
+                                    {"$size": {"$ifNull": ["$supervisor_info", []]}},
+                                    0,
+                                ]
+                            },
                             "then": "$supervisor_info.email",
                             "else": None,
                         }
                     },
                     "team_leader_name": {
                         "$cond": {
-                            "if": {"$gt": [{"$size": {"$ifNull": ["$supervisor_info", []]}}, 0]},
+                            "if": {
+                                "$gt": [
+                                    {"$size": {"$ifNull": ["$supervisor_info", []]}},
+                                    0,
+                                ]
+                            },
                             "then": "$supervisor_info.nickname",
                             "else": None,
                         }
@@ -435,6 +549,10 @@ class TaskService:
         subtask_target_sum_map = await TaskService._aggregate_subtask_target_sums(
             [doc["id"] for doc in docs]
         )
+        try:
+            tos_cdn = (await TOSConfigService.resolve_secret_config(tenant_id)).tos_cdn
+        except Exception:
+            tos_cdn = settings.tos_cdn
         stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id,
             [doc["id"] for doc in docs],
@@ -447,6 +565,10 @@ class TaskService:
             doc["unscheduled_count"] = max(0, doc["data_count"] - scheduled_count)
             doc["status"] = TaskService._task_status(
                 doc["status"], doc["data_count"], doc["current_pass_data_count"]
+            )
+            doc["video_url"] = TaskService._build_video_url(
+                doc.get("video_id"),
+                tos_cdn=tos_cdn,
             )
             if complete is True and doc["current_pass_data_count"] < doc["data_count"]:
                 continue
@@ -561,7 +683,9 @@ class TaskService:
         if "team_leader" in update_data:
             emails = update_data.pop("team_leader")
             if emails:
-                update_data["assigned_supervisor_ids"] = await TaskService._resolve_team_leader_ids(emails)
+                update_data[
+                    "assigned_supervisor_ids"
+                ] = await TaskService._resolve_team_leader_ids(emails)
             else:
                 update_data["assigned_supervisor_ids"] = None
         if (
@@ -604,6 +728,161 @@ class TaskService:
         if not task:
             return None
         update_data = {"video_id": generated_file_id, "updated_at": datetime.utcnow()}
+        await task.set(update_data)
+        task = await Task.get(task.id)
+        return await TaskService._to_task_read(task)
+
+    @staticmethod
+    async def prepare_direct_video_upload(
+        task_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+        filename: str,
+        content_type: Optional[str],
+        size_bytes: Optional[int],
+    ) -> TaskVideoDirectUploadPrepareRead:
+        task = await Task.get(task_id)
+        if not task or task.status == "DELETE":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="任务不存在",
+            )
+        if task.tenant_id != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权为该任务申请上传凭证",
+            )
+        filename = Path(filename or "").name.strip()
+        if not filename:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="文件名不能为空",
+            )
+        if content_type and not content_type.startswith("video/"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="仅支持视频文件上传",
+            )
+        if (
+            size_bytes is not None
+            and size_bytes > TaskService.TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=(
+                    "文件大小超过直传上限 "
+                    f"{TaskService.TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE} bytes"
+                ),
+            )
+
+        object_key = TaskService._build_task_origin_video_object_key(task_id)
+        upload_content_type = content_type or "application/octet-stream"
+        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        logger.info(
+            "prepare_direct_video_upload: task_id={} tenant_id={} bucket={} object_key={} filename={} size_bytes={} content_type={}",
+            task_id,
+            tenant_id,
+            config.tos_dis_bucket,
+            object_key,
+            TaskService._sanitize_video_filename(filename),
+            size_bytes,
+            upload_content_type,
+        )
+        config, upload_url = await TOSConfigService.generate_presigned_put_url(
+            tenant_id=tenant_id,
+            bucket=config.tos_dis_bucket,
+            object_key=object_key,
+            content_type=upload_content_type,
+        )
+        return TaskVideoDirectUploadPrepareRead(
+            tenant_id=tenant_id,
+            task_id=task_id,
+            bucket=config.tos_dis_bucket,
+            object_key=object_key,
+            upload_url=upload_url,
+            method="PUT",
+            content_type=upload_content_type,
+            expires_in_seconds=TOSConfigService.PRESIGNED_UPLOAD_EXPIRES_SECONDS,
+            max_file_size_bytes=TaskService.TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE,
+        )
+
+    @staticmethod
+    async def confirm_direct_video_upload(
+        task_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+        object_key: Optional[str] = None,
+    ) -> Optional[TaskRead]:
+        task = await Task.get(task_id)
+        if not task or task.status == "DELETE":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="任务不存在",
+            )
+        if task.tenant_id != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权确认该任务视频",
+            )
+        source_object_key = (
+            object_key or TaskService._build_task_origin_video_object_key(task_id)
+        )
+        final_object_key = TaskService._build_task_video_object_key(task_id)
+        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        logger.info(
+            "confirm_direct_video_upload: task_id={} tenant_id={} source_object_key={} final_object_key={} bucket={}",
+            task_id,
+            tenant_id,
+            source_object_key,
+            final_object_key,
+            config.tos_dis_bucket,
+        )
+        with tempfile.TemporaryDirectory(prefix=f"task_video_{task_id}_") as tmp_dir:
+            temp_dir = Path(tmp_dir)
+            raw_input_path = temp_dir / "source.upload"
+            output_mp4_path = temp_dir / f"{task_id}.mp4"
+            logger.info(
+                "confirm_direct_video_upload downloading source video: task_id={} object_key={} local_path={}",
+                task_id,
+                source_object_key,
+                raw_input_path,
+            )
+            await TaskService._download_tos_object_to_local(
+                tenant_id=tenant_id,
+                bucket=config.tos_dis_bucket,
+                object_key=source_object_key,
+                output_path=raw_input_path,
+            )
+            logger.info(
+                "confirm_direct_video_upload transcoding video: task_id={} source_path={} output_path={}",
+                task_id,
+                raw_input_path,
+                output_mp4_path,
+            )
+            await TaskService._transcode_local_video_to_mp4(
+                input_path=raw_input_path,
+                output_path=output_mp4_path,
+            )
+            logger.info(
+                "confirm_direct_video_upload uploading transcoded video: task_id={} object_key={}",
+                task_id,
+                final_object_key,
+            )
+            await asyncio.to_thread(
+                upload_local_file_to_tos,
+                str(output_mp4_path),
+                config.tos_dis_bucket,
+                final_object_key,
+                config,
+                TaskService.TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE,
+            )
+        logger.info(
+            "confirm_direct_video_upload completed: task_id={} final_object_key={}",
+            task_id,
+            final_object_key,
+        )
+        update_data = {
+            "video_id": final_object_key,
+            "updated_at": datetime.utcnow(),
+        }
         await task.set(update_data)
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
