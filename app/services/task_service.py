@@ -397,7 +397,7 @@ class TaskService:
         task_type: Optional[str] = None,
         tag_ids: Optional[List[PydanticObjectId]] = None,
         include_tag_detail: bool = False,
-        assigned_supervisor_id: Optional[PydanticObjectId] = None,
+        team_leader: Optional[str] = None,
         dispatch_status: Optional[str] = None,
     ) -> PaginationModel[TaskRead]:
         match_conditions = {"tenant_id": tenant_id}
@@ -419,8 +419,12 @@ class TaskService:
             match_conditions["tag_ids"] = {"$in": tag_ids}
         if priority is not None:
             match_conditions["priority"] = priority
-        if assigned_supervisor_id is not None:
-            match_conditions["assigned_supervisor_ids"] = assigned_supervisor_id
+        if team_leader is not None:
+            user = await User.find_one({"email": team_leader})
+            if user:
+                match_conditions["assigned_supervisor_ids"] = user.id
+            else:
+                return PaginationModel(total=0, current=current, size=size, items=[])
         if dispatch_status is not None:
             match_conditions["dispatch_status"] = dispatch_status
         if due_in_days is not None:
