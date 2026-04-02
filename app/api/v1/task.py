@@ -12,6 +12,9 @@ from typing import Optional
 from app.schemas.task_schema import (
     AssignTeamLeaderRequest,
     TaskCreate,
+    TaskVideoDirectUploadConfirmRequest,
+    TaskVideoDirectUploadPrepareRead,
+    TaskVideoDirectUploadPrepareRequest,
     TaskRead,
     TaskUpdate,
     TaskTinyOut,
@@ -62,6 +65,65 @@ async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = Fil
         return ResponseModel.ok(updated_task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/{task_id}/prepare_direct_video_upload",
+    summary="准备任务大视频直传",
+    description=(
+        "为指定任务生成大视频直传 TOS 所需的对象 key 和预签名上传地址。"
+        "权限要求：`task:update`。该接口只负责准备直传，不修改现有视频字段。"
+    ),
+    response_model=ResponseModel[TaskVideoDirectUploadPrepareRead],
+    dependencies=[Depends(require_permissions("task:update"))],
+)
+async def prepare_direct_video_upload(
+    task_id: PydanticObjectId,
+    data: TaskVideoDirectUploadPrepareRequest = Body(...),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        result = await TaskService.prepare_direct_video_upload(
+            task_id=task_id,
+            tenant_id=tenant_id,
+            filename=data.filename,
+            content_type=data.content_type,
+            size_bytes=data.size_bytes,
+        )
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/{task_id}/confirm_direct_video_upload",
+    summary="确认任务大视频直传完成",
+    description=(
+        "前端直传 TOS 成功后调用，回写任务视频路径。权限要求：`task:update`。"
+    ),
+    response_model=ResponseModel[TaskRead],
+    dependencies=[Depends(require_permissions("task:update"))],
+)
+async def confirm_direct_video_upload(
+    task_id: PydanticObjectId,
+    data: TaskVideoDirectUploadConfirmRequest = Body(
+        default=TaskVideoDirectUploadConfirmRequest()
+    ),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        result = await TaskService.confirm_direct_video_upload(
+            task_id=task_id,
+            tenant_id=tenant_id,
+            object_key=data.object_key,
+        )
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
     except Exception as e:
         return ResponseModel.err(str(e))
 

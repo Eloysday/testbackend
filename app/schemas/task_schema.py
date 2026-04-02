@@ -111,6 +111,11 @@ class TaskRead(BaseModel):
         description="示例视频, 最终访问地址：http://<ip:port>/videos/<video_id>",
         example="video_d1fb8529-b138-4335-b5ad-7b68d872fe88.mp4",
     )
+    video_url: Optional[str] = Field(
+        None,
+        description="示例视频完整访问地址",
+        example="https://delivery.lumosbot.tech/task_videos/69bc05640a6204eec4cd2178.mp4",
+    )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
@@ -208,6 +213,34 @@ class AssignTeamLeaderRequest(BaseModel):
 
 class TaskCloseRequest(BaseModel):
     close_reason: Optional[str] = Field(None, description="关闭原因")
+
+
+class TaskVideoDirectUploadPrepareRequest(BaseModel):
+    filename: str = Field(..., description="原始文件名", example="demo_video.mov")
+    content_type: Optional[str] = Field(
+        None, description="文件类型", example="video/quicktime"
+    )
+    size_bytes: Optional[int] = Field(
+        None, description="文件大小(字节)", example=314572800
+    )
+
+
+class TaskVideoDirectUploadPrepareRead(BaseModel):
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
+    task_id: PydanticObjectId = Field(..., description="任务ID")
+    bucket: str = Field(..., description="上传目标桶")
+    object_key: str = Field(..., description="上传对象 key")
+    upload_url: str = Field(..., description="预签名上传地址")
+    method: str = Field(default="PUT", description="上传方法")
+    content_type: str = Field(..., description="要求上传的文件类型")
+    expires_in_seconds: int = Field(..., description="上传地址有效期(秒)")
+    max_file_size_bytes: int = Field(..., description="允许上传的最大文件大小")
+
+
+class TaskVideoDirectUploadConfirmRequest(BaseModel):
+    object_key: Optional[str] = Field(
+        None, description="已上传对象 key，不传则按任务默认 key 处理"
+    )
 
 
 class SubTaskWithDetails(BaseModel):

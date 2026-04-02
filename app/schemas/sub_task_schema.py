@@ -172,6 +172,11 @@ class TaskWithDetails(BaseModel):
         default=0, description="已上传TOS的数据条数", example="1000"
     )
     video_id: Optional[str] = Field(None, description="示例视频", example="a_xx.mp4")
+    video_url: Optional[str] = Field(
+        None,
+        description="示例视频完整访问地址",
+        example="https://delivery.lumosbot.tech/task_videos/69bc05640a6204eec4cd2178.mp4",
+    )
     image_ids: Optional[List[str]] = Field(None, description="采集上传的图")
     task_data_count: int = Field(
         ..., description="对应任务需要采集的数据条数", example="1000"

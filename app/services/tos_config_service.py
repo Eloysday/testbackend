@@ -1,6 +1,8 @@
 from datetime import datetime
 import re
 from typing import List, Optional
+import tos
+from tos.enum import HttpMethodType
 
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
@@ -20,6 +22,8 @@ from app.schemas.tos_config_schema import (
 
 
 class TOSConfigService:
+    PRESIGNED_UPLOAD_EXPIRES_SECONDS = 900
+
     @staticmethod
     def _build_role_session_name(name: Optional[str]) -> str:
         raw = (name or "").strip() or "collector"
@@ -193,3 +197,56 @@ class TOSConfigService:
                 expired_time=credentials.get("ExpiredTime", ""),
             ),
         )
+
+    @staticmethod
+    async def issue_upload_credentials(
+        tenant_id: PydanticObjectId,
+        principal_name: Optional[str] = None,
+    ) -> tuple[TOSConfigSecretResolved, STSTemporaryCredential]:
+        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        if not config.tos_role_trn:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="当前 TOS 配置缺少 tos_role_trn，无法下发临时凭证",
+            )
+
+        sts_result = assume_role(
+            access_key=config.tos_ak,
+            secret_key=config.tos_sk,
+            role_trn=config.tos_role_trn,
+            region=config.tos_region,
+            role_session_name=TOSConfigService._build_role_session_name(principal_name),
+            duration_seconds=settings.volc_sts_duration_seconds,
+        )
+        credentials = sts_result.get("Result", {}).get("Credentials") or {}
+        return config, STSTemporaryCredential(
+            access_key_id=credentials.get("AccessKeyId", ""),
+            secret_access_key=credentials.get("SecretAccessKey", ""),
+            session_token=credentials.get("SessionToken", ""),
+            current_time=credentials.get("CurrentTime", ""),
+            expired_time=credentials.get("ExpiredTime", ""),
+        )
+
+    @staticmethod
+    async def generate_presigned_put_url(
+        tenant_id: PydanticObjectId,
+        bucket: str,
+        object_key: str,
+        content_type: str = "video/mp4",
+        expires_in_seconds: int = 900,
+    ) -> tuple[TOSConfigSecretResolved, str]:
+        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        client = tos.TosClientV2(
+            ak=config.tos_ak,
+            sk=config.tos_sk,
+            region=config.tos_region,
+            endpoint=config.tos_endpoint_public or config.tos_endpoint,
+        )
+        signed = client.pre_signed_url(
+            HttpMethodType.Http_Method_Put,
+            bucket=bucket,
+            key=object_key,
+            expires=expires_in_seconds,
+            header={"Content-Type": content_type},
+        )
+        return config, signed.signed_url

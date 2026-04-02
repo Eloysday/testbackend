@@ -21,6 +21,7 @@ from app.schemas.sub_task_schema import (
 )
 from datetime import datetime, date
 from app.core.logging_config import logger
+from app.core.config import settings
 import pandas as pd
 import io
 import numpy as np
@@ -28,10 +29,22 @@ import json
 from app.utils.utc_util import date_to_utc_range, today_utc_range
 from app.services.data_stats_service import DataStatsService
 from app.services.tag_service import TagService
+from app.services.tos_config_service import TOSConfigService
 from fastapi import HTTPException, status
 
 
 class SubTaskService:
+    @staticmethod
+    def _build_video_url(
+        video_id: Optional[str], tos_cdn: Optional[str] = None
+    ) -> Optional[str]:
+        if not video_id:
+            return None
+        if "/" in video_id:
+            cdn_base = (tos_cdn or settings.tos_cdn or "").rstrip("/")
+            return f"{cdn_base}/{video_id.lstrip('/')}" if cdn_base else video_id
+        return f"/videos/{video_id}"
+
     @staticmethod
     def _subtask_status(
         task_status: str, subtask_status: str, data_count: int, pass_count: int
@@ -432,6 +445,10 @@ class SubTaskService:
             },
         ]
         results = await SubTask.aggregate(pipeline).to_list()
+        try:
+            tos_cdn = (await TOSConfigService.resolve_secret_config(tenant_id)).tos_cdn
+        except Exception:
+            tos_cdn = settings.tos_cdn
         task_stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id, [r["task_id"] for r in results]
         )
@@ -473,6 +490,10 @@ class SubTaskService:
                 result["subtask_status"],
                 result["data_count"],
                 subtask_stats["current_pass_data_count"],
+            )
+            result["video_url"] = SubTaskService._build_video_url(
+                result.get("video_id"),
+                tos_cdn=tos_cdn,
             )
         items = [TaskWithDetails.model_validate(r) for r in results]
         if include_tag_detail:
