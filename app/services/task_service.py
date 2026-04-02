@@ -304,7 +304,10 @@ class TaskService:
         )
 
     @staticmethod
-    async def create_task(task_data: TaskCreate) -> TaskRead:
+    async def create_task(
+        task_data: TaskCreate,
+        created_by: Optional[str] = None,
+    ) -> TaskRead:
         if task_data.out_task_id:
             if await TaskService.out_task_id_is_exist(
                 task_data.out_task_id, task_data.tenant_id
@@ -323,6 +326,7 @@ class TaskService:
             )
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
+        task_dict["created_by"] = created_by
         t = Task(**task_dict)
         await t.insert()
         return await TaskService._to_task_read(t)
@@ -978,7 +982,9 @@ class TaskService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="任务不存在",
             )
-        emails = await TaskService._resolve_supervisor_emails(assigned_supervisor_emails)
+        emails = await TaskService._resolve_supervisor_emails(
+            assigned_supervisor_emails
+        )
         await task.set(
             {"assigned_supervisor_emails": emails, "updated_at": datetime.utcnow()}
         )

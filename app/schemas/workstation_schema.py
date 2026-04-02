@@ -37,6 +37,7 @@ class WorkstationRead(BaseModel):
     if_quality_check: bool = Field(default=True, description="是否开启在线及时评估")
     created_at: datetime = Field(..., description="创建时间")
     remark: Optional[str] = Field(None, description="工位备注")
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 

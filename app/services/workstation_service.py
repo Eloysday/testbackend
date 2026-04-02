@@ -18,7 +18,10 @@ from natsort import natsorted
 
 class WorkstationService:
     @staticmethod
-    async def create_workstation(workstation_data: WorkstationCreate) -> Workstation:
+    async def create_workstation(
+        workstation_data: WorkstationCreate,
+        created_by: Optional[str] = None,
+    ) -> Workstation:
         exist = await Workstation.find_one(
             Workstation.sn == workstation_data.sn,
             Workstation.tenant_id == workstation_data.tenant_id,
@@ -29,7 +32,9 @@ class WorkstationService:
                 detail=f"工位号 '{workstation_data.sn}' 已存在",
             )
 
-        workstation = Workstation(**workstation_data.model_dump(exclude_none=True))
+        payload = workstation_data.model_dump(exclude_none=True)
+        payload["created_by"] = created_by
+        workstation = Workstation(**payload)
 
         await workstation.insert()
         logger.info(f"Created workstation {workstation_data.sn}")

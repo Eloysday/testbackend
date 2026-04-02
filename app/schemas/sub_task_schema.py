@@ -34,6 +34,7 @@ class SubTaskRead(BaseModel):
     task_id: PydanticObjectId = Field(..., description="归属任务id")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     user: Optional[str] = Field(None, description="数采员邮箱", example="xxx@qq.com")
     user_name: Optional[str] = Field(None, description="数采员名字", example="张三")

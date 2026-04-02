@@ -65,10 +65,14 @@ class TOSConfigService:
             has_sk=bool(config.tos_sk),
             created_at=config.created_at,
             updated_at=config.updated_at,
+            created_by=getattr(config, "created_by", None),
         )
 
     @staticmethod
-    async def create_config(data: TOSConfigCreate) -> TOSConfigRead:
+    async def create_config(
+        data: TOSConfigCreate,
+        created_by: Optional[str] = None,
+    ) -> TOSConfigRead:
         existing = await TOSConfig.find_one(
             TOSConfig.tenant_id == data.tenant_id,
             TOSConfig.status != "DELETE",
@@ -78,11 +82,11 @@ class TOSConfigService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"组织 {data.tenant_id} 的 TOS配置已存在",
             )
-        config = TOSConfig(
-            **TOSConfigService._encrypt_sensitive_fields(
-                data.model_dump(exclude_none=True)
-            )
+        payload = TOSConfigService._encrypt_sensitive_fields(
+            data.model_dump(exclude_none=True)
         )
+        payload["created_by"] = created_by
+        config = TOSConfig(**payload)
         await config.insert()
         return TOSConfigService._to_read_model(config)
 

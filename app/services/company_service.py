@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 from datetime import datetime
 from fastapi import HTTPException, status
 from beanie import PydanticObjectId
@@ -13,7 +13,10 @@ from app.schemas.company_schema import (
 
 class CompanyService:
     @staticmethod
-    async def create_company(data: CompanyCreate) -> Company:
+    async def create_company(
+        data: CompanyCreate,
+        created_by: Optional[str] = None,
+    ) -> Company:
         existing = await Company.find_one(
             Company.name == data.name, Company.tenant_id == data.tenant_id
         )
@@ -22,7 +25,9 @@ class CompanyService:
                 status_code=status.HTTP_409_CONFLICT,  # 或 400
                 detail=f"外包公司名称 '{data.name}' 已存在",
             )
-        p = Company(**data.model_dump(exclude_none=True))
+        payload = data.model_dump(exclude_none=True)
+        payload["created_by"] = created_by
+        p = Company(**payload)
         await p.insert()
         return p
 

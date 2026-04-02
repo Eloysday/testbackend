@@ -67,8 +67,13 @@ class SubTaskService:
         return SubTaskRead(**payload)
 
     @staticmethod
-    async def create_subtask(task_data: SubTaskCreate) -> SubTaskRead:
-        t = SubTask(**task_data.model_dump(exclude_none=True))
+    async def create_subtask(
+        task_data: SubTaskCreate,
+        created_by: Optional[str] = None,
+    ) -> SubTaskRead:
+        payload = task_data.model_dump(exclude_none=True)
+        payload["created_by"] = created_by
+        t = SubTask(**payload)
         await t.insert()
         return await SubTaskService._to_subtask_read(t)
 

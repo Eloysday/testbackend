@@ -14,6 +14,7 @@ class SubTask(Document):
     remark: Optional[str] = Field(None, description="问题记录", example="问题记录")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
     data_count: int = Field(..., description="需要采集的数据条数", example="400")
     user: Optional[str] = Field(None, description="数采员邮箱", example="xxx@qq.com")
     workstation: str = Field(..., description="工位号", example="1")

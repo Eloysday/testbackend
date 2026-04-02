@@ -31,7 +31,10 @@ async def create_workstation(
             data.tenant_id = tenant_id
         if not data.tenant_id:
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
-        workstation = await WorkstationService.create_workstation(data)
+        workstation = await WorkstationService.create_workstation(
+            data,
+            created_by=getattr(user, "email", None),
+        )
         return ResponseModel.ok(workstation)
     except Exception as e:
         return ResponseModel.err(str(e))

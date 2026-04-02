@@ -78,18 +78,21 @@ async def upload_video_to_task(
     summary="新增排期",
     description="新增排期。权限要求：`subtask:add`",
     response_model=ResponseModel[SubTaskRead],
-    dependencies=[Depends(require_permissions("subtask:add"))],
 )
 async def create_subtask(
     data: SubTaskCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("subtask:add")),
 ):
     try:
         if tenant_id:
             data.tenant_id = tenant_id
         if not data.tenant_id:
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
-        task = await SubTaskService.create_subtask(data)
+        task = await SubTaskService.create_subtask(
+            data,
+            created_by=getattr(user, "email", None),
+        )
         return ResponseModel.ok(task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

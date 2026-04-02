@@ -24,6 +24,7 @@ from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.tag import Tag
 from app.models.team import Team
 from app.models.task_dispatch_binding import TaskDispatchBinding
+from app.models.audit_log import AuditLog
 from app.api.v1 import (
     auth,
     workstation,
@@ -55,6 +56,8 @@ from slowapi.middleware import SlowAPIMiddleware
 from slowapi.errors import RateLimitExceeded
 from app.core.scheduled_jobs import start_scheduler, shutdown_scheduler
 from app.core.rate_limit import limiter
+from app.services.audit_service import AuditService
+import time
 
 
 @asynccontextmanager
@@ -89,6 +92,7 @@ async def lifespan(app: FastAPI):
             Tag,
             Team,
             TaskDispatchBinding,
+            AuditLog,
         ],
         skip_indexes=not settings.debug,
     )
@@ -160,6 +164,33 @@ app.mount(
 frontend_dir = Path(__file__).parent.parent / "web"
 app.setup()
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+
+
+@app.middleware("http")
+async def audit_request_middleware(request: Request, call_next):
+    if not AuditService.should_audit(request):
+        return await call_next(request)
+
+    request.state.audit_request_body = await AuditService._extract_request_body(request)
+    started_at = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        duration_ms = int((time.perf_counter() - started_at) * 1000)
+        await AuditService.create_request_audit_log(
+            request=request,
+            status_code=500,
+            duration_ms=duration_ms,
+        )
+        raise
+
+    duration_ms = int((time.perf_counter() - started_at) * 1000)
+    await AuditService.create_request_audit_log(
+        request=request,
+        status_code=response.status_code,
+        duration_ms=duration_ms,
+    )
+    return response
 
 
 # 对 HTTPException（常见如 404/403）做统一处理

@@ -19,18 +19,21 @@ router = APIRouter(prefix="/scene", tags=["场景管理"])
     summary="新增场景",
     description="创建新场景。场景要求：`scene:add`",
     response_model=ResponseModel[SceneRead],
-    dependencies=[Depends(require_permissions("scene:add"))],
 )
 async def create_scene(
     data: SceneCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("scene:add")),
 ):
     try:
         if tenant_id:
             data.tenant_id = tenant_id
         if not data.tenant_id:
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
-        perm = await SceneService.create_scene(data)
+        perm = await SceneService.create_scene(
+            data,
+            created_by=getattr(user, "email", None),
+        )
         return ResponseModel.ok(perm)
     except Exception as e:
         return ResponseModel.err(str(e))

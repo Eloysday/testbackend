@@ -31,7 +31,9 @@ class TaskCreate(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
-    assigned_supervisor_emails: Optional[List[str]] = Field(None, description="督导员邮箱列表")
+    assigned_supervisor_emails: Optional[List[str]] = Field(
+        None, description="督导员邮箱列表"
+    )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
 
 
@@ -62,6 +64,7 @@ class TaskRead(BaseModel):
     arm_count: Optional[int] = Field(None, description="手臂数量")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
     project_id: PydanticObjectId = Field(..., description="所属项目id")
     project_name: Optional[str] = Field(None, description="所属项目名称")
     time_limit: int = Field(..., description="任务限时(秒)", example="40")
@@ -125,8 +128,12 @@ class TaskRead(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
-    assigned_supervisor_emails: Optional[List[str]] = Field(None, description="督导员邮箱列表")
-    assigned_supervisor_names: Optional[List[str]] = Field(None, description="督导员昵称列表")
+    assigned_supervisor_emails: Optional[List[str]] = Field(
+        None, description="督导员邮箱列表"
+    )
+    assigned_supervisor_names: Optional[List[str]] = Field(
+        None, description="督导员昵称列表"
+    )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
     dispatch_status: str = Field(
         default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)"
@@ -203,12 +210,16 @@ class TaskUpdate(BaseModel):
     data_source: Optional[str] = Field(
         None, description="数据来源(data_factory/in_the_wild)"
     )
-    assigned_supervisor_emails: Optional[List[str]] = Field(None, description="督导员邮箱列表")
+    assigned_supervisor_emails: Optional[List[str]] = Field(
+        None, description="督导员邮箱列表"
+    )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
 
 
 class AssignTeamLeaderRequest(BaseModel):
-    assigned_supervisor_emails: List[EmailStr] = Field(..., description="督导员邮箱列表")
+    assigned_supervisor_emails: List[EmailStr] = Field(
+        ..., description="督导员邮箱列表"
+    )
 
 
 class TaskCloseRequest(BaseModel):

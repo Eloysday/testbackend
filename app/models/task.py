@@ -28,6 +28,7 @@ class DeviceType(str, Enum):
         )
         return json_schema
 
+
 class Task(Document):
     project_id: PydanticObjectId = Field(..., description="归属项目id")
     scene_type: str = Field(..., description="场景代号")
@@ -50,6 +51,7 @@ class Task(Document):
     remark: Optional[str] = Field(None, description="备注", example="擦杯子")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
     time_limit: int = Field(..., description="任务数据采集时长(秒)", example="40")
     data_count: int = Field(..., description="需要采集的数据条数", example=1000)
     priority: int = Field(..., description="优先级", example="0")
@@ -63,10 +65,16 @@ class Task(Document):
     arm_count: Optional[int] = Field(None, description="手臂数量", example=1)
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
-    assigned_supervisor_emails: Optional[List[str]] = Field(None, description="指派督导员邮箱列表")
+    assigned_supervisor_emails: Optional[List[str]] = Field(
+        None, description="指派督导员邮箱列表"
+    )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
-    dispatch_status: str = Field(default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)")
-    material_confirmer_id: Optional[PydanticObjectId] = Field(None, description="物料确认人id")
+    dispatch_status: str = Field(
+        default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)"
+    )
+    material_confirmer_id: Optional[PydanticObjectId] = Field(
+        None, description="物料确认人id"
+    )
     material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
 
     @field_validator("task_type", mode="before")

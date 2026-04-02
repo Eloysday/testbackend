@@ -216,17 +216,20 @@ async def check_out_task_id(
     summary="新增任务",
     description="新增任务。权限要求：`task:add`",
     response_model=ResponseModel[TaskRead],
-    dependencies=[Depends(require_permissions("task:add"))],
 )
 async def create_task(
     data: TaskCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("task:add")),
 ):
     if tenant_id:
         data.tenant_id = tenant_id
     if not data.tenant_id:
         raise HTTPException(status_code=400, detail="未指定 tenant_id")
-    task = await TaskService.create_task(data)
+    task = await TaskService.create_task(
+        data,
+        created_by=getattr(user, "email", None),
+    )
     return ResponseModel.ok(task)
 
 

@@ -20,11 +20,16 @@ router = APIRouter(prefix="/tos_config", tags=["TOS配置"])
     summary="新增TOS配置",
     description="按组织新增TOS配置。权限要求：`tos-config:add`",
     response_model=ResponseModel[TOSConfigRead],
-    dependencies=[Depends(require_permissions("tos-config:add"))],
 )
-async def create_tos_config(data: TOSConfigCreate):
+async def create_tos_config(
+    data: TOSConfigCreate,
+    user=Depends(require_permissions("tos-config:add")),
+):
     try:
-        result = await TOSConfigService.create_config(data)
+        result = await TOSConfigService.create_config(
+            data,
+            created_by=getattr(user, "email", None),
+        )
         return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

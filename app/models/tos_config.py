@@ -25,6 +25,7 @@ class TOSConfig(Document):
     remark: Optional[str] = Field(None, description="备注")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
     status: str = Field(
         default="NORMAL", description="状态(NORMAL, DELETE)", example="NORMAL"
     )
