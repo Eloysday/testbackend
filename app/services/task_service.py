@@ -37,7 +37,7 @@ from app.utils.utc_util import today_local_date
 
 
 class TaskService:
-    TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE = 500 * 1024 * 1024
+    TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE = 1024 * 1024 * 1024
     TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE = "video/mp4"
 
     @staticmethod
@@ -125,6 +125,8 @@ class TaskService:
             "fast",
             "-crf",
             "23",
+            "-threads",
+            "4",
             "-c:a",
             "aac",
             "-y",
