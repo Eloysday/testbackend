@@ -4,6 +4,7 @@ from beanie import PydanticObjectId
 from pathlib import Path
 import tempfile
 import tos
+import re
 from app.models.task import (
     Task,
 )
@@ -77,6 +78,15 @@ class TaskService:
     @staticmethod
     def _build_task_video_object_key(task_id: PydanticObjectId) -> str:
         return f"task_videos/{task_id}.mp4"
+
+    @staticmethod
+    def _build_task_origin_video_object_key(task_id: PydanticObjectId) -> str:
+        return f"task_origin_videos/{task_id}"
+
+    @staticmethod
+    def _sanitize_video_filename(filename: str) -> str:
+        sanitized = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("._")
+        return sanitized or "video"
 
     @staticmethod
     async def _download_tos_object_to_local(
@@ -760,9 +770,19 @@ class TaskService:
                 ),
             )
 
-        object_key = TaskService._build_task_video_object_key(task_id)
+        object_key = TaskService._build_task_origin_video_object_key(task_id)
         upload_content_type = content_type or "application/octet-stream"
         config = await TOSConfigService.resolve_secret_config(tenant_id)
+        logger.info(
+            "prepare_direct_video_upload: task_id={} tenant_id={} bucket={} object_key={} filename={} size_bytes={} content_type={}",
+            task_id,
+            tenant_id,
+            config.tos_dis_bucket,
+            object_key,
+            TaskService._sanitize_video_filename(filename),
+            size_bytes,
+            upload_content_type,
+        )
         config, upload_url = await TOSConfigService.generate_presigned_put_url(
             tenant_id=tenant_id,
             bucket=config.tos_dis_bucket,
@@ -798,23 +818,49 @@ class TaskService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="无权确认该任务视频",
             )
-        final_object_key = object_key or TaskService._build_task_video_object_key(
-            task_id
+        source_object_key = (
+            object_key or TaskService._build_task_origin_video_object_key(task_id)
         )
+        final_object_key = TaskService._build_task_video_object_key(task_id)
         config = await TOSConfigService.resolve_secret_config(tenant_id)
+        logger.info(
+            "confirm_direct_video_upload: task_id={} tenant_id={} source_object_key={} final_object_key={} bucket={}",
+            task_id,
+            tenant_id,
+            source_object_key,
+            final_object_key,
+            config.tos_dis_bucket,
+        )
         with tempfile.TemporaryDirectory(prefix=f"task_video_{task_id}_") as tmp_dir:
             temp_dir = Path(tmp_dir)
             raw_input_path = temp_dir / "source.upload"
             output_mp4_path = temp_dir / f"{task_id}.mp4"
+            logger.info(
+                "confirm_direct_video_upload downloading source video: task_id={} object_key={} local_path={}",
+                task_id,
+                source_object_key,
+                raw_input_path,
+            )
             await TaskService._download_tos_object_to_local(
                 tenant_id=tenant_id,
                 bucket=config.tos_dis_bucket,
-                object_key=final_object_key,
+                object_key=source_object_key,
                 output_path=raw_input_path,
+            )
+            logger.info(
+                "confirm_direct_video_upload transcoding video: task_id={} source_path={} output_path={}",
+                task_id,
+                raw_input_path,
+                output_mp4_path,
             )
             await TaskService._transcode_local_video_to_mp4(
                 input_path=raw_input_path,
                 output_path=output_mp4_path,
+            )
+            logger.info(
+                "confirm_direct_video_upload uploading transcoded video: task_id={} object_key={}",
+                task_id,
+                final_object_key,
             )
             await asyncio.to_thread(
                 upload_local_file_to_tos,
@@ -824,6 +870,11 @@ class TaskService:
                 config,
                 TaskService.TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE,
             )
+        logger.info(
+            "confirm_direct_video_upload completed: task_id={} final_object_key={}",
+            task_id,
+            final_object_key,
+        )
         update_data = {
             "video_id": final_object_key,
             "updated_at": datetime.utcnow(),

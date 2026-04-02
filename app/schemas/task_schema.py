@@ -229,7 +229,7 @@ class TaskVideoDirectUploadPrepareRead(BaseModel):
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
     task_id: PydanticObjectId = Field(..., description="任务ID")
     bucket: str = Field(..., description="上传目标桶")
-    object_key: str = Field(..., description="上传对象 key")
+    object_key: str = Field(..., description="原始视频上传对象 key")
     upload_url: str = Field(..., description="预签名上传地址")
     method: str = Field(default="PUT", description="上传方法")
     content_type: str = Field(..., description="要求上传的文件类型")
@@ -239,7 +239,7 @@ class TaskVideoDirectUploadPrepareRead(BaseModel):
 
 class TaskVideoDirectUploadConfirmRequest(BaseModel):
     object_key: Optional[str] = Field(
-        None, description="已上传对象 key，不传则按任务默认 key 处理"
+        None, description="已上传的原始视频对象 key，不传则按任务默认原始 key 处理"
     )
 
 
