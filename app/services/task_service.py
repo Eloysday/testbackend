@@ -31,6 +31,7 @@ from app.core.config import settings
 import pandas as pd
 import asyncio
 import io
+import json
 from app.core.translate import translate_text
 import numpy as np
 from app.utils.utc_util import today_local_date
@@ -145,6 +146,63 @@ class TaskService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"视频转码失败: {stderr.decode().strip()}",
             )
+
+    @staticmethod
+    async def _probe_local_video(input_path: Path) -> dict:
+        cmd = [
+            "ffprobe",
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            str(input_path),
+        ]
+        process = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await process.communicate()
+        if process.returncode != 0:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"视频探测失败: {stderr.decode().strip()}",
+            )
+        try:
+            return json.loads(stdout.decode() or "{}")
+        except json.JSONDecodeError as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"视频探测结果解析失败: {e}",
+            ) from e
+
+    @staticmethod
+    def _can_play_video_without_transcode(probe_result: dict) -> bool:
+        format_name = (
+            (probe_result.get("format") or {}).get("format_name") or ""
+        ).lower()
+        if "mp4" not in {
+            item.strip() for item in format_name.split(",") if item.strip()
+        }:
+            return False
+
+        video_codec = None
+        audio_codec = None
+        for stream in probe_result.get("streams") or []:
+            codec_type = (stream.get("codec_type") or "").lower()
+            codec_name = (stream.get("codec_name") or "").lower()
+            if codec_type == "video" and not video_codec:
+                video_codec = codec_name
+            elif codec_type == "audio" and not audio_codec:
+                audio_codec = codec_name
+
+        if video_codec != "h264":
+            return False
+        if audio_codec and audio_codec != "aac":
+            return False
+        return True
 
     @staticmethod
     async def _aggregate_subtask_target_sums(
@@ -829,16 +887,33 @@ class TaskService:
                 object_key=source_object_key,
                 output_path=raw_input_path,
             )
+            probe_result = await TaskService._probe_local_video(raw_input_path)
+            can_direct_use = TaskService._can_play_video_without_transcode(probe_result)
             logger.info(
-                "confirm_direct_video_upload transcoding video: task_id={} source_path={} output_path={}",
+                "confirm_direct_video_upload probe result: task_id={} can_direct_use={} format_name={}",
                 task_id,
-                raw_input_path,
-                output_mp4_path,
+                can_direct_use,
+                ((probe_result.get("format") or {}).get("format_name") or ""),
             )
-            await TaskService._transcode_local_video_to_mp4(
-                input_path=raw_input_path,
-                output_path=output_mp4_path,
-            )
+            upload_source_path = output_mp4_path
+            if can_direct_use:
+                upload_source_path = raw_input_path
+                logger.info(
+                    "confirm_direct_video_upload skipping transcode: task_id={} source_path={}",
+                    task_id,
+                    raw_input_path,
+                )
+            else:
+                logger.info(
+                    "confirm_direct_video_upload transcoding video: task_id={} source_path={} output_path={}",
+                    task_id,
+                    raw_input_path,
+                    output_mp4_path,
+                )
+                await TaskService._transcode_local_video_to_mp4(
+                    input_path=raw_input_path,
+                    output_path=output_mp4_path,
+                )
             logger.info(
                 "confirm_direct_video_upload uploading transcoded video: task_id={} object_key={}",
                 task_id,
@@ -846,7 +921,7 @@ class TaskService:
             )
             await asyncio.to_thread(
                 upload_local_file_to_tos,
-                str(output_mp4_path),
+                str(upload_source_path),
                 config.tos_dis_bucket,
                 final_object_key,
                 config,
