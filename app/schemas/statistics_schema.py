@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from pydantic import BaseModel, Field
 from typing import Optional
 
@@ -76,3 +76,19 @@ class ProjectDataCountInfo(BaseModel):
     project_id: str = Field(..., description="项目ID")
     project_name: Optional[str] = Field(None, description="项目名称")
     total_count: int = Field(..., description="采集总数", example=1000)
+
+
+class TaskUploadSummaryInfo(BaseModel):
+    out_task_id: str = Field(..., description="任务ID")
+    total_data_count: int = Field(..., description="总上传数量", example=1000)
+    total_upload_size_bytes: int = Field(
+        ..., description="总上传大小(字节)", example=104857600
+    )
+    upload_started_at: Optional[datetime] = Field(None, description="上传开始时间")
+    upload_finished_at: Optional[datetime] = Field(None, description="上传结束时间")
+    total_upload_duration_seconds: float = Field(
+        ..., description="总上传耗时(秒)", example=120.5
+    )
+    upload_window_duration_seconds: float = Field(
+        ..., description="上传窗口耗时(秒)", example=100.2
+    )

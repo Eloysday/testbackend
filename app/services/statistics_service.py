@@ -10,6 +10,7 @@ from app.schemas.statistics_schema import (
     DateProgressInfo,
     TodayAvgDurationInfo,
     ProjectDataCountInfo,
+    TaskUploadSummaryInfo,
 )
 from datetime import date
 import pytz
@@ -337,6 +338,73 @@ class StatisticsService:
                 total_passed=int(total_passed),
                 pass_rate=float(pass_rate),
             ),
+        )
+
+    @staticmethod
+    async def get_task_upload_summary(
+        out_task_id: str,
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> TaskUploadSummaryInfo:
+        if not out_task_id or not out_task_id.strip():
+            raise ValueError("out_task_id 不能为空")
+
+        match_conditions = {
+            "status": {"$ne": "DELETE"},
+            "out_task_id": out_task_id.strip(),
+            "upload_tos": True,
+        }
+        if tenant_id:
+            match_conditions["tenant_id"] = tenant_id
+
+        pipeline = [
+            {"$match": match_conditions},
+            {
+                "$group": {
+                    "_id": "$out_task_id",
+                    "total_data_count": {"$sum": 1},
+                    "total_upload_size_bytes": {
+                        "$sum": {"$ifNull": ["$upload_size_bytes", 0]}
+                    },
+                    "upload_started_at": {"$min": "$upload_started_at"},
+                    "upload_finished_at": {"$max": "$upload_finished_at"},
+                    "total_upload_duration_seconds": {
+                        "$sum": {"$ifNull": ["$upload_duration_seconds", 0]}
+                    },
+                }
+            },
+        ]
+
+        result = await Data.aggregate(pipeline).to_list()
+        doc = result[0] if result else None
+        if not doc:
+            return TaskUploadSummaryInfo(
+                out_task_id=out_task_id.strip(),
+                total_data_count=0,
+                total_upload_size_bytes=0,
+                upload_started_at=None,
+                upload_finished_at=None,
+                total_upload_duration_seconds=0,
+                upload_window_duration_seconds=0,
+            )
+
+        started_at = doc.get("upload_started_at")
+        finished_at = doc.get("upload_finished_at")
+        upload_window_duration_seconds = 0.0
+        if started_at and finished_at:
+            upload_window_duration_seconds = max(
+                0.0, (finished_at - started_at).total_seconds()
+            )
+
+        return TaskUploadSummaryInfo(
+            out_task_id=doc.get("_id") or out_task_id.strip(),
+            total_data_count=int(doc.get("total_data_count", 0) or 0),
+            total_upload_size_bytes=int(doc.get("total_upload_size_bytes", 0) or 0),
+            upload_started_at=started_at,
+            upload_finished_at=finished_at,
+            total_upload_duration_seconds=float(
+                doc.get("total_upload_duration_seconds", 0) or 0
+            ),
+            upload_window_duration_seconds=float(upload_window_duration_seconds),
         )
 
     @staticmethod
