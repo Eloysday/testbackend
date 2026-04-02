@@ -184,7 +184,7 @@ async def assign_team_leader(
     try:
         task = await TaskService.assign_team_leader(
             task_id=task_id,
-            team_leader=data.team_leader,
+            assigned_supervisor_emails=data.assigned_supervisor_emails,
         )
         return ResponseModel.ok(task)
     except HTTPException as e:
@@ -252,7 +252,7 @@ async def list_tasks(
         None, ge=0, description="距离到期天数，小于该值则命中", example=3
     ),
     task_type: str = Query(None, description="任务类型", example="PRO"),
-    team_leader: Optional[str] = Query(
+    assigned_supervisor_email: Optional[str] = Query(
         None, description="督导员邮箱，用于督导员查看分配给自己的任务"
     ),
     dispatch_status: Optional[str] = Query(
@@ -268,7 +268,7 @@ async def list_tasks(
 ):
     try:
         if user.is_team_leader:
-            team_leader = user.email
+            assigned_supervisor_email = user.email
             dispatch_status = "dispatched"
         if tag_ids and include_child_tags:
             tag_ids = await TagService.expand_tag_ids(tenant_id, tag_ids)
@@ -285,7 +285,7 @@ async def list_tasks(
             task_type=task_type,
             tag_ids=tag_ids,
             include_tag_detail=include_tag_detail,
-            team_leader=team_leader,
+            team_leader=assigned_supervisor_email,
             dispatch_status=dispatch_status,
         )
         return ResponseModel.ok(data)
