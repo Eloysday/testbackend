@@ -25,7 +25,8 @@ class UserService:
                     detail=f"角色 {role_code} 不存在",
                 )
 
-        await user.set({"roles": roles})
+        is_team_leader = "team_leader" in roles
+        await user.set({"roles": roles, "is_team_leader": is_team_leader})
         return user
 
     @staticmethod
