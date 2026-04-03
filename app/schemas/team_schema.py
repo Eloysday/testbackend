@@ -8,6 +8,7 @@ class TeamCreate(BaseModel):
     name: str = Field(..., description="小组名称", example="A组")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
+
 class TeamUpdate(BaseModel):
     name: Optional[str] = Field(None, description="小组名称")
     leader_id: Optional[PydanticObjectId] = Field(None, description="督导员用户ID")
@@ -49,3 +50,4 @@ class TeamRead(BaseModel):
     members: Optional[List[TeamMemberInfo]] = Field(None, description="组员列表")
     created_at: Optional[datetime] = Field(None, description="创建时间")
     updated_at: Optional[datetime] = Field(None, description="更新时间")
+    created_by: Optional[str] = Field(None, description="创建人邮箱")

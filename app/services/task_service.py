@@ -9,6 +9,7 @@ from app.models.task import (
     Task,
 )
 from app.models.project import Project
+from app.models.scene import Scene
 from app.models.user import User
 from app.models.data import Data
 from app.models.sub_task import SubTask
@@ -304,7 +305,10 @@ class TaskService:
         )
 
     @staticmethod
-    async def create_task(task_data: TaskCreate) -> TaskRead:
+    async def create_task(
+        task_data: TaskCreate,
+        created_by: Optional[str] = None,
+    ) -> TaskRead:
         if task_data.out_task_id:
             if await TaskService.out_task_id_is_exist(
                 task_data.out_task_id, task_data.tenant_id
@@ -323,6 +327,7 @@ class TaskService:
             )
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
+        task_dict["created_by"] = created_by
         t = Task(**task_dict)
         await t.insert()
         return await TaskService._to_task_read(t)
@@ -978,7 +983,9 @@ class TaskService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="任务不存在",
             )
-        emails = await TaskService._resolve_supervisor_emails(assigned_supervisor_emails)
+        emails = await TaskService._resolve_supervisor_emails(
+            assigned_supervisor_emails
+        )
         await task.set(
             {"assigned_supervisor_emails": emails, "updated_at": datetime.utcnow()}
         )
@@ -1064,10 +1071,22 @@ class TaskService:
                     try:
                         project_id = PydanticObjectId(raw_project_id)
                         project = await Project.get(project_id)
+                        if (
+                            not project
+                            or project.tenant_id != tenant_id
+                            or project.status == "DELETE"
+                        ):
+                            row["失败原因"] = "项目不存在、已删除或不属于当前组织"
+                            failed_rows.append(row)
+                            logger.error(
+                                f"项目不存在、已删除或不属于当前组织: {raw_project_id}"
+                            )
+                            continue
                     except Exception:
                         project = await Project.find_one(
                             Project.name == str(raw_project_id),
                             Project.tenant_id == tenant_id,
+                            Project.status != "DELETE",
                         )
                         if project:
                             project_id = project.id
@@ -1083,6 +1102,7 @@ class TaskService:
                         project = await Project.find_one(
                             Project.name == str(project_name),
                             Project.tenant_id == tenant_id,
+                            Project.status != "DELETE",
                         )
                         if project:
                             project_id = project.id
@@ -1101,6 +1121,20 @@ class TaskService:
                     failed_rows.append(row)
                     logger.error("项目不存在")
                     continue
+                scene_type = row.get("scene_type")
+                if not scene_type:
+                    row["失败原因"] = "场景编码为空"
+                    failed_rows.append(row)
+                    logger.error("场景编码为空")
+                    continue
+                scene = await Scene.find_one(
+                    Scene.code == str(scene_type), Scene.tenant_id == tenant_id
+                )
+                if not scene:
+                    row["失败原因"] = "场景编码不存在"
+                    failed_rows.append(row)
+                    logger.error(f"场景编码不存在: {scene_type}")
+                    continue
                 task_data = {
                     "out_task_id": row["taskid"],
                     "name": row["name"],
@@ -1111,7 +1145,7 @@ class TaskService:
                     "data_count": row["data_count"],
                     "priority": row["priority"],
                     "expected_day_count": row["expected_day_count"],
-                    "scene_type": row["scene_type"],
+                    "scene_type": str(scene_type),
                     "device_type": row["device_type"],
                     "arm_count": row["arm_count"],
                     "tenant_id": tenant_id,

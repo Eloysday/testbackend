@@ -124,6 +124,7 @@ class ProjectService:
             delivery_owner_names=delivery_owner_names,
             created_at=project.created_at,
             updated_at=project.updated_at,
+            created_by=getattr(project, "created_by", None),
             tenant_id=project.tenant_id,
             task_target_total=progress_stats.get("task_target_total", 0),
             current_pass_data_count=progress_stats.get("current_pass_data_count", 0),
@@ -131,7 +132,10 @@ class ProjectService:
         )
 
     @staticmethod
-    async def create_project(data: ProjectCreate) -> ProjectRead:
+    async def create_project(
+        data: ProjectCreate,
+        created_by: Optional[str] = None,
+    ) -> ProjectRead:
         existing = await Project.find_one(
             Project.name == data.name, Project.tenant_id == data.tenant_id
         )
@@ -141,6 +145,7 @@ class ProjectService:
                 detail=f"项目名称 '{data.name}' 已存在",
             )
         create_data = data.model_dump(exclude_none=True)
+        create_data["created_by"] = created_by
         p = Project(**create_data)
         await p.insert()
         return await ProjectService._to_read(p)

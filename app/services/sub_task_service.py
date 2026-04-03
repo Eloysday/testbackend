@@ -67,8 +67,13 @@ class SubTaskService:
         return SubTaskRead(**payload)
 
     @staticmethod
-    async def create_subtask(task_data: SubTaskCreate) -> SubTaskRead:
-        t = SubTask(**task_data.model_dump(exclude_none=True))
+    async def create_subtask(
+        task_data: SubTaskCreate,
+        created_by: Optional[str] = None,
+    ) -> SubTaskRead:
+        payload = task_data.model_dump(exclude_none=True)
+        payload["created_by"] = created_by
+        t = SubTask(**payload)
         await t.insert()
         return await SubTaskService._to_subtask_read(t)
 
@@ -408,7 +413,12 @@ class SubTaskService:
                     "as": "scene_info",
                 }
             },
-            {"$unwind": "$scene_info"},
+            {
+                "$unwind": {
+                    "path": "$scene_info",
+                    "preserveNullAndEmptyArrays": True,
+                }
+            },
             {
                 "$project": {
                     "sub_task_id": "$_id",
@@ -421,7 +431,7 @@ class SubTaskService:
                     "task_id": "$task_doc._id",
                     "project_id": "$task_doc.project_id",
                     "scene_type": "$task_doc.scene_type",
-                    "scene_name": "$scene_info.name",
+                    "scene_name": {"$ifNull": ["$scene_info.name", None]},
                     "device_type": "$task_doc.device_type",
                     "out_task_id": "$task_doc.out_task_id",
                     "group_id": "$task_doc.group_id",
@@ -579,7 +589,12 @@ class SubTaskService:
                     "as": "scene_info",
                 }
             },
-            {"$unwind": "$scene_info"},
+            {
+                "$unwind": {
+                    "path": "$scene_info",
+                    "preserveNullAndEmptyArrays": True,
+                }
+            },
             {
                 "$project": {
                     "sub_task_id": "$_id",
@@ -592,7 +607,7 @@ class SubTaskService:
                     "task_id": "$task_doc._id",
                     "project_id": "$task_doc.project_id",
                     "scene_type": "$task_doc.scene_type",
-                    "scene_name": "$scene_info.name",
+                    "scene_name": {"$ifNull": ["$scene_info.name", None]},
                     "device_type": "$task_doc.device_type",
                     "out_task_id": "$task_doc.out_task_id",
                     "group_id": "$task_doc.group_id",
@@ -1081,7 +1096,6 @@ class SubTaskService:
                     start_date = row.get("start_date")
                     workstation = str(row.get("workstation"))
                     computer_sn = str(row.get("computer_sn"))
-                    data_count = row.get("data_count")
                     if start_date is not None:
                         existing = await SubTask.find_one(
                             {
@@ -1090,7 +1104,6 @@ class SubTaskService:
                                 "start_date": start_date,
                                 "workstation": workstation,
                                 "computer_sn": computer_sn,
-                                "data_count": data_count,
                                 "status": {"$ne": "DELETE"},
                             }
                         )

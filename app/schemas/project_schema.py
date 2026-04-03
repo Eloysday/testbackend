@@ -51,6 +51,7 @@ class ProjectRead(BaseModel):
     )
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
 
 

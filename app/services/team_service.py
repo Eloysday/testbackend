@@ -17,7 +17,10 @@ from app.schemas.response import PaginationModel
 
 class TeamService:
     @staticmethod
-    async def create_team(data: TeamCreate) -> TeamRead:
+    async def create_team(
+        data: TeamCreate,
+        created_by: Optional[str] = None,
+    ) -> TeamRead:
         existing = await Team.find_one(
             Team.name == data.name, Team.tenant_id == data.tenant_id
         )
@@ -32,13 +35,16 @@ class TeamService:
             tenant_id=data.tenant_id,
             created_at=datetime.now(timezone.utc),
             updated_at=datetime.now(timezone.utc),
+            created_by=created_by,
         )
         await team.insert()
 
         return await TeamService._to_read(team)
 
     @staticmethod
-    async def update_team(team_id: PydanticObjectId, data: TeamUpdate, tenant_id: PydanticObjectId) -> TeamRead:
+    async def update_team(
+        team_id: PydanticObjectId, data: TeamUpdate, tenant_id: PydanticObjectId
+    ) -> TeamRead:
         team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
         if not team:
             raise HTTPException(
@@ -81,10 +87,14 @@ class TeamService:
             update_fields["updated_at"] = datetime.now(timezone.utc)
             await team.set(update_fields)
 
-        return await TeamService._to_read(await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id))
+        return await TeamService._to_read(
+            await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
+        )
 
     @staticmethod
-    async def delete_team(team_id: PydanticObjectId, tenant_id: PydanticObjectId) -> bool:
+    async def delete_team(
+        team_id: PydanticObjectId, tenant_id: PydanticObjectId
+    ) -> bool:
         team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
         if not team:
             raise HTTPException(
@@ -101,7 +111,9 @@ class TeamService:
 
     @staticmethod
     async def add_members(
-        team_id: PydanticObjectId, member_ids: List[PydanticObjectId], tenant_id: PydanticObjectId
+        team_id: PydanticObjectId,
+        member_ids: List[PydanticObjectId],
+        tenant_id: PydanticObjectId,
     ) -> TeamRead:
         team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
         if not team:
@@ -143,11 +155,15 @@ class TeamService:
             team.updated_at = datetime.now(timezone.utc)
             await team.save()
 
-        return await TeamService._to_read(await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id))
+        return await TeamService._to_read(
+            await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
+        )
 
     @staticmethod
     async def remove_members(
-        team_id: PydanticObjectId, member_ids: List[PydanticObjectId], tenant_id: PydanticObjectId
+        team_id: PydanticObjectId,
+        member_ids: List[PydanticObjectId],
+        tenant_id: PydanticObjectId,
     ) -> TeamRead:
         team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
         if not team:
@@ -156,9 +172,7 @@ class TeamService:
             )
 
         # 不允许移除督导员（通过 User 表查询督导员）
-        leader = await User.find_one(
-            {"team_id": team_id, "is_team_leader": True}
-        )
+        leader = await User.find_one({"team_id": team_id, "is_team_leader": True})
         if leader and leader.id in member_ids:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -168,19 +182,21 @@ class TeamService:
         # 只移除确实属于该小组的用户
         result = await User.find(
             {"_id": {"$in": member_ids}, "team_id": team_id}
-        ).update_many(
-            {"$set": {"team_id": None, "is_team_leader": False}}
-        )
+        ).update_many({"$set": {"team_id": None, "is_team_leader": False}})
 
         if result.modified_count > 0:
             team.updated_at = datetime.now(timezone.utc)
             await team.save()
 
-        return await TeamService._to_read(await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id))
+        return await TeamService._to_read(
+            await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
+        )
 
     @staticmethod
     async def set_leader(
-        team_id: PydanticObjectId, leader_id: PydanticObjectId, tenant_id: PydanticObjectId
+        team_id: PydanticObjectId,
+        leader_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
     ) -> TeamRead:
         team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
         if not team:
@@ -204,9 +220,7 @@ class TeamService:
             )
 
         # 取消原督导员
-        old_leader = await User.find_one(
-            {"team_id": team_id, "is_team_leader": True}
-        )
+        old_leader = await User.find_one({"team_id": team_id, "is_team_leader": True})
         if old_leader:
             await old_leader.update({"$set": {"is_team_leader": False}})
 
@@ -215,10 +229,14 @@ class TeamService:
         team.updated_at = datetime.now(timezone.utc)
         await team.save()
 
-        return await TeamService._to_read(await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id))
+        return await TeamService._to_read(
+            await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
+        )
 
     @staticmethod
-    async def get_team(team_id: PydanticObjectId, tenant_id: PydanticObjectId) -> TeamRead:
+    async def get_team(
+        team_id: PydanticObjectId, tenant_id: PydanticObjectId
+    ) -> TeamRead:
         team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
         if not team:
             raise HTTPException(
@@ -270,12 +288,7 @@ class TeamService:
                 {"email": {"$regex": kw.strip(), "$options": "i"}},
                 {"nickname": {"$regex": kw.strip(), "$options": "i"}},
             ]
-        users = (
-            await User.find(match_conditions)
-            .sort(User.email)
-            .limit(size)
-            .to_list()
-        )
+        users = await User.find(match_conditions).sort(User.email).limit(size).to_list()
         return [
             UserCandidateRead(
                 id=u.id,
@@ -295,7 +308,9 @@ class TeamService:
     @staticmethod
     async def _to_read(team: Team, include_members: bool = False) -> TeamRead:
         # 通过 User 表反查成员和督导员
-        member_users = await User.find({"team_id": team.id, "tenant_id": team.tenant_id}).to_list()
+        member_users = await User.find(
+            {"team_id": team.id, "tenant_id": team.tenant_id}
+        ).to_list()
         leader = next((u for u in member_users if u.is_team_leader), None)
 
         leader_id = leader.id if leader else None
@@ -324,4 +339,5 @@ class TeamService:
             members=members_list,
             created_at=team.created_at,
             updated_at=team.updated_at,
+            created_by=getattr(team, "created_by", None),
         )

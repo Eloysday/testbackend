@@ -13,7 +13,10 @@ from beanie import PydanticObjectId
 
 class SceneService:
     @staticmethod
-    async def create_scene(data: SceneCreate) -> Scene:
+    async def create_scene(
+        data: SceneCreate,
+        created_by: Optional[str] = None,
+    ) -> Scene:
         existing = await Scene.find_one(
             Scene.code == data.code, Scene.tenant_id == data.tenant_id
         )
@@ -22,7 +25,9 @@ class SceneService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"场景代号 '{data.code}' 已存在",
             )
-        scene = Scene(**data.model_dump(exclude_none=True))
+        payload = data.model_dump(exclude_none=True)
+        payload["created_by"] = created_by
+        scene = Scene(**payload)
         await scene.insert()
         return scene
 

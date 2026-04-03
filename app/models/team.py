@@ -9,6 +9,7 @@ class Team(Document):
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_by: Optional[str] = Field(None, description="创建人邮箱")
 
     class Settings:
         name = "team"

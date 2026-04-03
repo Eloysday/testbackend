@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query, Path, Body, HTTPException
-from typing import Optional, List
+from typing import Optional
 from beanie import PydanticObjectId
 from app.schemas.team_schema import (
     TeamCreate,
@@ -22,18 +22,21 @@ router = APIRouter(prefix="/team", tags=["小组管理"])
     summary="创建小组",
     description="创建小组。权限要求：`team:add`",
     response_model=ResponseModel[TeamRead],
-    dependencies=[Depends(require_permissions("team:add"))],
 )
 async def create_team(
     data: TeamCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("team:add")),
 ):
     try:
         if tenant_id:
             data.tenant_id = tenant_id
         if not data.tenant_id:
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
-        team = await TeamService.create_team(data)
+        team = await TeamService.create_team(
+            data,
+            created_by=getattr(user, "email", None),
+        )
         return ResponseModel.ok(team)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -65,7 +68,9 @@ async def list_teams(
                 else:
                     items = []
                 return ResponseModel.ok(
-                    PaginationModel(total=len(items), current=current, size=size, items=items)
+                    PaginationModel(
+                        total=len(items), current=current, size=size, items=items
+                    )
                 )
             return ResponseModel.ok(
                 PaginationModel(total=0, current=current, size=size, items=[])

@@ -37,6 +37,17 @@ from app.services.tag_service import TagService
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
 MAX_FILE_SIZE = 1024 * 1024 * 1024  # 字节
+EXCEL_XLS_SIGNATURE = bytes.fromhex("D0CF11E0A1B11AE1")
+EXCEL_XLSX_SIGNATURE = b"PK\x03\x04"
+
+
+def _is_excel_file(filename: str, content: bytes) -> bool:
+    lower_name = (filename or "").lower()
+    if not lower_name.endswith((".xlsx", ".xls")):
+        return False
+    return content.startswith(EXCEL_XLSX_SIGNATURE) or content.startswith(
+        EXCEL_XLS_SIGNATURE
+    )
 
 
 @router.post(
@@ -216,17 +227,20 @@ async def check_out_task_id(
     summary="新增任务",
     description="新增任务。权限要求：`task:add`",
     response_model=ResponseModel[TaskRead],
-    dependencies=[Depends(require_permissions("task:add"))],
 )
 async def create_task(
     data: TaskCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("task:add")),
 ):
     if tenant_id:
         data.tenant_id = tenant_id
     if not data.tenant_id:
         raise HTTPException(status_code=400, detail="未指定 tenant_id")
-    task = await TaskService.create_task(data)
+    task = await TaskService.create_task(
+        data,
+        created_by=getattr(user, "email", None),
+    )
     return ResponseModel.ok(task)
 
 
@@ -453,13 +467,13 @@ async def import_tasks(
     file: UploadFile = File(...),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
-    if not file.filename.lower().endswith((".xlsx", ".xls")):
-        raise HTTPException(
-            status_code=400, detail="文件必须是 Excel 格式 (.xlsx 或 .xls)"
-        )
-
     try:
         file_content = await file.read()
+        if not _is_excel_file(file.filename, file_content):
+            raise HTTPException(
+                status_code=400,
+                detail="文件必须是合法的 Excel 格式 (.xlsx 或 .xls)",
+            )
         failed_rows = await TaskService.import_tasks_from_excel(tenant_id, file_content)
         if failed_rows:
             df = pd.DataFrame(failed_rows)

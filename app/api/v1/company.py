@@ -20,18 +20,21 @@ router = APIRouter(prefix="/company", tags=["外包公司管理"])
     summary="新增外包公司",
     description="新增外包公司。权限要求：`company:add`",
     response_model=ResponseModel[CompanyRead],
-    dependencies=[Depends(require_permissions("company:add"))],
 )
 async def create_company(
     data: CompanyCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("company:add")),
 ):
     try:
         if tenant_id:
             data.tenant_id = tenant_id
         if not data.tenant_id:
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
-        company = await CompanyService.create_company(data)
+        company = await CompanyService.create_company(
+            data,
+            created_by=getattr(user, "email", None),
+        )
         return ResponseModel.ok(company)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
