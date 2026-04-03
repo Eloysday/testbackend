@@ -1096,7 +1096,6 @@ class SubTaskService:
                     start_date = row.get("start_date")
                     workstation = str(row.get("workstation"))
                     computer_sn = str(row.get("computer_sn"))
-                    data_count = row.get("data_count")
                     if start_date is not None:
                         existing = await SubTask.find_one(
                             {
@@ -1105,7 +1104,6 @@ class SubTaskService:
                                 "start_date": start_date,
                                 "workstation": workstation,
                                 "computer_sn": computer_sn,
-                                "data_count": data_count,
                                 "status": {"$ne": "DELETE"},
                             }
                         )
