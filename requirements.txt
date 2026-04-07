@@ -1,5 +1,7 @@
 annotated-doc==0.0.3
 annotated-types==0.7.0
+aliyun-python-sdk-core>=2.16.0
+aliyun-python-sdk-sts>=3.1.1
 anyio==4.11.0
 APScheduler==3.11.2
 argon2-cffi==23.1.0
@@ -41,6 +43,7 @@ natsort==8.4.0
 nodeenv==1.9.1
 numpy==2.2.6
 openpyxl==3.1.5
+oss2>=2.18.5
 packaging==25.0
 pandas==2.3.3
 pipdeptree==2.30.0

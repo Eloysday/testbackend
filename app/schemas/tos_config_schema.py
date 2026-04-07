@@ -7,21 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class TOSConfigCreate(BaseModel):
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
-    tos_ak: str = Field(..., description="TOS Access Key")
-    tos_sk: str = Field(..., description="TOS Secret Key")
-    tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
-    tos_src_bucket_prefix: str = Field(..., description="TOS 源桶统一目录前缀")
-    tos_dis_bucket_prefix: str = Field(..., description="TOS 交付桶统一目录前缀")
-    tos_src_bucket: str = Field(..., description="TOS 源桶")
-    tos_dis_bucket: str = Field(..., description="TOS 目标桶")
-    tos_cdn: str = Field(..., description="TOS CDN 域名")
-    tos_region: str = Field(..., description="TOS 区域")
-    tos_endpoint: str = Field(..., description="TOS 内网 Endpoint")
-    tos_endpoint_public: str = Field(..., description="TOS 公网 Endpoint")
-    remark: Optional[str] = Field(None, description="备注")
-
-
-class TOSConfigUpdate(BaseModel):
+    storage_type: str = Field(default="TOS", description="存储类型(TOS/OSS)")
     tos_ak: Optional[str] = Field(None, description="TOS Access Key")
     tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
@@ -37,6 +23,60 @@ class TOSConfigUpdate(BaseModel):
     tos_region: Optional[str] = Field(None, description="TOS 区域")
     tos_endpoint: Optional[str] = Field(None, description="TOS 内网 Endpoint")
     tos_endpoint_public: Optional[str] = Field(None, description="TOS 公网 Endpoint")
+    oss_ak: Optional[str] = Field(None, description="OSS Access Key")
+    oss_sk: Optional[str] = Field(None, description="OSS Secret Key")
+    oss_role_arn: Optional[str] = Field(
+        None, description="用于申请临时凭证的 OSS 角色 ARN"
+    )
+    oss_src_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 源桶统一目录前缀"
+    )
+    oss_dis_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 交付桶统一目录前缀"
+    )
+    oss_src_bucket: Optional[str] = Field(None, description="OSS 源桶")
+    oss_dis_bucket: Optional[str] = Field(None, description="OSS 目标桶")
+    oss_cdn: Optional[str] = Field(None, description="OSS CDN 域名")
+    oss_region: Optional[str] = Field(None, description="OSS 区域")
+    oss_endpoint: Optional[str] = Field(None, description="OSS 内网 Endpoint")
+    oss_endpoint_public: Optional[str] = Field(None, description="OSS 公网 Endpoint")
+    remark: Optional[str] = Field(None, description="备注")
+
+
+class TOSConfigUpdate(BaseModel):
+    storage_type: Optional[str] = Field(None, description="存储类型(TOS/OSS)")
+    tos_ak: Optional[str] = Field(None, description="TOS Access Key")
+    tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
+    tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
+    tos_src_bucket_prefix: Optional[str] = Field(
+        None, description="TOS 源桶统一目录前缀"
+    )
+    tos_dis_bucket_prefix: Optional[str] = Field(
+        None, description="TOS 交付桶统一目录前缀"
+    )
+    tos_src_bucket: Optional[str] = Field(None, description="TOS 源桶")
+    tos_dis_bucket: Optional[str] = Field(None, description="TOS 目标桶")
+    tos_cdn: Optional[str] = Field(None, description="TOS CDN 域名")
+    tos_region: Optional[str] = Field(None, description="TOS 区域")
+    tos_endpoint: Optional[str] = Field(None, description="TOS 内网 Endpoint")
+    tos_endpoint_public: Optional[str] = Field(None, description="TOS 公网 Endpoint")
+    oss_ak: Optional[str] = Field(None, description="OSS Access Key")
+    oss_sk: Optional[str] = Field(None, description="OSS Secret Key")
+    oss_role_arn: Optional[str] = Field(
+        None, description="用于申请临时凭证的 OSS 角色 ARN"
+    )
+    oss_src_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 源桶统一目录前缀"
+    )
+    oss_dis_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 交付桶统一目录前缀"
+    )
+    oss_src_bucket: Optional[str] = Field(None, description="OSS 源桶")
+    oss_dis_bucket: Optional[str] = Field(None, description="OSS 目标桶")
+    oss_cdn: Optional[str] = Field(None, description="OSS CDN 域名")
+    oss_region: Optional[str] = Field(None, description="OSS 区域")
+    oss_endpoint: Optional[str] = Field(None, description="OSS 内网 Endpoint")
+    oss_endpoint_public: Optional[str] = Field(None, description="OSS 公网 Endpoint")
     remark: Optional[str] = Field(None, description="备注")
 
 
@@ -47,18 +87,40 @@ class TOSConfigRead(BaseModel):
 
     id: PydanticObjectId = Field(..., description="配置ID")
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
+    storage_type: str = Field(..., description="存储类型(TOS/OSS)")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
-    tos_src_bucket_prefix: str = Field(..., description="TOS 源桶统一目录前缀")
-    tos_dis_bucket_prefix: str = Field(..., description="TOS 交付桶统一目录前缀")
-    tos_src_bucket: str = Field(..., description="TOS 源桶")
-    tos_dis_bucket: str = Field(..., description="TOS 目标桶")
-    tos_cdn: str = Field(..., description="TOS CDN 域名")
-    tos_region: str = Field(..., description="TOS 区域")
-    tos_endpoint: str = Field(..., description="TOS 内网 Endpoint")
-    tos_endpoint_public: str = Field(..., description="TOS 公网 Endpoint")
+    tos_src_bucket_prefix: Optional[str] = Field(
+        None, description="TOS 源桶统一目录前缀"
+    )
+    tos_dis_bucket_prefix: Optional[str] = Field(
+        None, description="TOS 交付桶统一目录前缀"
+    )
+    tos_src_bucket: Optional[str] = Field(None, description="TOS 源桶")
+    tos_dis_bucket: Optional[str] = Field(None, description="TOS 目标桶")
+    tos_cdn: Optional[str] = Field(None, description="TOS CDN 域名")
+    tos_region: Optional[str] = Field(None, description="TOS 区域")
+    tos_endpoint: Optional[str] = Field(None, description="TOS 内网 Endpoint")
+    tos_endpoint_public: Optional[str] = Field(None, description="TOS 公网 Endpoint")
+    oss_role_arn: Optional[str] = Field(
+        None, description="用于申请临时凭证的 OSS 角色 ARN"
+    )
+    oss_src_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 源桶统一目录前缀"
+    )
+    oss_dis_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 交付桶统一目录前缀"
+    )
+    oss_src_bucket: Optional[str] = Field(None, description="OSS 源桶")
+    oss_dis_bucket: Optional[str] = Field(None, description="OSS 目标桶")
+    oss_cdn: Optional[str] = Field(None, description="OSS CDN 域名")
+    oss_region: Optional[str] = Field(None, description="OSS 区域")
+    oss_endpoint: Optional[str] = Field(None, description="OSS 内网 Endpoint")
+    oss_endpoint_public: Optional[str] = Field(None, description="OSS 公网 Endpoint")
     remark: Optional[str] = Field(None, description="备注")
     has_ak: bool = Field(..., description="是否已配置 Access Key")
     has_sk: bool = Field(..., description="是否已配置 Secret Key")
+    has_oss_ak: bool = Field(..., description="是否已配置 OSS Access Key")
+    has_oss_sk: bool = Field(..., description="是否已配置 OSS Secret Key")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
     created_by: Optional[str] = Field(None, description="创建人邮箱")
@@ -66,17 +128,39 @@ class TOSConfigRead(BaseModel):
 
 class TOSConfigSecretResolved(BaseModel):
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
-    tos_ak: str = Field(..., description="TOS Access Key")
-    tos_sk: str = Field(..., description="TOS Secret Key")
+    storage_type: str = Field(..., description="存储类型(TOS/OSS)")
+    tos_ak: Optional[str] = Field(None, description="TOS Access Key")
+    tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
-    tos_src_bucket_prefix: str = Field(..., description="TOS 源桶统一目录前缀")
-    tos_dis_bucket_prefix: str = Field(..., description="TOS 交付桶统一目录前缀")
-    tos_src_bucket: str = Field(..., description="TOS 源桶")
-    tos_dis_bucket: str = Field(..., description="TOS 目标桶")
-    tos_cdn: str = Field(..., description="TOS CDN 域名")
-    tos_region: str = Field(..., description="TOS 区域")
-    tos_endpoint: str = Field(..., description="TOS 内网 Endpoint")
-    tos_endpoint_public: str = Field(..., description="TOS 公网 Endpoint")
+    tos_src_bucket_prefix: Optional[str] = Field(
+        None, description="TOS 源桶统一目录前缀"
+    )
+    tos_dis_bucket_prefix: Optional[str] = Field(
+        None, description="TOS 交付桶统一目录前缀"
+    )
+    tos_src_bucket: Optional[str] = Field(None, description="TOS 源桶")
+    tos_dis_bucket: Optional[str] = Field(None, description="TOS 目标桶")
+    tos_cdn: Optional[str] = Field(None, description="TOS CDN 域名")
+    tos_region: Optional[str] = Field(None, description="TOS 区域")
+    tos_endpoint: Optional[str] = Field(None, description="TOS 内网 Endpoint")
+    tos_endpoint_public: Optional[str] = Field(None, description="TOS 公网 Endpoint")
+    oss_ak: Optional[str] = Field(None, description="OSS Access Key")
+    oss_sk: Optional[str] = Field(None, description="OSS Secret Key")
+    oss_role_arn: Optional[str] = Field(
+        None, description="用于申请临时凭证的 OSS 角色 ARN"
+    )
+    oss_src_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 源桶统一目录前缀"
+    )
+    oss_dis_bucket_prefix: Optional[str] = Field(
+        None, description="OSS 交付桶统一目录前缀"
+    )
+    oss_src_bucket: Optional[str] = Field(None, description="OSS 源桶")
+    oss_dis_bucket: Optional[str] = Field(None, description="OSS 目标桶")
+    oss_cdn: Optional[str] = Field(None, description="OSS CDN 域名")
+    oss_region: Optional[str] = Field(None, description="OSS 区域")
+    oss_endpoint: Optional[str] = Field(None, description="OSS 内网 Endpoint")
+    oss_endpoint_public: Optional[str] = Field(None, description="OSS 公网 Endpoint")
     source: str = Field(..., description="配置来源(db/env)")
 
 
@@ -90,10 +174,11 @@ class STSTemporaryCredential(BaseModel):
 
 class TOSCollectorUploadCredentialRead(BaseModel):
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
+    storage_type: str = Field(..., description="存储类型(TOS/OSS)")
     tos_src_bucket: str = Field(..., description="TOS 源桶")
     tos_src_bucket_prefix: str = Field(..., description="TOS 源桶统一目录前缀")
     tos_region: str = Field(..., description="TOS 区域")
     tos_endpoint_public: str = Field(..., description="TOS 公网 Endpoint")
-    role_trn: str = Field(..., description="扮演角色TRN")
+    role_trn: str = Field(..., description="扮演角色标识(TOS TRN / OSS ARN)")
     source: str = Field(..., description="配置来源(db/env)")
     credentials: STSTemporaryCredential = Field(..., description="临时凭证")
