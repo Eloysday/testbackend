@@ -3,7 +3,6 @@ from fastapi import HTTPException, status
 from beanie import PydanticObjectId
 from pathlib import Path
 import tempfile
-import tos
 import re
 from app.models.task import (
     Task,
@@ -17,8 +16,8 @@ from app.schemas.response import PaginationModel
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
 from app.services.tag_service import TagService
+from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
-from app.utils.tos_util2 import upload_local_file_to_tos
 from app.schemas.task_schema import (
     TaskCreate,
     TaskVideoDirectUploadPrepareRead,
@@ -68,12 +67,12 @@ class TaskService:
 
     @staticmethod
     def _build_video_url(
-        video_id: Optional[str], tos_cdn: Optional[str] = None
+        video_id: Optional[str], public_base_url: Optional[str] = None
     ) -> Optional[str]:
         if not video_id:
             return None
         if "/" in video_id:
-            cdn_base = (tos_cdn or settings.tos_cdn or "").rstrip("/")
+            cdn_base = (public_base_url or settings.tos_cdn or "").rstrip("/")
             return f"{cdn_base}/{video_id.lstrip('/')}" if cdn_base else video_id
         return f"/videos/{video_id}"
 
@@ -91,26 +90,18 @@ class TaskService:
         return sanitized or "video"
 
     @staticmethod
-    async def _download_tos_object_to_local(
+    async def _download_object_to_local(
         tenant_id: PydanticObjectId,
         bucket: str,
         object_key: str,
         output_path: Path,
     ) -> None:
-        config = await TOSConfigService.resolve_secret_config(tenant_id)
-        client = tos.TosClientV2(
-            ak=config.tos_ak,
-            sk=config.tos_sk,
-            region=config.tos_region,
-            endpoint=config.tos_endpoint,
+        await StorageService.download_object_to_local(
+            tenant_id=tenant_id,
+            bucket=bucket,
+            object_key=object_key,
+            output_path=output_path,
         )
-        response = client.get_object(bucket, object_key)
-        with open(output_path, "wb") as f:
-            while True:
-                chunk = response.read(8192)
-                if not chunk:
-                    break
-                f.write(chunk)
 
     @staticmethod
     async def _transcode_local_video_to_mp4(
@@ -252,16 +243,15 @@ class TaskService:
         )
 
         project_name = None
-        tos_cdn = None
+        public_base_url = None
         if task.project_id:
             project = await Project.get(task.project_id)
             project_name = project.name if project else None
         try:
-            tos_cdn = (
-                await TOSConfigService.resolve_secret_config(task.tenant_id)
-            ).tos_cdn
+            config = await TOSConfigService.resolve_secret_config(task.tenant_id)
+            public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            tos_cdn = settings.tos_cdn
+            public_base_url = settings.tos_cdn
 
         tag_paths = []
         tag_names = []
@@ -293,7 +283,7 @@ class TaskService:
         )
         task_data["video_url"] = TaskService._build_video_url(
             task.video_id,
-            tos_cdn=tos_cdn,
+            public_base_url=public_base_url,
         )
 
         return TaskRead(
@@ -591,9 +581,10 @@ class TaskService:
             [doc["id"] for doc in docs]
         )
         try:
-            tos_cdn = (await TOSConfigService.resolve_secret_config(tenant_id)).tos_cdn
+            config = await TOSConfigService.resolve_secret_config(tenant_id)
+            public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            tos_cdn = settings.tos_cdn
+            public_base_url = settings.tos_cdn
         stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id,
             [doc["id"] for doc in docs],
@@ -609,7 +600,7 @@ class TaskService:
             )
             doc["video_url"] = TaskService._build_video_url(
                 doc.get("video_id"),
-                tos_cdn=tos_cdn,
+                public_base_url=public_base_url,
             )
             if complete is True and doc["current_pass_data_count"] < doc["data_count"]:
                 continue
@@ -817,27 +808,34 @@ class TaskService:
 
         object_key = TaskService._build_task_origin_video_object_key(task_id)
         upload_content_type = content_type or "application/octet-stream"
-        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        config = await StorageService.resolve_config(tenant_id)
+        target_bucket = (
+            config.oss_dis_bucket
+            if config.storage_type == TOSConfigService.STORAGE_TYPE_OSS
+            else config.tos_dis_bucket
+        )
         logger.info(
-            "prepare_direct_video_upload: task_id={} tenant_id={} bucket={} object_key={} filename={} size_bytes={} content_type={}",
+            "prepare_direct_video_upload: task_id={} tenant_id={} storage_type={} bucket={} object_key={} filename={} size_bytes={} content_type={}",
             task_id,
             tenant_id,
-            config.tos_dis_bucket,
+            config.storage_type,
+            target_bucket,
             object_key,
             TaskService._sanitize_video_filename(filename),
             size_bytes,
             upload_content_type,
         )
-        config, upload_url = await TOSConfigService.generate_presigned_put_url(
+        config, upload_url = await StorageService.generate_presigned_put_url(
             tenant_id=tenant_id,
-            bucket=config.tos_dis_bucket,
+            bucket=target_bucket,
             object_key=object_key,
             content_type=upload_content_type,
+            expires_in_seconds=TOSConfigService.PRESIGNED_UPLOAD_EXPIRES_SECONDS,
         )
         return TaskVideoDirectUploadPrepareRead(
             tenant_id=tenant_id,
             task_id=task_id,
-            bucket=config.tos_dis_bucket,
+            bucket=target_bucket,
             object_key=object_key,
             upload_url=upload_url,
             method="PUT",
@@ -867,14 +865,20 @@ class TaskService:
             object_key or TaskService._build_task_origin_video_object_key(task_id)
         )
         final_object_key = TaskService._build_task_video_object_key(task_id)
-        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        config = await StorageService.resolve_config(tenant_id)
+        target_bucket = (
+            config.oss_dis_bucket
+            if config.storage_type == TOSConfigService.STORAGE_TYPE_OSS
+            else config.tos_dis_bucket
+        )
         logger.info(
-            "confirm_direct_video_upload: task_id={} tenant_id={} source_object_key={} final_object_key={} bucket={}",
+            "confirm_direct_video_upload: task_id={} tenant_id={} storage_type={} source_object_key={} final_object_key={} bucket={}",
             task_id,
             tenant_id,
+            config.storage_type,
             source_object_key,
             final_object_key,
-            config.tos_dis_bucket,
+            target_bucket,
         )
         with tempfile.TemporaryDirectory(prefix=f"task_video_{task_id}_") as tmp_dir:
             temp_dir = Path(tmp_dir)
@@ -886,9 +890,9 @@ class TaskService:
                 source_object_key,
                 raw_input_path,
             )
-            await TaskService._download_tos_object_to_local(
+            await TaskService._download_object_to_local(
                 tenant_id=tenant_id,
-                bucket=config.tos_dis_bucket,
+                bucket=target_bucket,
                 object_key=source_object_key,
                 output_path=raw_input_path,
             )
@@ -924,13 +928,12 @@ class TaskService:
                 task_id,
                 final_object_key,
             )
-            await asyncio.to_thread(
-                upload_local_file_to_tos,
-                str(upload_source_path),
-                config.tos_dis_bucket,
-                final_object_key,
-                config,
-                TaskService.TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE,
+            await StorageService.upload_local_file(
+                tenant_id=tenant_id,
+                local_path=str(upload_source_path),
+                bucket=target_bucket,
+                object_key=final_object_key,
+                content_type=TaskService.TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE,
             )
         logger.info(
             "confirm_direct_video_upload completed: task_id={} final_object_key={}",
