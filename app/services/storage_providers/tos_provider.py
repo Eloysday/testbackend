@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import urlparse
 
 import tos
 from tos.enum import HttpMethodType
@@ -9,6 +10,16 @@ from app.utils.tos_util2 import upload_local_file_to_tos
 
 class TOSStorageProvider:
     @staticmethod
+    def _normalize_endpoint(endpoint: str | None) -> str:
+        value = (endpoint or "").strip()
+        if not value:
+            return value
+        if value.startswith("http://") or value.startswith("https://"):
+            parsed = urlparse(value)
+            return parsed.netloc or parsed.path
+        return value
+
+    @staticmethod
     def list_objects(
         config: TOSConfigSecretResolved,
         bucket: str,
@@ -18,7 +29,7 @@ class TOSStorageProvider:
             ak=config.tos_ak,
             sk=config.tos_sk,
             region=config.tos_region,
-            endpoint=config.tos_endpoint,
+            endpoint=TOSStorageProvider._normalize_endpoint(config.tos_endpoint),
         )
         normalized_prefix = prefix.rstrip("/") + "/"
         marker = ""
@@ -53,7 +64,9 @@ class TOSStorageProvider:
             ak=config.tos_ak,
             sk=config.tos_sk,
             region=config.tos_region,
-            endpoint=config.tos_endpoint_public or config.tos_endpoint,
+            endpoint=TOSStorageProvider._normalize_endpoint(
+                config.tos_endpoint_public or config.tos_endpoint
+            ),
         )
         signed = client.pre_signed_url(
             HttpMethodType.Http_Method_Put,
@@ -75,7 +88,7 @@ class TOSStorageProvider:
             ak=config.tos_ak,
             sk=config.tos_sk,
             region=config.tos_region,
-            endpoint=config.tos_endpoint,
+            endpoint=TOSStorageProvider._normalize_endpoint(config.tos_endpoint),
         )
         response = client.get_object(bucket, object_key)
         with output_path.open("wb") as fp:

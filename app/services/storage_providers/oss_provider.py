@@ -58,6 +58,7 @@ class OSSStorageProvider:
             object_key,
             expires_in_seconds,
             headers={"Content-Type": content_type},
+            slash_safe=True,
         )
 
     @staticmethod

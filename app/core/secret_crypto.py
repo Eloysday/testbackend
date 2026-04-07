@@ -22,6 +22,8 @@ def _get_fernet() -> Fernet:
 def encrypt_secret(value: str) -> str:
     if value == "":
         return ""
+    if value.startswith(SECRET_PREFIX):
+        return value
     token = _get_fernet().encrypt(value.encode()).decode()
     return f"{SECRET_PREFIX}{token}"
 
@@ -29,10 +31,13 @@ def encrypt_secret(value: str) -> str:
 def decrypt_secret(value: str) -> str:
     if value == "":
         return ""
-    if not value.startswith(SECRET_PREFIX):
-        return value
-    token = value[len(SECRET_PREFIX) :]
-    try:
-        return _get_fernet().decrypt(token.encode()).decode()
-    except InvalidToken as exc:
-        raise RuntimeError("TOS 敏感字段解密失败，主密钥不正确或数据已损坏") from exc
+    result = value
+    while result.startswith(SECRET_PREFIX):
+        token = result[len(SECRET_PREFIX) :]
+        try:
+            result = _get_fernet().decrypt(token.encode()).decode()
+        except InvalidToken as exc:
+            raise RuntimeError(
+                "TOS 敏感字段解密失败，主密钥不正确或数据已损坏"
+            ) from exc
+    return result
