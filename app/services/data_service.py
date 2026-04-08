@@ -679,13 +679,21 @@ class DataService:
 
         t = await TaskService.get_task_ks(
             d["task_id"],
-            ["project_id", "out_task_id", "scene_type", "task_type", "data_source"],
+            [
+                "project_id",
+                "out_task_id",
+                "scene_type",
+                "task_type",
+                "task_usage_type",
+                "data_source",
+            ],
         )
         if t:
             d["project_id"] = t.get("project_id")
             d["out_task_id"] = t.get("out_task_id")
             d["scene_type"] = t.get("scene_type")
             d["task_type"] = t.get("task_type")
+            d["task_usage_type"] = t.get("task_usage_type") or "PROD"
             d["data_source"] = t.get("data_source") or "data_factory"
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
@@ -719,7 +727,7 @@ class DataService:
                 session_path = "all_raw_data/" + datestr + "/" + session_path
             else:
                 logger.error("Date not found in the expected format.")
-        # 补齐 task_id / out_task_id / project_id / scene_type / task_type
+        # 补齐 task_id / out_task_id / project_id / scene_type / task_type / task_usage_type
         task = None
         if "task_id" not in d and d.get("out_task_id") and d.get("tenant_id"):
             task = await Task.find_one(
@@ -730,7 +738,23 @@ class DataService:
                 d["project_id"] = task.project_id
                 d["scene_type"] = task.scene_type
                 d["task_type"] = task.task_type
+                d["task_usage_type"] = task.task_usage_type
                 d["data_source"] = task.data_source or "data_factory"
+        elif d.get("task_id"):
+            task = await Task.get(d["task_id"])
+            if task:
+                if "project_id" not in d:
+                    d["project_id"] = task.project_id
+                if "out_task_id" not in d:
+                    d["out_task_id"] = task.out_task_id
+                if "scene_type" not in d:
+                    d["scene_type"] = task.scene_type
+                if "task_type" not in d:
+                    d["task_type"] = task.task_type
+                if "task_usage_type" not in d:
+                    d["task_usage_type"] = task.task_usage_type
+                if "data_source" not in d:
+                    d["data_source"] = task.data_source or "data_factory"
         # 缺少 duration 时，使用任务 time_limit 作为兜底
         if "duration" not in d and task and task.time_limit is not None:
             d["duration"] = task.time_limit

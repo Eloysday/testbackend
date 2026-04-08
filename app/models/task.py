@@ -29,10 +29,21 @@ class DeviceType(str, Enum):
         return json_schema
 
 
+def normalize_task_usage_type(value):
+    if value is None:
+        return "PROD"
+    normalized = str(value).strip()
+    return normalized or "PROD"
+
+
 class Task(Document):
     project_id: PydanticObjectId = Field(..., description="归属项目id")
     scene_type: str = Field(..., description="场景代号")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_usage_type: str = Field(
+        default="PROD",
+        description="任务用途类型(PROD/TEST)",
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -81,6 +92,11 @@ class Task(Document):
     @classmethod
     def normalize_task_type(cls, value):
         return value or "PRO"
+
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)
 
     class Settings:
         name = "task"

@@ -1153,6 +1153,7 @@ class TaskService:
                     "arm_count": row["arm_count"],
                     "tenant_id": tenant_id,
                     "task_type": row.get("task_type", "PRO"),
+                    "task_usage_type": row.get("task_usage_type", "PROD"),
                 }
                 if existing_task:
                     update_data = {

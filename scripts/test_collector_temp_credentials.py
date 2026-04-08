@@ -12,7 +12,9 @@ import urllib3
 
 
 DEFAULT_BASE_URL = "http://localhost:8001/api/v1"
+DEFAULT_BASE_URL = "https://dataplatform-qa.lumosbot.tech/api/v1"
 DEFAULT_USERNAME = "manager@lumosbot.tech"
+DEFAULT_USERNAME = "caiji1@lumosbot.tech"
 DEFAULT_PASSWORD = "lumos123"
 DEFAULT_TENANT_ID = ""
 DEFAULT_FILE = "/Users/chen/Downloads/test.mp4"

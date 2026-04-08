@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
 from app.models.data import ArmData
+from app.models.task import normalize_task_usage_type
 
 
 class DataCreate(BaseModel):
@@ -39,6 +40,10 @@ class DataCreate(BaseModel):
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_usage_type: str = Field(
+        default="PROD",
+        description="任务用途类型(PROD/TEST)",
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -85,6 +90,11 @@ class DataCreate(BaseModel):
     @classmethod
     def normalize_task_type(cls, value):
         return value or "PRO"
+
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)
 
 
 class DataUpdate(BaseModel):
@@ -244,6 +254,10 @@ class DataRead(BaseModel):
     )
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_usage_type: str = Field(
+        default="PROD",
+        description="任务用途类型(PROD/TEST)",
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -302,3 +316,8 @@ class DataRead(BaseModel):
     @classmethod
     def normalize_task_type(cls, value):
         return value or "PRO"
+
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)

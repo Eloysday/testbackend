@@ -24,6 +24,14 @@ from app.utils.utc_util import (
 
 
 class StatisticsService:
+    EXCLUDE_TEST_TASK_FILTER = {
+        "$or": [
+            {"task_usage_type": {"$exists": False}},
+            {"task_usage_type": None},
+            {"task_usage_type": {"$ne": "TEST"}},
+        ]
+    }
+
     @staticmethod
     def _round_pass_rate(value: float) -> float:
         return round(value, 4)
@@ -35,7 +43,10 @@ class StatisticsService:
         end_date: Optional[date] = None,
         tenant_id: Optional[PydanticObjectId] = None,
     ) -> StatisticsOverviewInfo:
-        filter_conditions = {"status": {"$ne": "DELETE"}}
+        filter_conditions = {
+            "status": {"$ne": "DELETE"},
+            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+        }
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
 
@@ -196,6 +207,7 @@ class StatisticsService:
 
         filter_conditions = {
             "status": {"$ne": "DELETE"},
+            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
             "$or": [
                 {"collect_at": {"$gte": start_datetime, "$lt": end_datetime}},
                 {
@@ -305,13 +317,35 @@ class StatisticsService:
         subtask_pipeline = [
             {"$match": base_subtask_filter},
             {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_info",
+                }
+            },
+            {
+                "$match": {
+                    "$or": [
+                        {"task_info": []},
+                        {"task_info.0.task_usage_type": {"$exists": False}},
+                        {"task_info.0.task_usage_type": None},
+                        {"task_info.0.task_usage_type": {"$ne": "TEST"}},
+                    ]
+                }
+            },
+            {
                 "$group": {
                     "_id": None,
                     "total_target": {"$sum": "$data_count"},
                 }
             },
         ]
-        data_filter = {"status": {"$ne": "DELETE"}, "baseline0": "PASS"}
+        data_filter = {
+            "status": {"$ne": "DELETE"},
+            "baseline0": "PASS",
+            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+        }
         if tenant_id:
             data_filter["tenant_id"] = tenant_id
         subtask_docs = await SubTask.find(base_subtask_filter).to_list()
@@ -350,6 +384,7 @@ class StatisticsService:
 
         match_conditions = {
             "status": {"$ne": "DELETE"},
+            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
             "out_task_id": out_task_id.strip(),
             "upload_tos": True,
         }
@@ -414,6 +449,7 @@ class StatisticsService:
         start_dt, end_dt = today_utc_range()
         filter_conditions = {
             "status": {"$ne": "DELETE"},
+            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
             "duration": {"$ne": None},
             "$or": [
                 {"collect_at": {"$gte": start_dt, "$lt": end_dt}},
@@ -464,7 +500,10 @@ class StatisticsService:
     async def get_project_total_counts(
         tenant_id: Optional[PydanticObjectId] = None,
     ) -> List[ProjectDataCountInfo]:
-        filter_conditions = {"status": {"$ne": "DELETE"}}
+        filter_conditions = {
+            "status": {"$ne": "DELETE"},
+            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+        }
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
 
