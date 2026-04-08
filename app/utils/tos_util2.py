@@ -16,7 +16,6 @@ import asyncio
 from tos.enum import HttpMethodType
 from app.schemas.data_query_schema import (
     DataQueryExportTaskAcceptedResponse,
-    DataQueryExportTargetRequest,
 )
 from app.schemas.tos_config_schema import TOSConfigSecretResolved
 
@@ -1075,23 +1074,14 @@ async def tos_transcode_hand_videos_async(
 
 def build_public_query_export_target(
     tos_config: TOSConfigSecretResolved,
-    export_target: Optional[DataQueryExportTargetRequest] = None,
 ) -> DataQueryExportTaskAcceptedResponse:
-    if export_target:
-        bucket = export_target.bucket.strip()
-        object_key = export_target.object_key.strip().lstrip("/")
-        if not bucket:
-            raise ValueError("export_target.bucket 不能为空")
-        if not object_key:
-            raise ValueError("export_target.object_key 不能为空")
-    else:
-        now = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-        day = time.strftime("%Y%m%d", time.gmtime())
-        bucket = tos_config.tos_dis_bucket
-        object_key = (
-            f"{tos_config.tos_dis_bucket_prefix.strip('/')}/query_public_exports/"
-            f"{day}/query_public_{now}_{uuid.uuid4().hex}.jsonl"
-        )
+    now = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    day = time.strftime("%Y%m%d", time.gmtime())
+    bucket = tos_config.tos_dis_bucket
+    object_key = (
+        f"{tos_config.tos_dis_bucket_prefix.strip('/')}/query_public_exports/"
+        f"{day}/query_public_{now}_{uuid.uuid4().hex}.jsonl"
+    )
 
     download_url = None
     if tos_config.tos_cdn and bucket == tos_config.tos_dis_bucket:

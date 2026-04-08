@@ -16,15 +16,6 @@ class UrdfEvaluationQuery(BaseModel):
     )
 
 
-class DataQueryExportTargetRequest(BaseModel):
-    bucket: str = Field(..., description="结果文件目标桶名", example="onestar-tos-vla")
-    object_key: str = Field(
-        ...,
-        description="结果文件对象路径",
-        example="custom_exports/20260331/query_public_result.jsonl",
-    )
-
-
 class DataQueryRequest(BaseModel):
     keyword_query: Optional[str] = Field(
         None,
@@ -70,8 +61,9 @@ class DataQueryRequest(BaseModel):
     evaluate_status_query: Optional[List[str]] = Field(
         None, description="评估结果筛选（PASS/FAIL/UNKNOW）", example=["PASS"]
     )
-    export_target: Optional[DataQueryExportTargetRequest] = Field(
-        None, description="可选。调用方自定义结果文件存放位置（桶名 + 文件路径）"
+    vePFS: bool = Field(
+        False,
+        description="是否将命中的 session 目录同步到 vePFS，并在结果文件中返回 vePFS 完整路径",
     )
 
 
