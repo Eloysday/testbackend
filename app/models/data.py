@@ -3,6 +3,7 @@ from typing import Optional
 from beanie import Document, PydanticObjectId
 from pydantic import BaseModel, Field, field_validator
 from pymongo import IndexModel
+from app.models.task import normalize_task_usage_type
 
 
 MANUAL_INDEXES = {
@@ -45,6 +46,10 @@ class Data(Document):
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
     scene_type: Optional[str] = Field(None, description="场景代号")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_usage_type: str = Field(
+        default="PROD",
+        description="任务用途类型(PROD/TEST)",
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -150,6 +155,11 @@ class Data(Document):
     def normalize_task_type(cls, value):
         return value or "PRO"
 
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)
+
     class Settings:
         name = "data"
         indexes = [
@@ -160,6 +170,7 @@ class Data(Document):
             "created_at",
             "out_task_id",
             "task_type",
+            "task_usage_type",
             [("tenant_id", 1), ("created_at", -1)],
             [("tenant_id", 1), ("collect_at", -1)],
             [("out_task_id", 1), ("tenant_id", 1)],

@@ -1,8 +1,8 @@
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from beanie import PydanticObjectId
-from app.models.task import DeviceType
+from app.models.task import DeviceType, normalize_task_usage_type
 from app.schemas.user_schema import UserRead
 from app.schemas.sub_task_schema import SubTaskRead
 
@@ -27,6 +27,10 @@ class TaskCreate(BaseModel):
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_usage_type: str = Field(
+        default="PROD",
+        description="任务用途类型(PROD/TEST)",
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -35,6 +39,11 @@ class TaskCreate(BaseModel):
         None, description="督导员邮箱列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)
 
 
 class TaskRead(BaseModel):
@@ -124,6 +133,10 @@ class TaskRead(BaseModel):
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_usage_type: str = Field(
+        default="PROD",
+        description="任务用途类型(PROD/TEST)",
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -142,6 +155,11 @@ class TaskRead(BaseModel):
         None, description="物料确认人id"
     )
     material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
+
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)
 
 
 class TaskTinyOut(BaseModel):
@@ -179,10 +197,19 @@ class TaskTinyOut(BaseModel):
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_usage_type: str = Field(
+        default="PROD",
+        description="任务用途类型(PROD/TEST)",
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
+
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)
 
 
 class TaskUpdate(BaseModel):
@@ -207,6 +234,7 @@ class TaskUpdate(BaseModel):
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_usage_type: Optional[str] = Field(None, description="任务用途类型(PROD/TEST)")
     data_source: Optional[str] = Field(
         None, description="数据来源(data_factory/in_the_wild)"
     )
@@ -214,6 +242,11 @@ class TaskUpdate(BaseModel):
         None, description="督导员邮箱列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+
+    @field_validator("task_usage_type", mode="before")
+    @classmethod
+    def normalize_task_usage_type_value(cls, value):
+        return normalize_task_usage_type(value)
 
 
 class AssignTeamLeaderRequest(BaseModel):
