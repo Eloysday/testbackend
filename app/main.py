@@ -25,6 +25,8 @@ from app.models.tag import Tag
 from app.models.team import Team
 from app.models.task_dispatch_binding import TaskDispatchBinding
 from app.models.audit_log import AuditLog
+from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem
+from app.models.ticket import Ticket
 from app.api.v1 import (
     auth,
     workstation,
@@ -45,6 +47,8 @@ from app.api.v1 import (
     tos_config,
     team,
     download,
+    diagnostic,
+    ticket,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -93,6 +97,9 @@ async def lifespan(app: FastAPI):
             Team,
             TaskDispatchBinding,
             AuditLog,
+            DiagnosticCategory,
+            DiagnosticProblem,
+            Ticket,
         ],
         skip_indexes=not settings.debug,
     )
@@ -147,6 +154,8 @@ app.include_router(tag.router, prefix="/api/v1")
 app.include_router(tos_config.router, prefix="/api/v1")
 app.include_router(team.router, prefix="/api/v1")
 app.include_router(download.router, prefix="/api/v1")
+app.include_router(diagnostic.router, prefix="/api/v1")
+app.include_router(ticket.router, prefix="/api/v1")
 
 video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")
