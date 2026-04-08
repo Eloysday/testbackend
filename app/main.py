@@ -148,6 +148,12 @@ app.include_router(tos_config.router, prefix="/api/v1")
 app.include_router(team.router, prefix="/api/v1")
 app.include_router(download.router, prefix="/api/v1")
 
+
+@app.get("/api/healthz")
+async def healthz():
+    return {"status": "ok"}
+
+
 video_dir = Path(__file__).parent.parent / "uploaded_videos"
 app.mount("/videos", StaticFiles(directory=video_dir), name="videos")
 
