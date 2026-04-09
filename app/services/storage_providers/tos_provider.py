@@ -78,6 +78,47 @@ class TOSStorageProvider:
         return signed.signed_url
 
     @staticmethod
+    def generate_presigned_get_url(
+        config: TOSConfigSecretResolved,
+        bucket: str,
+        object_key: str,
+        expires_in_seconds: int,
+    ) -> str:
+        client = tos.TosClientV2(
+            ak=config.tos_ak,
+            sk=config.tos_sk,
+            region=config.tos_region,
+            endpoint=TOSStorageProvider._normalize_endpoint(
+                config.tos_endpoint_public or config.tos_endpoint
+            ),
+        )
+        signed = client.pre_signed_url(
+            HttpMethodType.Http_Method_Get,
+            bucket=bucket,
+            key=object_key,
+            expires=expires_in_seconds,
+        )
+        return signed.signed_url
+
+    @staticmethod
+    def object_exists(
+        config: TOSConfigSecretResolved,
+        bucket: str,
+        object_key: str,
+    ) -> bool:
+        client = tos.TosClientV2(
+            ak=config.tos_ak,
+            sk=config.tos_sk,
+            region=config.tos_region,
+            endpoint=TOSStorageProvider._normalize_endpoint(config.tos_endpoint),
+        )
+        try:
+            client.head_object(bucket, object_key)
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
     def download_object_to_local(
         config: TOSConfigSecretResolved,
         bucket: str,

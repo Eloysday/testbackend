@@ -62,6 +62,30 @@ class OSSStorageProvider:
         )
 
     @staticmethod
+    def generate_presigned_get_url(
+        config: TOSConfigSecretResolved,
+        bucket: str,
+        object_key: str,
+        expires_in_seconds: int,
+    ) -> str:
+        bucket_client = OSSStorageProvider._build_bucket(config, bucket, public=True)
+        return bucket_client.sign_url(
+            "GET",
+            object_key,
+            expires_in_seconds,
+            slash_safe=True,
+        )
+
+    @staticmethod
+    def object_exists(
+        config: TOSConfigSecretResolved,
+        bucket: str,
+        object_key: str,
+    ) -> bool:
+        bucket_client = OSSStorageProvider._build_bucket(config, bucket, public=False)
+        return bool(bucket_client.object_exists(object_key))
+
+    @staticmethod
     def download_object_to_local(
         config: TOSConfigSecretResolved,
         bucket: str,
