@@ -60,7 +60,7 @@
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
 | `evaluate_status_query` | `string[]` | 否 | 评估结果筛选。底层匹配 `data.evaluate_status`，可选值 `PASS`、`FAIL`、`UNKNOW` |
-| `vePFS` | `boolean` | 否 | 是否将命中的 session 目录同步到 vePFS。默认 `false`。为 `true` 时，结果文件里的 `session_path` 会改为 vePFS 完整路径 |
+| `vePFS` | `boolean` | 否 | 是否将命中的 session 目录同步到 vePFS。默认 `false`。为 `true` 时，结果文件里的 `session_path` 会改为 vePFS内完整路径 |
 
 ### `urdf_evaluation` 子字段说明
 
@@ -151,6 +151,9 @@
 - 服务端会在 vePFS 中单独维护下载完成标记，不会往原始 session 目录里写额外文件
 - 如果同一个 `<桶名>/<session_path>` 已存在完成标记，则直接复用，不重复下载
 - `vePFS=true` 时，结果文件中的 `session_path` 会写成 vePFS 中该 session 目录的完整路径
+- 示例： `/lumos_fastumi_manager_data/onestar-tos-vla/all_raw_data/20260127/task_20260125O012_Scaffold_handover_and_alignment_8/background_01/multi_sessions_20260127_151909/session_004`
+- 比如算力机器挂载的vePFS目录是/lumos-vePFS, 那么实际的访问路径就是`/lumos-vePFS/lumos_fastumi_manager_data/onestar-tos-vla/all_raw_data/20260127/task_20260125O012_Scaffold_handover_and_alignment_8/background_01/multi_sessions_20260127_151909/session_004`
+- 如果需要下载的大概每条下载到vepfs上5秒，已下载过得不耗时
 
 ## 2. 查询导出状态
 

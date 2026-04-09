@@ -534,6 +534,12 @@ class DataService:
 
                         item = DataService._build_public_query_item(d)
                         if params.vePFS:
+                            current_session_index = exported_count + 1
+                            logger.info(
+                                "query_public vePFS session进度: "
+                                f"{current_session_index}/{total_records} "
+                                f"session_path={item['session_path']}"
+                            )
                             source_bucket = (
                                 item.get("tos_bucket") or default_source_bucket
                             )
