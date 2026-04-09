@@ -3,6 +3,11 @@ from typing import Any, Dict
 from fastapi import HTTPException, status
 
 
+def build_sts_endpoint(region: str, use_vpc_endpoint: bool) -> str:
+    prefix = "sts-vpc" if use_vpc_endpoint else "sts"
+    return f"{prefix}.{region}.aliyuncs.com"
+
+
 def assume_role(
     access_key: str,
     secret_key: str,
@@ -33,12 +38,16 @@ def assume_role(
             detail="缺少阿里云 STS 依赖，请安装 aliyun-python-sdk-core 和 aliyun-python-sdk-sts",
         ) from exc
 
+    endpoint = build_sts_endpoint(region, True)
     client = AcsClient(access_key, secret_key, region)
+    client.add_endpoint(region, "Sts", endpoint)
     request = AssumeRoleRequest()
     request.set_accept_format("json")
     request.set_RoleArn(role_arn)
     request.set_RoleSessionName(role_session_name)
     request.set_DurationSeconds(max(900, min(int(duration_seconds), 3600)))
+    if hasattr(request, "set_endpoint"):
+        request.set_endpoint(endpoint)
 
     try:
         response = client.do_action_with_exception(request)
