@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8001
     mongo_url: str = "mongodb://mongo:27017/lumos_fastumi_manager"
+    enable_scheduler: bool = False
     jwt_secret: str = "CHANGE_ME"
     jwt_lifetime: int = 3600 * 16
     jwt_refresh_lifetime: int = 3600 * 24 * 30
