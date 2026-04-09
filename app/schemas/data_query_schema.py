@@ -16,15 +16,6 @@ class UrdfEvaluationQuery(BaseModel):
     )
 
 
-class DataQueryExportTargetRequest(BaseModel):
-    bucket: str = Field(..., description="结果文件目标桶名", example="onestar-tos-vla")
-    object_key: str = Field(
-        ...,
-        description="结果文件对象路径",
-        example="custom_exports/20260331/query_public_result.jsonl",
-    )
-
-
 class DataQueryRequest(BaseModel):
     keyword_query: Optional[str] = Field(
         None,
@@ -70,8 +61,9 @@ class DataQueryRequest(BaseModel):
     evaluate_status_query: Optional[List[str]] = Field(
         None, description="评估结果筛选（PASS/FAIL/UNKNOW）", example=["PASS"]
     )
-    export_target: Optional[DataQueryExportTargetRequest] = Field(
-        None, description="可选。调用方自定义结果文件存放位置（桶名 + 文件路径）"
+    vePFS: bool = Field(
+        False,
+        description="是否将命中的 session 目录同步到 vePFS，并在结果文件中返回 vePFS 完整路径",
     )
 
 
@@ -102,11 +94,17 @@ class QualityInfo(BaseModel):
     baseline1: Optional[str] = Field(None, description="离线评估结果")
     baseline1_version: Optional[str] = Field(None, description="离线评估版本号")
     baseline1_bad_reason: Optional[str] = Field(None, description="离线评估失败原因")
+    baseline1_bad_reasons: Optional[List[str]] = Field(
+        None, description="离线评估失败原因列表"
+    )
     urdf_acone: Optional[str] = Field(None, description="URDF Acone评估结果")
     urdf_realman: Optional[str] = Field(None, description="URDF Realman评估结果")
     urdf_galaxea: Optional[str] = Field(None, description="URDF Galaxea评估结果")
     urdf_franka: Optional[str] = Field(None, description="URDF Franka评估结果")
     baseline0: Optional[str] = Field(None, description="即时评估结果")
+    baseline0_bad_reasons: Optional[List[str]] = Field(
+        None, description="即时评估失败原因列表"
+    )
     baseline0_version: Optional[str] = Field(None, description="即时评估版本号")
     merged_status: Optional[str] = Field(None, description="融合结果")
     left_fusion: Optional[float] = Field(None, description="左臂融合分数")

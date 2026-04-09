@@ -2,6 +2,7 @@ from typing import List, Optional, Dict, Any
 import json
 import os
 import tempfile
+from pathlib import Path
 from beanie import PydanticObjectId
 from app.models.data import (
     Data,
@@ -23,6 +24,7 @@ from app.schemas.data_query_schema import (
 )
 from app.schemas.public_query_export_record_schema import PublicQueryExportRecordRead
 from app.services.task_service import TaskService
+from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
 from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.task_dispatch_binding import TaskDispatchBinding
@@ -78,6 +80,87 @@ class DataService:
         return None
 
     @staticmethod
+    def _get_source_bucket_from_config(config) -> Optional[str]:
+        if (getattr(config, "storage_type", "TOS") or "TOS").upper() == "OSS":
+            return getattr(config, "oss_src_bucket", None)
+        return getattr(config, "tos_src_bucket", None)
+
+    @staticmethod
+    async def _ensure_session_downloaded_to_vepfs(
+        config,
+        bucket: str,
+        session_path: str,
+    ) -> str:
+        base_path = (settings.vepfs_base_path or "").strip()
+        if not base_path:
+            raise RuntimeError("vepfs_base_path 未配置，无法启用 vePFS 导出")
+
+        session_dir = Path(base_path) / bucket / session_path
+        marker_path = (
+            Path(base_path)
+            / bucket
+            / ".vepfs_download_markers"
+            / f"{session_path}.done"
+        )
+        if marker_path.exists():
+            resolved_path = str(session_dir)
+            logger.info(
+                "query_public vePFS 复用已完成目录: "
+                f"bucket={bucket} session_path={session_path} local_path={resolved_path} "
+                f"marker_path={marker_path}"
+            )
+            return resolved_path
+
+        provider = StorageService._get_provider(config.storage_type)
+        object_keys = await asyncio.to_thread(
+            provider.list_objects,
+            config,
+            bucket,
+            session_path,
+        )
+        if not object_keys:
+            raise RuntimeError(
+                f"未在对象存储中找到 session_path 对应目录: bucket={bucket}, session_path={session_path}"
+            )
+
+        logger.info(
+            "query_public 开始同步 session 到 vePFS: "
+            f"bucket={bucket} session_path={session_path} file_count={len(object_keys)} "
+            f"local_path={session_dir}"
+        )
+        for object_key in object_keys:
+            target_path = Path(base_path) / bucket / object_key
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(
+                provider.download_object_to_local,
+                config,
+                bucket,
+                object_key,
+                target_path,
+            )
+
+        marker_path.parent.mkdir(parents=True, exist_ok=True)
+        marker_path.write_text(
+            json.dumps(
+                {
+                    "bucket": bucket,
+                    "session_path": session_path,
+                    "file_count": len(object_keys),
+                    "completed_at": datetime.now(timezone.utc).isoformat(),
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        resolved_path = str(session_dir)
+        logger.info(
+            "query_public session 已同步到 vePFS: "
+            f"bucket={bucket} session_path={session_path} local_path={resolved_path} "
+            f"marker_path={marker_path}"
+        )
+        return resolved_path
+
+    @staticmethod
     async def get_public_query_export_record(
         record_id: PydanticObjectId,
     ) -> PublicQueryExportRecordRead:
@@ -111,6 +194,14 @@ class DataService:
             if cleaned.get(field) == "":
                 cleaned.pop(field, None)
         return cleaned
+
+    @staticmethod
+    def _split_bad_reasons(value: Optional[str]) -> Optional[List[str]]:
+        if value is None:
+            return None
+        parts = [item.strip() for item in value.split(",")]
+        parts = [item for item in parts if item]
+        return parts or None
 
     @staticmethod
     async def _build_public_query_filter(
@@ -308,11 +399,13 @@ class DataService:
                 "baseline1": getattr(d, "baseline1", None),
                 "baseline1_version": getattr(d, "baseline1_version", None),
                 "baseline1_bad_reason": getattr(d, "baseline1_bad_reason", None),
+                "baseline1_bad_reasons": getattr(d, "baseline1_bad_reasons", None),
                 "urdf_acone": getattr(d, "urdf_acone", None),
                 "urdf_realman": getattr(d, "urdf_realman", None),
                 "urdf_galaxea": getattr(d, "urdf_galaxea", None),
                 "urdf_franka": getattr(d, "urdf_franka", None),
                 "baseline0": getattr(d, "baseline0", None),
+                "baseline0_bad_reasons": getattr(d, "baseline0_bad_reasons", None),
                 "baseline0_version": getattr(d, "baseline0_version", None),
                 "merged_status": getattr(d, "merged_status", None),
                 "left_fusion": getattr(d, "left_fusion", None),
@@ -337,6 +430,10 @@ class DataService:
         try:
             query = await DataService._build_public_query_filter(tenant_id, params)
             total_records = await Data.find(query).count()
+            storage_config = await TOSConfigService.resolve_secret_config(tenant_id)
+            default_source_bucket = DataService._get_source_bucket_from_config(
+                storage_config
+            )
             await PublicQueryExportRecord.find_one(
                 PublicQueryExportRecord.id == record_id
             ).update(
@@ -435,11 +532,28 @@ class DataService:
                         if es in evaluate_distribution:
                             evaluate_distribution[es] += 1
 
+                        item = DataService._build_public_query_item(d)
+                        if params.vePFS:
+                            source_bucket = (
+                                item.get("tos_bucket") or default_source_bucket
+                            )
+                            if not source_bucket:
+                                raise RuntimeError(
+                                    f"数据缺少源桶信息，无法同步到 vePFS: session_path={item['session_path']}"
+                                )
+                            item[
+                                "session_path"
+                            ] = await DataService._ensure_session_downloaded_to_vepfs(
+                                storage_config,
+                                source_bucket,
+                                item["session_path"],
+                            )
+
                         temp_file.write(
                             json.dumps(
                                 {
                                     "record_type": "data_item",
-                                    **DataService._build_public_query_item(d),
+                                    **item,
                                 },
                                 ensure_ascii=False,
                                 default=str,
@@ -495,7 +609,6 @@ class DataService:
                 )
             export_finished_at = datetime.now(timezone.utc)
 
-            tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
             upload_started_at = datetime.now(timezone.utc)
             await PublicQueryExportRecord.find_one(
                 PublicQueryExportRecord.id == record_id
@@ -524,7 +637,7 @@ class DataService:
                 temp_path,
                 bucket,
                 object_key,
-                tos_config,
+                storage_config,
                 "application/x-ndjson; charset=utf-8",
             )
             upload_finished_at = datetime.now(timezone.utc)
@@ -867,6 +980,10 @@ class DataService:
             ],
         )
         update_data["updated_at"] = datetime.utcnow()
+        if "baseline1_bad_reason" in update_data:
+            update_data["baseline1_bad_reasons"] = DataService._split_bad_reasons(
+                update_data.get("baseline1_bad_reason")
+            )
         update_data["offline_dispatch_status"] = "DONE"
         update_data["offline_dispatch_machine_id"] = None
         update_data["offline_dispatch_claimed_at"] = None
@@ -1197,9 +1314,7 @@ class DataService:
         background_tasks: BackgroundTasks,
     ) -> DataQueryExportTaskAcceptedResponse:
         tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
-        export_target = build_public_query_export_target(
-            tos_config, params.export_target
-        )
+        export_target = build_public_query_export_target(tos_config)
         record = PublicQueryExportRecord(
             tenant_id=tenant_id,
             query_params=params.model_dump(exclude_none=True),
@@ -1417,6 +1532,7 @@ class DataService:
                     "bg": 1,
                     "duration": 1,
                     "evaluate_status": 1,
+                    "upload_faild_reason": 1,
                     "task_type": 1,
                     "_id": 0,
                 }

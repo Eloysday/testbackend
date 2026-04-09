@@ -89,6 +89,7 @@ class Data(Document):
     upload_duration_seconds: Optional[float] = Field(
         None, description="上传总耗时(秒)", example=12.34
     )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
 
     evaluate_status: str = Field(
         default="UNKNOW",
@@ -105,6 +106,9 @@ class Data(Document):
         None,
         description="离线评估没过的原因",
         example="VideoQuality-video_path:,Frequency_Consistency,FilterBadData_IntraArmPair",
+    )
+    baseline1_bad_reasons: Optional[list[str]] = Field(
+        None, description="离线评估没过的原因列表"
     )
     offline_dispatch_status: str = Field(
         default="PENDING",
@@ -140,6 +144,9 @@ class Data(Document):
     )
     baseline0: Optional[str] = Field(
         None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_bad_reasons: Optional[list[str]] = Field(
+        None, description="即时评估没过的原因列表"
     )
     baseline0_version: Optional[str] = Field(
         None, description="即时评估版本号", example="v1.0.0"
