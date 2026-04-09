@@ -10,13 +10,6 @@ __pycache__
 *.pyd
 
 app/logs
-uploaded_videos
-uploaded_images
-delivery_downloads
-
-web
-go
-collect
 
 docs
 scripts
