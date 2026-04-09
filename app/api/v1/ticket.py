@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, Path, Body
+from fastapi import APIRouter, Depends, Query, Path, Body, WebSocket, WebSocketDisconnect
 from beanie import PydanticObjectId
 from app.schemas.ticket_schema import (
     TicketCreateSelfHandling,
@@ -12,11 +12,15 @@ from app.schemas.ticket_schema import (
     TicketEscalateRequest,
     TicketCancelRequest,
     TicketRead,
+    TicketListResponse,
+    TicketDashboardStats,
+    TicketTodayStats,
 )
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.ticket_service import TicketService
 from app.core.permissions import require_permissions
 from app.core.dal import get_tenant_id
+from app.core.websocket_manager import ticket_websocket_manager
 from app.api.v1.auth import current_active_user
 from app.models.user import User
 from app.models.role import Role
@@ -75,7 +79,7 @@ async def create_online_help(
 @router.get(
     "/",
     summary="工单列表",
-    response_model=ResponseModel[PaginationModel[TicketRead]],
+    response_model=ResponseModel[TicketListResponse],
 )
 async def list_tickets(
     current: int = Query(1, ge=1, description="页码"),
@@ -100,6 +104,42 @@ async def list_tickets(
             for item in result.items:
                 for log in item.stages:
                     log.processing_code = None
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/today-stats",
+    summary="今日处理统计",
+    response_model=ResponseModel[TicketTodayStats],
+)
+async def today_stats(
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user: User = Depends(current_active_user),
+):
+    try:
+        can_view_all = await _has_permission(user, "ticket:list")
+        reporter_id = None if can_view_all else user.id
+        result = await TicketService.today_stats(
+            tenant_id=tenant_id, reporter_id=reporter_id
+        )
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/dashboard-stats",
+    summary="工单系统仪表盘",
+    response_model=ResponseModel[TicketDashboardStats],
+    dependencies=[Depends(require_permissions("ticket:list"))],
+)
+async def dashboard_stats(
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        result = await TicketService.dashboard_stats(tenant_id=tenant_id)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -268,3 +308,13 @@ async def add_remark(
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
+
+
+@router.websocket("/ws/{tenant_id}")
+async def ticket_ws(ws: WebSocket, tenant_id: PydanticObjectId):
+    await ticket_websocket_manager.connect(ws, tenant_id)
+    try:
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        ticket_websocket_manager.disconnect(ws, tenant_id)

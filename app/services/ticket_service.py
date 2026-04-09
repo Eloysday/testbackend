@@ -16,9 +16,15 @@ from app.schemas.ticket_schema import (
     TicketEscalateRequest,
     TicketCancelRequest,
     TicketRead,
+    TicketListResponse,
+    TicketPeriodStats,
+    TicketDashboardStats,
+    TicketTodayStats,
     TERMINAL_STATUSES,
 )
 from app.schemas.response import PaginationModel
+from app.core.websocket_manager import ticket_websocket_manager
+from zoneinfo import ZoneInfo
 
 
 def _generate_ticket_no() -> str:
@@ -78,12 +84,14 @@ class TicketService:
             reporter_id=reporter_id,
             tenant_id=tenant_id,
             status="sh_processing",
+            ticket_type="self_handling",
             **data.model_dump(exclude_none=True),
             stages=[
                 _make_log("status_change", reporter_id, to_status="sh_processing")
             ],
         )
         await ticket.insert()
+        await TicketService._broadcast(ticket, "create_self_handling")
         return ticket
 
     @staticmethod
@@ -98,12 +106,14 @@ class TicketService:
             reporter_id=reporter_id,
             tenant_id=tenant_id,
             status="pending",
+            ticket_type="online_help",
             **data.model_dump(exclude_none=True),
             stages=[
                 _make_log("status_change", reporter_id, to_status="pending")
             ],
         )
         await ticket.insert()
+        await TicketService._broadcast(ticket, "create_online_help")
         return ticket
 
     # ── 查询 ──
@@ -124,7 +134,7 @@ class TicketService:
         kw: str = "",
         size: int = 20,
         current: int = 1,
-    ) -> PaginationModel[TicketRead]:
+    ) -> TicketListResponse:
         filt: dict = {"tenant_id": tenant_id}
         if reporter_id:
             filt["reporter_id"] = reporter_id
@@ -144,7 +154,210 @@ class TicketService:
             .to_list()
         )
         items = [TicketRead.model_validate(doc) for doc in docs]
-        return PaginationModel(total=total, current=current, size=size, items=items)
+
+        queue_count = await Ticket.find({"tenant_id": tenant_id, "status": "pending"}).count()
+        waiting_time = queue_count * 5
+
+        return TicketListResponse(
+            total=total, current=current, size=size, items=items,
+            queue_count=queue_count, waiting_time=waiting_time,
+        )
+
+    # ── 今日统计 ──
+
+    @staticmethod
+    async def today_stats(
+        tenant_id: PydanticObjectId,
+        reporter_id: Optional[PydanticObjectId] = None,
+        tz_name: str = "Asia/Shanghai",
+    ) -> TicketTodayStats:
+        tz = ZoneInfo(tz_name)
+        now_utc = datetime.utcnow()
+        now_local = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
+        today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+        filt: dict = {
+            "tenant_id": tenant_id,
+            "created_at": {"$gte": today_start_utc},
+            "status": {"$ne": "cancelled"},
+        }
+        if reporter_id:
+            filt["reporter_id"] = reporter_id
+
+        tickets = await Ticket.find(filt).to_list()
+
+        total_seconds = 0
+        self_handling = 0
+        diagnostic_used = 0
+        escalated = 0
+        direct_help = 0
+
+        for t in tickets:
+            # 累计处理时间
+            if t.completed_at:
+                total_seconds += int((t.completed_at - t.created_at).total_seconds())
+            elif t.status not in TERMINAL_STATUSES:
+                total_seconds += int((now_utc - t.created_at).total_seconds())
+
+            first_status = t.stages[0].to_status if t.stages else None
+
+            # 自行处理
+            if first_status == "sh_processing":
+                self_handling += 1
+
+            # 直接求助
+            if first_status == "pending":
+                direct_help += 1
+
+            # 自行处理转求助
+            for log in t.stages:
+                if log.from_status == "sh_processing" and log.to_status == "pending":
+                    escalated += 1
+                    break
+
+            # 智能诊断使用
+            if t.problem_id is not None:
+                diagnostic_used += 1
+
+        online_help = escalated + direct_help
+
+        return TicketTodayStats(
+            total_processing_seconds=total_seconds,
+            self_handling_count=self_handling,
+            diagnostic_used_count=diagnostic_used,
+            online_help_count=online_help,
+            escalated_count=escalated,
+            direct_help_count=direct_help,
+        )
+
+    # ── 仪表盘统计 ──
+
+    @staticmethod
+    def _cumulative_stats(tickets: list) -> TicketPeriodStats:
+        total = len(tickets)
+        pending = assigned = in_progress = completed = returned = cancelled = 0
+        total_seconds = 0
+        completed_count = 0
+
+        for t in tickets:
+            st = t.status
+            if st == "pending":
+                pending += 1
+            elif st == "returned":
+                returned += 1
+            elif st == "in_progress":
+                in_progress += 1
+            elif st == "completed":
+                completed += 1
+                if t.completed_at:
+                    total_seconds += int((t.completed_at - t.created_at).total_seconds())
+                    completed_count += 1
+            elif st == "cancelled":
+                cancelled += 1
+
+            if any(log.to_status == "assigned" for log in t.stages if log.action == "status_change"):
+                assigned += 1
+
+        avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
+        effective = total - cancelled
+        completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
+        return_rate = round(returned / total * 100, 1) if total > 0 else 0
+
+        return TicketPeriodStats(
+            total=total,
+            avg_processing_hours=avg_hours,
+            pending_count=pending,
+            returned_count=returned,
+            return_rate=return_rate,
+            assigned_count=assigned,
+            in_progress_count=in_progress,
+            completed_count=completed,
+            completion_rate=completion_rate,
+            cancelled_count=cancelled,
+        )
+
+    @staticmethod
+    def _today_stats_dashboard(
+        all_tickets: list, today_start_utc: datetime
+    ) -> TicketPeriodStats:
+        total = 0
+        active_today = 0
+        pending = assigned = in_progress = completed = returned = cancelled = 0
+        total_seconds = 0
+        completed_count = 0
+
+        for t in all_tickets:
+            if t.created_at >= today_start_utc:
+                total += 1
+
+            today_logs = [
+                log for log in t.stages
+                if log.action == "status_change" and log.operated_at >= today_start_utc
+            ]
+            latest_today = today_logs[-1].to_status if today_logs else None
+
+            if latest_today is None and not (t.status == "pending" and t.created_at >= today_start_utc):
+                continue
+
+            active_today += 1
+
+            if latest_today == "pending" or (t.status == "pending" and t.created_at >= today_start_utc):
+                pending += 1
+            elif latest_today == "returned":
+                returned += 1
+            elif latest_today == "in_progress":
+                in_progress += 1
+            elif latest_today == "completed":
+                completed += 1
+                if t.completed_at:
+                    total_seconds += int((t.completed_at - t.created_at).total_seconds())
+                    completed_count += 1
+            elif latest_today == "cancelled":
+                cancelled += 1
+
+            if any(
+                log.to_status == "assigned" and log.operated_at >= today_start_utc
+                for log in t.stages if log.action == "status_change"
+            ):
+                assigned += 1
+
+        avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
+        effective = active_today - cancelled
+        completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
+        return_rate = round(returned / active_today * 100, 1) if active_today > 0 else 0
+
+        return TicketPeriodStats(
+            total=total,
+            avg_processing_hours=avg_hours,
+            pending_count=pending,
+            returned_count=returned,
+            return_rate=return_rate,
+            assigned_count=assigned,
+            in_progress_count=in_progress,
+            completed_count=completed,
+            completion_rate=completion_rate,
+            cancelled_count=cancelled,
+        )
+
+    @staticmethod
+    async def dashboard_stats(
+        tenant_id: PydanticObjectId,
+        tz_name: str = "Asia/Shanghai",
+    ) -> TicketDashboardStats:
+        tz = ZoneInfo(tz_name)
+        now_utc = datetime.utcnow()
+        now_local = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
+        today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+        base_filt = {"tenant_id": tenant_id, "ticket_type": "online_help"}
+        all_tickets = await Ticket.find(base_filt).to_list()
+
+        cumulative = TicketService._cumulative_stats(all_tickets)
+        today = TicketService._today_stats_dashboard(all_tickets, today_start_utc)
+
+        return TicketDashboardStats(cumulative=cumulative, today=today)
 
     # ── 状态操作 ──
 
@@ -160,14 +373,24 @@ class TicketService:
         log = _make_log(
             "status_change", operator_id,
             from_status="sh_processing", to_status="sh_resolved",
-            remark=data.resolution,
+            remark=data.remark,
         )
-        await ticket.set({
+        update: dict = {
             "status": "sh_resolved",
-            "resolution": data.resolution,
+            "use_solutions_title": data.use_solutions_title,
             "completed_at": datetime.now(timezone.utc),
             "stages": ticket.stages + [log],
-        })
+        }
+        if data.category_id_main:
+            update["category_id_main"] = data.category_id_main
+        if data.category_id_sub:
+            update["category_id_sub"] = data.category_id_sub
+        if data.problem_id:
+            update["problem_id"] = data.problem_id
+        if data.description:
+            update["description"] = data.description
+        await ticket.set(update)
+        await TicketService._broadcast(ticket, "self_resolve")
         return ticket
 
     @staticmethod
@@ -181,16 +404,26 @@ class TicketService:
         TicketService._assert_reporter(ticket, operator_id)
         update: dict = {
             "status": "pending",
+            "ticket_type": "online_help",
+            "use_solutions_title": data.use_solutions_title,
             "stages": ticket.stages + [
                 _make_log(
                     "status_change", operator_id,
                     from_status="sh_processing", to_status="pending",
+                    remark=data.remark,
                 )
             ],
         }
+        if data.category_id_main:
+            update["category_id_main"] = data.category_id_main
+        if data.category_id_sub:
+            update["category_id_sub"] = data.category_id_sub
+        if data.problem_id:
+            update["problem_id"] = data.problem_id
         if data.description:
             update["description"] = data.description
         await ticket.set(update)
+        await TicketService._broadcast(ticket, "escalate")
         return ticket
 
     @staticmethod
@@ -217,6 +450,7 @@ class TicketService:
             "status": "assigned",
             "stages": ticket.stages + [log],
         })
+        await TicketService._broadcast(ticket, "assign")
         return ticket
 
     @staticmethod
@@ -235,6 +469,7 @@ class TicketService:
             "status": "in_progress",
             "stages": ticket.stages + [log],
         })
+        await TicketService._broadcast(ticket, "accept")
         return ticket
 
     @staticmethod
@@ -249,14 +484,21 @@ class TicketService:
         log = _make_log(
             "status_change", operator_id,
             from_status="in_progress", to_status="completed",
-            remark=data.resolution,
+            remark=data.remark,
         )
-        await ticket.set({
+        update: dict = {
             "status": "completed",
-            "resolution": data.resolution,
             "completed_at": datetime.now(timezone.utc),
             "stages": ticket.stages + [log],
-        })
+        }
+        if data.category_id_main:
+            update["category_id_main"] = data.category_id_main
+        if data.category_id_sub:
+            update["category_id_sub"] = data.category_id_sub
+        if data.solution:
+            update["solution"] = data.solution
+        await ticket.set(update)
+        await TicketService._broadcast(ticket, "complete")
         return ticket
 
     @staticmethod
@@ -277,6 +519,7 @@ class TicketService:
             "status": "returned",
             "stages": ticket.stages + [log],
         })
+        await TicketService._broadcast(ticket, "return")
         return ticket
 
     @staticmethod
@@ -310,6 +553,7 @@ class TicketService:
             "status": "cancelled",
             "stages": ticket.stages + [log],
         })
+        await TicketService._broadcast(ticket, "cancel")
         return ticket
 
     # ── 备注 ──
@@ -328,7 +572,18 @@ class TicketService:
             )
         log = _make_log("remark", operator_id, remark=data.remark)
         await ticket.set({"stages": ticket.stages + [log]})
+        await TicketService._broadcast(ticket, "remark")
         return ticket
+
+    # ── 广播 ──
+
+    @staticmethod
+    async def _broadcast(ticket: Ticket, action: str):
+        await ticket_websocket_manager.broadcast(ticket.tenant_id, {
+            "event": "ticket_created" if "create" in action else "ticket_updated",
+            "action": action,
+            "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+        })
 
     # ── 内部工具 ──
 

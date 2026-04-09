@@ -43,8 +43,6 @@ class TicketCreateSelfHandling(BaseModel):
     out_task_id: Optional[str] = Field(None, description="外部任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="关联子任务id")
     workstation_sn: Optional[str] = Field(None, description="工位号")
-    category_id: Optional[PydanticObjectId] = Field(None, description="问题分类id")
-    description: Optional[str] = Field(None, description="问题描述")
 
 
 class TicketCreateOnlineHelp(BaseModel):
@@ -53,8 +51,6 @@ class TicketCreateOnlineHelp(BaseModel):
     out_task_id: Optional[str] = Field(None, description="外部任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="关联子任务id")
     workstation_sn: Optional[str] = Field(None, description="工位号")
-    category_id: Optional[PydanticObjectId] = Field(None, description="问题分类id")
-    description: Optional[str] = Field(None, description="问题描述")
 
 
 # ── Ticket Actions ──
@@ -65,11 +61,19 @@ class TicketAssignRequest(BaseModel):
 
 
 class TicketResolveRequest(BaseModel):
-    resolution: Optional[str] = Field(None, description="自行处理结果")
+    category_id_main: Optional[PydanticObjectId] = Field(None, description="问题大类id")
+    category_id_sub: Optional[PydanticObjectId] = Field(None, description="问题小类id")
+    problem_id: Optional[PydanticObjectId] = Field(None, description="问题条目id（智能诊断库）")
+    description: Optional[str] = Field(None, description="问题描述")
+    use_solutions_title: List[str] = Field(..., description="采取的解决方案标题列表")
+    remark: Optional[str] = Field(None, description="备注")
 
 
 class TicketCompleteRequest(BaseModel):
-    resolution: Optional[str] = Field(None, description="处理结果")
+    category_id_main: Optional[PydanticObjectId] = Field(None, description="问题大类id")
+    category_id_sub: Optional[PydanticObjectId] = Field(None, description="问题小类id")
+    remark: Optional[str] = Field(None, description="备注")
+    solution: Optional[str] = Field(None, description="处理结果")
 
 
 class TicketReturnRequest(BaseModel):
@@ -82,7 +86,12 @@ class TicketRemarkRequest(BaseModel):
 
 class TicketEscalateRequest(BaseModel):
     """自行处理 → 转在线求助"""
-    description: Optional[str] = Field(None, description="补充问题描述")
+    category_id_main: Optional[PydanticObjectId] = Field(None, description="问题大类id")
+    category_id_sub: Optional[PydanticObjectId] = Field(None, description="问题小类id")
+    problem_id: Optional[PydanticObjectId] = Field(None, description="问题条目id（智能诊断库）")
+    description: Optional[str] = Field(None, description="问题描述")
+    use_solutions_title: List[str] = Field(..., description="采取的解决方案标题列表")
+    remark: Optional[str] = Field(None, description="备注")
 
 
 class TicketCancelRequest(BaseModel):
@@ -90,6 +99,42 @@ class TicketCancelRequest(BaseModel):
 
 
 # ── Ticket Read ──
+
+class TicketListResponse(BaseModel):
+    total: int = Field(..., description="总条数")
+    current: int = Field(..., description="当前页")
+    size: int = Field(..., description="每页条数")
+    items: List["TicketRead"] = Field(default_factory=list, description="工单列表")
+    queue_count: int = Field(0, description="当前排队人数（pending状态工单数）")
+    waiting_time: int = Field(0, description="预计等待时间（分钟），每人5分钟")
+
+
+class TicketPeriodStats(BaseModel):
+    total: int = Field(0, description="总工单数")
+    avg_processing_hours: float = Field(0, description="平均处理时长（小时）")
+    pending_count: int = Field(0, description="未处理数")
+    returned_count: int = Field(0, description="已退回数")
+    return_rate: float = Field(0, description="退回率")
+    assigned_count: int = Field(0, description="已分配数")
+    in_progress_count: int = Field(0, description="处理中数")
+    completed_count: int = Field(0, description="已完成数")
+    completion_rate: float = Field(0, description="完成率 = 已完成/(总数-已取消)")
+    cancelled_count: int = Field(0, description="已取消数")
+
+
+class TicketDashboardStats(BaseModel):
+    cumulative: TicketPeriodStats = Field(default_factory=TicketPeriodStats, description="累积统计")
+    today: TicketPeriodStats = Field(default_factory=TicketPeriodStats, description="当日统计")
+
+
+class TicketTodayStats(BaseModel):
+    total_processing_seconds: int = Field(0, description="累计处理时间（秒）")
+    self_handling_count: int = Field(0, description="自行处理数")
+    diagnostic_used_count: int = Field(0, description="智能诊断使用数")
+    online_help_count: int = Field(0, description="在线求助总数")
+    escalated_count: int = Field(0, description="自行处理转求助数")
+    direct_help_count: int = Field(0, description="直接求助数")
+
 
 class TicketRead(BaseModel):
     model_config = ConfigDict(
@@ -103,10 +148,14 @@ class TicketRead(BaseModel):
     out_task_id: Optional[str] = None
     sub_task_id: Optional[PydanticObjectId] = None
     workstation_sn: Optional[str] = None
-    category_id: Optional[PydanticObjectId] = None
+    problem_id: Optional[PydanticObjectId] = None
     description: Optional[str] = None
+    use_solutions_title: List[str] = Field(default_factory=list)
     status: str
-    resolution: Optional[str] = None
+    ticket_type: str = "self_handling"
+    category_id_main: Optional[PydanticObjectId] = None
+    category_id_sub: Optional[PydanticObjectId] = None
+    solution: Optional[str] = None
     created_at: datetime
     completed_at: Optional[datetime] = None
     stages: List[TicketLogRead] = Field(default_factory=list)
