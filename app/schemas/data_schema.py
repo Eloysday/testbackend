@@ -59,6 +59,7 @@ class DataCreate(BaseModel):
         description="离线评估没过的原因",
         example="VideoQuality-video_path:,Frequency_Consistency,FilterBadData_IntraArmPair",
     )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
     urdf_acone: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
@@ -122,6 +123,7 @@ class DataUpdate(BaseModel):
     upload_duration_seconds: Optional[float] = Field(
         None, description="上传总耗时(秒)", example=12.34
     )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
 
 
 class DataEvaluateUpdate(BaseModel):
@@ -289,6 +291,7 @@ class DataRead(BaseModel):
     upload_duration_seconds: Optional[float] = Field(
         None, description="上传总耗时(秒)", example=12.34
     )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
     baseline1: Optional[str] = Field(
         None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
     )

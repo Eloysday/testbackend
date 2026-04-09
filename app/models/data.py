@@ -89,6 +89,7 @@ class Data(Document):
     upload_duration_seconds: Optional[float] = Field(
         None, description="上传总耗时(秒)", example=12.34
     )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
 
     evaluate_status: str = Field(
         default="UNKNOW",

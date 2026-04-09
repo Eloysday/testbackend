@@ -1518,6 +1518,7 @@ class DataService:
                     "bg": 1,
                     "duration": 1,
                     "evaluate_status": 1,
+                    "upload_faild_reason": 1,
                     "task_type": 1,
                     "_id": 0,
                 }
