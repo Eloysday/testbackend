@@ -25,6 +25,12 @@ LOCAL_WORK_DIR.mkdir(parents=True, exist_ok=True)
 MULTIPART_UPLOAD_THRESHOLD = 100 * 1024 * 1024
 MULTIPART_UPLOAD_PART_SIZE = 32 * 1024 * 1024
 MULTIPART_UPLOAD_TASK_NUM = 3
+DELIVERY_ALLOWED_FILENAMES = {
+    "clamp_data_tum.txt",
+    "merged_trajectory.txt",
+    "timestamps.csv",
+    "video.mp4",
+}
 
 
 class TOSDeliveryUtil:
@@ -452,10 +458,14 @@ class TOSDeliveryUtil:
                 unexist_data.append(folder)
                 continue
 
-            objects = self._list_all_objects(self.src_bucket, folder)
+            objects = [
+                obj
+                for obj in self._list_all_objects(self.src_bucket, folder)
+                if Path(obj.key).name in DELIVERY_ALLOWED_FILENAMES
+            ]
             if not objects:
                 unexist_data.append(folder)
-                logger.error(f"{folder} 数据找不到")
+                logger.error(f"{folder} 白名单文件数据找不到")
                 continue
 
             random_id = self._generate_random_id()
