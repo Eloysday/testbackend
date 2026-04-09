@@ -15,6 +15,7 @@ from app.models.project import Project
 from app.schemas.response import PaginationModel
 from app.schemas.data_schema import (
     DataCreate,
+    DataDirectCreate,
     DataRead,
     DataUpdate,
     DataEvaluateUpdate,
@@ -1019,6 +1020,27 @@ class DataService:
                     f"tenant_id={d['tenant_id']} merged into existing: {session_path}"
                 )
                 return DataRead.model_validate(existing)
+
+    @staticmethod
+    async def create_direct_data(data: DataDirectCreate) -> DataRead:
+        d = data.model_dump(exclude_none=True)
+        datadoc = Data(**d)
+        try:
+            await datadoc.insert()
+            return DataRead.model_validate(datadoc)
+        except DuplicateKeyError:
+            existing = await Data.find_one(
+                Data.tenant_id == d["tenant_id"],
+                Data.session_path == d["session_path"],
+                Data.status == "NORMAL",
+            )
+            if existing:
+                logger.warning(
+                    f"create_direct_data duplicate session_path detected, "
+                    f"tenant_id={d['tenant_id']} session_path={d['session_path']}"
+                )
+                return DataRead.model_validate(existing)
+            raise
 
     @staticmethod
     async def recompute_task_stats(

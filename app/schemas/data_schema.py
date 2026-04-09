@@ -21,7 +21,7 @@ class DataCreate(BaseModel):
     computer_sn: Optional[str] = Field(None, description="主机号")
     bg: str = Field(default="default", description="背景")
     data_type: str = Field(
-        default="UMI", description="数据类型(UMI,...)", example="UMI"
+        default="UMI", description="数据类型(UMI,MOS,...)", example="UMI"
     )
     evaluate_status: str = Field(
         default="UNKNOW",
@@ -102,6 +102,28 @@ class DataCreate(BaseModel):
     @classmethod
     def normalize_task_usage_type_value(cls, value):
         return normalize_task_usage_type(value)
+
+
+class DataDirectCreate(BaseModel):
+    tenant_id: PydanticObjectId = Field(..., description="归属组织id")
+    session_path: str = Field(
+        ...,
+        description="存储路径",
+        example="all_raw_data/20260409/task_xxx/background_00/session_001",
+    )
+    data_type: str = Field(
+        ...,
+        description="数据类型(UMI,MOS,...)",
+        example="UMI",
+    )
+    collect_at: datetime = Field(
+        ...,
+        description="采集时间。必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
+        example="2026-03-19T09:21:40.000Z",
+    )
+    tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
+    duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
+    computer_sn: Optional[str] = Field(None, description="主机号")
 
 
 class DataUpdate(BaseModel):
