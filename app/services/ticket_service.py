@@ -43,6 +43,9 @@ def _make_log(
     remark: Optional[str] = None,
     assignee_id: Optional[PydanticObjectId] = None,
     processing_code: Optional[str] = None,
+    category_id_main: Optional[PydanticObjectId] = None,
+    category_id_sub: Optional[PydanticObjectId] = None,
+    solution_result: Optional[str] = None,
 ) -> TicketLog:
     return TicketLog(
         action=action,
@@ -53,6 +56,9 @@ def _make_log(
         remark=remark,
         assignee_id=assignee_id,
         processing_code=processing_code,
+        category_id_main=category_id_main,
+        category_id_sub=category_id_sub,
+        solution_result=solution_result,
     )
 
 
@@ -374,6 +380,8 @@ class TicketService:
             "status_change", operator_id,
             from_status="sh_processing", to_status="sh_resolved",
             remark=data.remark,
+            category_id_main=data.category_id_main,
+            category_id_sub=data.category_id_sub,
         )
         update: dict = {
             "status": "sh_resolved",
@@ -381,10 +389,6 @@ class TicketService:
             "completed_at": datetime.now(timezone.utc),
             "stages": ticket.stages + [log],
         }
-        if data.category_id_main:
-            update["category_id_main"] = data.category_id_main
-        if data.category_id_sub:
-            update["category_id_sub"] = data.category_id_sub
         if data.problem_id:
             update["problem_id"] = data.problem_id
         if data.description:
@@ -411,13 +415,11 @@ class TicketService:
                     "status_change", operator_id,
                     from_status="sh_processing", to_status="pending",
                     remark=data.remark,
+                    category_id_main=data.category_id_main,
+                    category_id_sub=data.category_id_sub,
                 )
             ],
         }
-        if data.category_id_main:
-            update["category_id_main"] = data.category_id_main
-        if data.category_id_sub:
-            update["category_id_sub"] = data.category_id_sub
         if data.problem_id:
             update["problem_id"] = data.problem_id
         if data.description:
@@ -485,19 +487,15 @@ class TicketService:
             "status_change", operator_id,
             from_status="in_progress", to_status="completed",
             remark=data.remark,
+            category_id_main=data.category_id_main,
+            category_id_sub=data.category_id_sub,
+            solution_result=data.solution_result,
         )
-        update: dict = {
+        await ticket.set({
             "status": "completed",
             "completed_at": datetime.now(timezone.utc),
             "stages": ticket.stages + [log],
-        }
-        if data.category_id_main:
-            update["category_id_main"] = data.category_id_main
-        if data.category_id_sub:
-            update["category_id_sub"] = data.category_id_sub
-        if data.solution:
-            update["solution"] = data.solution
-        await ticket.set(update)
+        })
         await TicketService._broadcast(ticket, "complete")
         return ticket
 

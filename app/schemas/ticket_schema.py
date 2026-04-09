@@ -33,6 +33,9 @@ class TicketLogRead(BaseModel):
     remark: Optional[str] = None
     assignee_id: Optional[PydanticObjectId] = None
     processing_code: Optional[str] = None
+    category_id_main: Optional[PydanticObjectId] = None
+    category_id_sub: Optional[PydanticObjectId] = None
+    solution_result: Optional[str] = None
 
 
 # ── Ticket Create ──
@@ -73,7 +76,7 @@ class TicketCompleteRequest(BaseModel):
     category_id_main: Optional[PydanticObjectId] = Field(None, description="问题大类id")
     category_id_sub: Optional[PydanticObjectId] = Field(None, description="问题小类id")
     remark: Optional[str] = Field(None, description="备注")
-    solution: Optional[str] = Field(None, description="处理结果")
+    solution_result: Optional[str] = Field(None, description="处理结果")
 
 
 class TicketReturnRequest(BaseModel):
@@ -153,9 +156,6 @@ class TicketRead(BaseModel):
     use_solutions_title: List[str] = Field(default_factory=list)
     status: str
     ticket_type: str = "self_handling"
-    category_id_main: Optional[PydanticObjectId] = None
-    category_id_sub: Optional[PydanticObjectId] = None
-    solution: Optional[str] = None
     created_at: datetime
     completed_at: Optional[datetime] = None
     stages: List[TicketLogRead] = Field(default_factory=list)
