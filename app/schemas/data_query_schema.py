@@ -94,11 +94,17 @@ class QualityInfo(BaseModel):
     baseline1: Optional[str] = Field(None, description="离线评估结果")
     baseline1_version: Optional[str] = Field(None, description="离线评估版本号")
     baseline1_bad_reason: Optional[str] = Field(None, description="离线评估失败原因")
+    baseline1_bad_reasons: Optional[List[str]] = Field(
+        None, description="离线评估失败原因列表"
+    )
     urdf_acone: Optional[str] = Field(None, description="URDF Acone评估结果")
     urdf_realman: Optional[str] = Field(None, description="URDF Realman评估结果")
     urdf_galaxea: Optional[str] = Field(None, description="URDF Galaxea评估结果")
     urdf_franka: Optional[str] = Field(None, description="URDF Franka评估结果")
     baseline0: Optional[str] = Field(None, description="即时评估结果")
+    baseline0_bad_reasons: Optional[List[str]] = Field(
+        None, description="即时评估失败原因列表"
+    )
     baseline0_version: Optional[str] = Field(None, description="即时评估版本号")
     merged_status: Optional[str] = Field(None, description="融合结果")
     left_fusion: Optional[float] = Field(None, description="左臂融合分数")
