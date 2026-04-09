@@ -11,6 +11,7 @@ services:
     volumes:
       - .:/code
       - /code/__pycache__
+      - /lumos-vePFS/lumos_fastumi_manager_data:/lumos_fastumi_manager_data
     ports:
       - "8001:8001"
     depends_on:
