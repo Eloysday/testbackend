@@ -17,7 +17,7 @@ services:
       - /opt/data/lumos_uploaded_images:/code/uploaded_images
       - /opt/data/lumos_delivery_downloads:/code/delivery_downloads
       - /mnt/sdc/delivery:/data/delivery
-      - /mnt/vepfs:/mnt/vepfs
+      - /lumos-vePFS/lumos_fastumi_manager_data:/lumos_fastumi_manager_data
 
   mongo:
     image: docker.1ms.run/library/mongo:8.2.2
