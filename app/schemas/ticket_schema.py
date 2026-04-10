@@ -30,6 +30,7 @@ class TicketLogRead(BaseModel):
     from_status: Optional[str] = None
     to_status: Optional[str] = None
     operator_id: PydanticObjectId
+    operator_nickname: Optional[str] = None
     operated_at: datetime
     remark: Optional[str] = None
     assignee_id: Optional[PydanticObjectId] = None
@@ -152,6 +153,7 @@ class TicketRead(BaseModel):
     id: PydanticObjectId = Field(..., description="工单id")
     ticket_no: str
     reporter_id: PydanticObjectId
+    reporter_nickname: Optional[str] = None
     task_id: Optional[PydanticObjectId] = None
     out_task_id: Optional[str] = None
     sub_task_id: Optional[PydanticObjectId] = None

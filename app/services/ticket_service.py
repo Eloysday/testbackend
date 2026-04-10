@@ -24,6 +24,7 @@ from app.schemas.ticket_schema import (
 )
 from app.schemas.response import PaginationModel
 from app.core.websocket_manager import ticket_websocket_manager
+from app.models.user import User
 from zoneinfo import ZoneInfo
 
 
@@ -165,6 +166,7 @@ class TicketService:
             .to_list()
         )
         items = [TicketRead.model_validate(doc) for doc in docs]
+        await TicketService._populate_nicknames(items)
 
         queue_filt: dict = {"status": "pending"}
         if tenant_id:
@@ -630,6 +632,22 @@ class TicketService:
         })
 
     # ── 内部工具 ──
+
+    @staticmethod
+    async def _populate_nicknames(items: List[TicketRead]):
+        user_ids: set = set()
+        for item in items:
+            user_ids.add(item.reporter_id)
+            for log in item.stages:
+                user_ids.add(log.operator_id)
+        if not user_ids:
+            return
+        users = await User.find({"_id": {"$in": list(user_ids)}}).to_list()
+        nick_map = {u.id: u.nickname or u.email for u in users}
+        for item in items:
+            item.reporter_nickname = nick_map.get(item.reporter_id)
+            for log in item.stages:
+                log.operator_nickname = nick_map.get(log.operator_id)
 
     @staticmethod
     async def _get_or_404(
