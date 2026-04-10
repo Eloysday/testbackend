@@ -5,8 +5,28 @@ services:
     restart: unless-stopped
     environment:
       DEBUG: "false"
+      ENABLE_SCHEDULER: "false"
     ports:
       - "8001:8001"
+    depends_on:
+      - mongo
+    networks:
+      - app-net
+    volumes:
+      - /opt/data/lumos_logs:/code/app/logs
+      - /opt/data/lumos_uploaded_videos:/code/uploaded_videos
+      - /opt/data/lumos_uploaded_images:/code/uploaded_images
+      - /opt/data/lumos_delivery_downloads:/code/delivery_downloads
+      - /mnt/sdc/delivery:/data/delivery
+      - /lumos-vePFS/lumos_fastumi_manager_data:/lumos_fastumi_manager_data
+
+  scheduler:
+    image: lumos_fastumi_manager
+    restart: unless-stopped
+    command: ["bash", "./docker_start_scheduler.sh"]
+    environment:
+      DEBUG: "false"
+      ENABLE_SCHEDULER: "true"
     depends_on:
       - mongo
     networks:

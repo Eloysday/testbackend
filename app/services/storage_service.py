@@ -40,6 +40,34 @@ class StorageService:
         return config, url
 
     @staticmethod
+    def object_exists(
+        config: TOSConfigSecretResolved,
+        bucket: str,
+        object_key: str,
+    ) -> bool:
+        provider = StorageService._get_provider(config.storage_type)
+        return provider.object_exists(
+            config=config,
+            bucket=bucket,
+            object_key=object_key,
+        )
+
+    @staticmethod
+    def generate_presigned_get_url(
+        config: TOSConfigSecretResolved,
+        bucket: str,
+        object_key: str,
+        expires_in_seconds: int,
+    ) -> str:
+        provider = StorageService._get_provider(config.storage_type)
+        return provider.generate_presigned_get_url(
+            config=config,
+            bucket=bucket,
+            object_key=object_key,
+            expires_in_seconds=expires_in_seconds,
+        )
+
+    @staticmethod
     async def list_objects(
         tenant_id: PydanticObjectId,
         bucket: str,

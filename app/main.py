@@ -104,10 +104,12 @@ async def lifespan(app: FastAPI):
         skip_indexes=not settings.debug,
     )
     logger.info("Database initialized.")
-    start_scheduler()
+    if settings.enable_scheduler:
+        start_scheduler()
     yield
     client.close()
-    shutdown_scheduler()
+    if settings.enable_scheduler:
+        shutdown_scheduler()
     logger.info("Application is shutting down.")
 
 

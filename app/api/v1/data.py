@@ -9,6 +9,7 @@ from fastapi import (
 )
 from app.schemas.data_schema import (
     DataCreate,
+    DataDirectCreate,
     DataRead,
     DataUpdate,
     DataEvaluateUpdate,
@@ -82,6 +83,24 @@ async def insert_data(
                 return ResponseModel.err("不允许跨组织上传数据")
         data.tenant_id = tenant_id
         r = await DataService.insert_data(data)
+        return ResponseModel.ok(r)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/direct",
+    summary="最小字段上传数据",
+    description="只按传入字段直接入库，无需登录。",
+    response_model=ResponseModel[DataRead],
+)
+async def create_direct_data(
+    data: DataDirectCreate,
+):
+    try:
+        r = await DataService.create_direct_data(data)
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

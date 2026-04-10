@@ -1,6 +1,7 @@
 from typing import List, Optional, Dict, Any
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from beanie import PydanticObjectId
@@ -14,6 +15,7 @@ from app.models.project import Project
 from app.schemas.response import PaginationModel
 from app.schemas.data_schema import (
     DataCreate,
+    DataDirectCreate,
     DataRead,
     DataUpdate,
     DataEvaluateUpdate,
@@ -35,7 +37,6 @@ import asyncio
 from fastapi import HTTPException, status, BackgroundTasks
 import re
 from app.utils.tos_util2 import (
-    tos_transcode_hand_videos_async,
     build_public_query_export_target,
     upload_local_file_to_tos,
 )
@@ -80,10 +81,102 @@ class DataService:
         return None
 
     @staticmethod
-    def _get_source_bucket_from_config(config) -> Optional[str]:
-        if (getattr(config, "storage_type", "TOS") or "TOS").upper() == "OSS":
-            return getattr(config, "oss_src_bucket", None)
-        return getattr(config, "tos_src_bucket", None)
+    def _get_source_bucket_from_config(config) -> str:
+        storage_type = (getattr(config, "storage_type", "TOS") or "TOS").upper()
+        if storage_type == "OSS":
+            return config.oss_src_bucket
+        return config.tos_src_bucket
+
+    @staticmethod
+    def _get_distribute_bucket_from_config(config) -> str:
+        storage_type = (getattr(config, "storage_type", "TOS") or "TOS").upper()
+        if storage_type == "OSS":
+            return config.oss_dis_bucket
+        return config.tos_dis_bucket
+
+    @staticmethod
+    def _find_preview_videos_from_object_keys(
+        object_keys: List[str], session_path: str
+    ) -> Dict[str, str]:
+        videos: Dict[str, str] = {}
+        normalized_session_path = session_path.strip().lstrip("/")
+        session_prefix = normalized_session_path.rstrip("/") + "/"
+
+        for object_key in object_keys:
+            normalized_key = object_key.lower()
+            if not normalized_key.endswith(".mp4"):
+                continue
+            if "rgb_images/" not in normalized_key:
+                continue
+
+            if not object_key.startswith(session_prefix):
+                continue
+
+            if "/left_hand_" in object_key:
+                videos.setdefault("left", object_key)
+            elif "/right_hand_" in object_key:
+                videos.setdefault("right", object_key)
+
+            if "left" in videos and "right" in videos:
+                return videos
+
+        if videos:
+            return videos
+
+        single_prefix = f"{session_prefix}RGB_Images/"
+        for object_key in object_keys:
+            normalized_key = object_key.lower()
+            if not normalized_key.endswith(".mp4"):
+                continue
+            if not object_key.startswith(single_prefix):
+                continue
+
+            filename_lower = Path(object_key).name.lower()
+            if "right" in filename_lower:
+                videos["right"] = object_key
+            elif "left" in filename_lower:
+                videos["left"] = object_key
+            elif "left" not in videos:
+                # 单手历史数据通常只有一个视频，默认映射到 left。
+                videos["left"] = object_key
+
+            if "left" in videos and "right" in videos:
+                break
+
+        return videos
+
+    @staticmethod
+    async def _transcode_preview_video(input_path: Path, output_path: Path) -> bool:
+        cmd = [
+            "ffmpeg",
+            "-i",
+            str(input_path),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "23",
+            "-c:a",
+            "aac",
+            "-y",
+            str(output_path),
+            "-loglevel",
+            "error",
+        ]
+
+        process = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr = await process.communicate()
+
+        if process.returncode != 0:
+            logger.error(f"FFmpeg 预览转码失败: {stderr.decode()}")
+            return False
+
+        return True
 
     @staticmethod
     async def _ensure_session_downloaded_to_vepfs(
@@ -929,6 +1022,27 @@ class DataService:
                 return DataRead.model_validate(existing)
 
     @staticmethod
+    async def create_direct_data(data: DataDirectCreate) -> DataRead:
+        d = data.model_dump(exclude_none=True)
+        datadoc = Data(**d)
+        try:
+            await datadoc.insert()
+            return DataRead.model_validate(datadoc)
+        except DuplicateKeyError:
+            existing = await Data.find_one(
+                Data.tenant_id == d["tenant_id"],
+                Data.session_path == d["session_path"],
+                Data.status == "NORMAL",
+            )
+            if existing:
+                logger.warning(
+                    f"create_direct_data duplicate session_path detected, "
+                    f"tenant_id={d['tenant_id']} session_path={d['session_path']}"
+                )
+                return DataRead.model_validate(existing)
+            raise
+
+    @staticmethod
     async def recompute_task_stats(
         tenant_id: PydanticObjectId, include_subtask: bool = False
     ) -> Dict[str, int]:
@@ -1010,14 +1124,6 @@ class DataService:
             "session_path": {"$regex": r"^all_raw_data/"},
             "upload_tos": True,
             "$and": [
-                {
-                    "$or": [
-                        {"task_type": {"$exists": False}},
-                        {"task_type": None},
-                        {"task_type": ""},
-                        {"task_type": "PRO"},
-                    ]
-                },
                 {
                     "$or": [
                         {"offline_dispatch_retry_count": {"$exists": False}},
@@ -1763,6 +1869,7 @@ class DataService:
             ValueError: 参数无效或数据不存在
             RuntimeError: 转码过程异常
         """
+        work_dir = None
         try:
             data_doc = await Data.get(data_id)
             if not data_doc:
@@ -1772,18 +1879,144 @@ class DataService:
             DataService._check_user_access(data_doc.user, user_filter)
             session_path = data_doc.session_path
             logger.info(f"✅ 已找到 data_id={data_id} | session_path={session_path}")
+            normalized_session_path = session_path.strip().lstrip("/")
 
-            tos_config = await TOSConfigService.resolve_secret_config(
-                data_doc.tenant_id
+            storage_config = await StorageService.resolve_config(data_doc.tenant_id)
+            source_bucket = getattr(
+                data_doc, "tos_bucket", None
+            ) or DataService._get_source_bucket_from_config(storage_config)
+            distribute_bucket = DataService._get_distribute_bucket_from_config(
+                storage_config
             )
+            work_dir = Path(tempfile.mkdtemp(prefix=f"transcode_{data_id}_"))
 
-            result = await tos_transcode_hand_videos_async(
-                data_id, session_path, tos_config
+            existing_videos = []
+            hands_to_process = []
+            for hand in ["left", "right"]:
+                dst_key = f"video/{data_id}_{hand}.mp4"
+                if StorageService.object_exists(
+                    storage_config, distribute_bucket, dst_key
+                ):
+                    existing_videos.append(
+                        {
+                            "hand": hand,
+                            "filename": f"{data_id}_{hand}.mp4",
+                            "presigned_url": StorageService.generate_presigned_get_url(
+                                storage_config,
+                                distribute_bucket,
+                                dst_key,
+                                600,
+                            ),
+                            "cached": True,
+                        }
+                    )
+                else:
+                    hands_to_process.append(hand)
+
+            if not hands_to_process:
+                return {
+                    "success": True,
+                    "videos": existing_videos,
+                    "total_count": len(existing_videos),
+                    "processed_count": 0,
+                    "cached_count": len(existing_videos),
+                }
+
+            provider = StorageService._get_provider(storage_config.storage_type)
+            object_keys = provider.list_objects(
+                config=storage_config,
+                bucket=source_bucket,
+                prefix=normalized_session_path,
             )
-            return result
+            logger.info(
+                "预览视频对象扫描完成: "
+                f"bucket={source_bucket} session_path={normalized_session_path} object_count={len(object_keys)}"
+            )
+            videos = DataService._find_preview_videos_from_object_keys(
+                object_keys, normalized_session_path
+            )
+            if not videos:
+                logger.warning(
+                    f"⚠️ 未找到任何原视频 | session_path={normalized_session_path}"
+                )
+                if existing_videos:
+                    return {
+                        "success": True,
+                        "videos": existing_videos,
+                        "total_count": len(existing_videos),
+                        "processed_count": 0,
+                        "cached_count": len(existing_videos),
+                        "msg": "未找到源视频，返回已缓存视频",
+                    }
+                return {
+                    "success": False,
+                    "session_path": normalized_session_path,
+                    "videos": [],
+                    "total_count": 0,
+                    "processed_count": 0,
+                    "cached_count": 0,
+                    "msg": f"未找到视频文件 | 路径: {normalized_session_path}",
+                }
+
+            videos_to_process = {
+                hand: object_key
+                for hand, object_key in videos.items()
+                if hand in hands_to_process
+            }
+            processed_videos = []
+            for hand, source_key in videos_to_process.items():
+                temp_input = work_dir / f"original_{hand}.mp4"
+                temp_output = work_dir / f"{data_id}_{hand}.mp4"
+                dst_key = f"video/{data_id}_{hand}.mp4"
+
+                provider.download_object_to_local(
+                    config=storage_config,
+                    bucket=source_bucket,
+                    object_key=source_key,
+                    output_path=temp_input,
+                )
+
+                success = await DataService._transcode_preview_video(
+                    temp_input, temp_output
+                )
+                if not success:
+                    continue
+
+                provider.upload_local_file(
+                    config=storage_config,
+                    local_path=str(temp_output),
+                    bucket=distribute_bucket,
+                    object_key=dst_key,
+                    content_type="video/mp4",
+                )
+                processed_videos.append(
+                    {
+                        "hand": hand,
+                        "filename": f"{data_id}_{hand}.mp4",
+                        "presigned_url": StorageService.generate_presigned_get_url(
+                            storage_config,
+                            distribute_bucket,
+                            dst_key,
+                            600,
+                        ),
+                        "cached": False,
+                    }
+                )
+
+            all_videos = existing_videos + processed_videos
+            return {
+                "success": len(all_videos) > 0,
+                "videos": all_videos,
+                "total_count": len(all_videos),
+                "processed_count": len(processed_videos),
+                "cached_count": len(existing_videos),
+            }
 
         except Exception as e:
             logger.exception(f"视频转码服务异常 | data_id={data_id}")
             raise RuntimeError(
                 f"视频转码服务执行失败 | data_id={data_id} | 错误：{str(e)}"
             ) from e
+        finally:
+            if work_dir and work_dir.exists():
+                shutil.rmtree(work_dir, ignore_errors=True)
