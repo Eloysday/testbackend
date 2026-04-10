@@ -294,7 +294,6 @@ async def accept_ticket(
     "/{ticket_id}/verify-code",
     summary="验证处理码",
     response_model=ResponseModel[TicketRead],
-    dependencies=[Depends(require_permissions("ticket:process"))],
 )
 async def verify_code(
     ticket_id: PydanticObjectId = Path(..., description="工单id"),
@@ -312,7 +311,6 @@ async def verify_code(
     "/{ticket_id}/complete",
     summary="完成工单",
     response_model=ResponseModel[TicketRead],
-    dependencies=[Depends(require_permissions("ticket:process"))],
 )
 async def complete_ticket(
     ticket_id: PydanticObjectId = Path(..., description="工单id"),
@@ -330,7 +328,6 @@ async def complete_ticket(
     "/{ticket_id}/return",
     summary="退回工单",
     response_model=ResponseModel[TicketRead],
-    dependencies=[Depends(require_permissions("ticket:process"))],
 )
 async def return_ticket(
     ticket_id: PydanticObjectId = Path(..., description="工单id"),
