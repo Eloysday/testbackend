@@ -23,7 +23,7 @@ services:
   scheduler:
     image: lumos_fastumi_manager
     restart: unless-stopped
-    command: ["./docker_start_scheduler.sh"]
+    command: ["bash", "./docker_start_scheduler.sh"]
     environment:
       DEBUG: "false"
       ENABLE_SCHEDULER: "true"
