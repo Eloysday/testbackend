@@ -134,16 +134,21 @@ class TicketService:
 
     @staticmethod
     async def list_tickets(
-        tenant_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
         reporter_id: Optional[PydanticObjectId] = None,
+        exclude_self_handling: bool = False,
         status_filter: Optional[str] = None,
         kw: str = "",
         size: int = 20,
         current: int = 1,
     ) -> TicketListResponse:
-        filt: dict = {"tenant_id": tenant_id}
+        filt: dict = {}
+        if tenant_id:
+            filt["tenant_id"] = tenant_id
         if reporter_id:
             filt["reporter_id"] = reporter_id
+        if exclude_self_handling:
+            filt["status"] = {"$nin": ["sh_processing", "sh_resolved"]}
         if status_filter:
             filt["status"] = status_filter
         if kw.strip():
@@ -161,7 +166,10 @@ class TicketService:
         )
         items = [TicketRead.model_validate(doc) for doc in docs]
 
-        queue_count = await Ticket.find({"tenant_id": tenant_id, "status": "pending"}).count()
+        queue_filt: dict = {"status": "pending"}
+        if tenant_id:
+            queue_filt["tenant_id"] = tenant_id
+        queue_count = await Ticket.find(queue_filt).count()
         waiting_time = queue_count * 5
 
         return TicketListResponse(
@@ -173,7 +181,7 @@ class TicketService:
 
     @staticmethod
     async def today_stats(
-        tenant_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
         reporter_id: Optional[PydanticObjectId] = None,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketTodayStats:
@@ -184,10 +192,11 @@ class TicketService:
         today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
         filt: dict = {
-            "tenant_id": tenant_id,
             "created_at": {"$gte": today_start_utc},
             "status": {"$ne": "cancelled"},
         }
+        if tenant_id:
+            filt["tenant_id"] = tenant_id
         if reporter_id:
             filt["reporter_id"] = reporter_id
 
@@ -344,7 +353,7 @@ class TicketService:
 
     @staticmethod
     async def dashboard_stats(
-        tenant_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketDashboardStats:
         tz = ZoneInfo(tz_name)
@@ -353,7 +362,9 @@ class TicketService:
         today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
         today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        base_filt = {"tenant_id": tenant_id, "ticket_type": "online_help"}
+        base_filt: dict = {"ticket_type": "online_help"}
+        if tenant_id:
+            base_filt["tenant_id"] = tenant_id
         all_tickets = await Ticket.find(base_filt).to_list()
 
         cumulative = TicketService._cumulative_stats(all_tickets)
@@ -367,9 +378,10 @@ class TicketService:
     async def self_resolve(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketResolveRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "sh_processing")
         TicketService._assert_reporter(ticket, operator_id)
         log = _make_log(
@@ -397,9 +409,10 @@ class TicketService:
     async def escalate(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketEscalateRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "sh_processing")
         TicketService._assert_reporter(ticket, operator_id)
         update: dict = {
@@ -428,9 +441,10 @@ class TicketService:
     async def assign(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketAssignRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         if ticket.status not in ("pending", "returned"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -455,10 +469,31 @@ class TicketService:
     async def accept(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+    ) -> Ticket:
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
+        TicketService._assert_status(ticket, "assigned")
+        TicketService._assert_current_assignee(ticket, operator_id)
+        log = _make_log(
+            "status_change", operator_id,
+            from_status="assigned", to_status="accepted",
+        )
+        await ticket.set({
+            "status": "accepted",
+            "stages": ticket.stages + [log],
+        })
+        await TicketService._broadcast(ticket, "accept")
+        return ticket
+
+    @staticmethod
+    async def verify_code(
+        ticket_id: PydanticObjectId,
+        operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         processing_code: str,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
-        TicketService._assert_status(ticket, "assigned")
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
+        TicketService._assert_status(ticket, "accepted")
         TicketService._assert_current_assignee(ticket, operator_id)
         # 找到最近一条 assigned 日志，验证处理码
         assign_log = None
@@ -473,22 +508,23 @@ class TicketService:
             )
         log = _make_log(
             "status_change", operator_id,
-            from_status="assigned", to_status="in_progress",
+            from_status="accepted", to_status="in_progress",
         )
         await ticket.set({
             "status": "in_progress",
             "stages": ticket.stages + [log],
         })
-        await TicketService._broadcast(ticket, "accept")
+        await TicketService._broadcast(ticket, "verify_code")
         return ticket
 
     @staticmethod
     async def complete(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketCompleteRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "in_progress")
         TicketService._assert_current_assignee(ticket, operator_id)
         log = _make_log(
@@ -511,9 +547,10 @@ class TicketService:
     async def return_ticket(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketReturnRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "in_progress")
         TicketService._assert_current_assignee(ticket, operator_id)
         log = _make_log(
@@ -532,11 +569,11 @@ class TicketService:
     async def cancel(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         is_admin: bool,
         data: TicketCancelRequest,
     ) -> Ticket:
-    
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         if is_admin:
             if ticket.status in TERMINAL_STATUSES:
                 raise HTTPException(
@@ -568,9 +605,10 @@ class TicketService:
     async def add_remark(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketRemarkRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         if ticket.status in TERMINAL_STATUSES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -594,9 +632,12 @@ class TicketService:
     # ── 内部工具 ──
 
     @staticmethod
-    async def _get_or_404(ticket_id: PydanticObjectId) -> Ticket:
+    async def _get_or_404(
+        ticket_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+    ) -> Ticket:
         ticket = await Ticket.get(ticket_id)
-        if not ticket:
+        if not ticket or ticket.tenant_id != tenant_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="工单未找到"
             )

@@ -11,6 +11,7 @@ TICKET_STATUSES = {
     "sh_resolved",
     "pending",
     "assigned",
+    "accepted",
     "in_progress",
     "completed",
     "returned",
@@ -79,7 +80,7 @@ class TicketCompleteRequest(BaseModel):
     solution_result: Optional[str] = Field(None, description="处理结果")
 
 
-class TicketAcceptRequest(BaseModel):
+class TicketVerifyCodeRequest(BaseModel):
     processing_code: str = Field(..., description="4位数字处理码")
 
 
