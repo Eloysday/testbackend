@@ -250,6 +250,8 @@ class TicketService:
             st = t.status
             if st == "pending":
                 pending += 1
+            elif st == "assigned":
+                assigned += 1
             elif st == "returned":
                 returned += 1
             elif st == "in_progress":
@@ -261,9 +263,6 @@ class TicketService:
                     completed_count += 1
             elif st == "cancelled":
                 cancelled += 1
-
-            if any(log.to_status == "assigned" for log in t.stages if log.action == "status_change"):
-                assigned += 1
 
         avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
         effective = total - cancelled
@@ -308,25 +307,22 @@ class TicketService:
 
             active_today += 1
 
-            if latest_today == "pending" or (t.status == "pending" and t.created_at >= today_start_utc):
+            st = t.status
+            if st == "pending":
                 pending += 1
-            elif latest_today == "returned":
+            elif st == "assigned":
+                assigned += 1
+            elif st == "returned":
                 returned += 1
-            elif latest_today == "in_progress":
+            elif st == "in_progress":
                 in_progress += 1
-            elif latest_today == "completed":
+            elif st == "completed":
                 completed += 1
                 if t.completed_at:
                     total_seconds += int((t.completed_at - t.created_at).total_seconds())
                     completed_count += 1
-            elif latest_today == "cancelled":
+            elif st == "cancelled":
                 cancelled += 1
-
-            if any(
-                log.to_status == "assigned" and log.operated_at >= today_start_utc
-                for log in t.stages if log.action == "status_change"
-            ):
-                assigned += 1
 
         avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
         effective = active_today - cancelled
