@@ -693,6 +693,8 @@ class TicketService:
 
     @staticmethod
     def _assert_current_assignee(ticket: Ticket, user_id: PydanticObjectId):
+        if ticket.reporter_id == user_id:
+            return
         current_assignee = None
         for log in reversed(ticket.stages):
             if log.assignee_id:
@@ -701,5 +703,5 @@ class TicketService:
         if current_assignee != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="仅当前处理人可执行此操作",
+                detail="仅工单相关人员可执行此操作",
             )
