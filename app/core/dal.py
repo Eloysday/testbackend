@@ -37,7 +37,6 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
         if is_team_leader:
             # 督导员：按组内成员 email 过滤
             member_emails = await get_team_member_emails(team_id)
-            logger.info(f"[get_data_filter] team_leader member_emails={member_emails}")
             if member_emails:
                 filter_query["user"] = {"$in": member_emails}
         else:
