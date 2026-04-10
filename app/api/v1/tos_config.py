@@ -1,5 +1,5 @@
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Body, Depends, HTTPException, Path
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
 
 from app.core.dal import get_tenant_id
 from app.core.permissions import require_permissions
@@ -90,6 +90,27 @@ async def get_collector_temporary_credentials(
         result = await TOSConfigService.issue_collector_upload_credentials(
             tenant_id=tenant_id,
             principal_name=getattr(user, "email", None),
+        )
+        return ResponseModel.ok(result)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/collector/temporary_credentials_public",
+    summary="获取采集端上传临时凭证（公开）",
+    description="返回采集端上传所需的源桶配置和临时 STS 凭证。无需登录，但必须显式传 tenant_id。",
+    response_model=ResponseModel[TOSCollectorUploadCredentialRead],
+)
+async def get_collector_temporary_credentials_public(
+    tenant_id: PydanticObjectId = Query(..., description="组织ID"),
+):
+    try:
+        result = await TOSConfigService.issue_collector_upload_credentials(
+            tenant_id=tenant_id,
+            principal_name=None,
         )
         return ResponseModel.ok(result)
     except HTTPException as e:
