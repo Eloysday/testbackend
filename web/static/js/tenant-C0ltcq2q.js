@@ -1,1 +1,0 @@
-import{p as e,q as n}from"./index-Cgz2MPu5.js";const o=(t=void 0)=>e.request("get",n("v1/tenant/"),{params:t}),p=t=>e.request("post",n("v1/tenant/"),{data:t}),r=(t,a)=>e.request("put",n("v1/tenant/"+t),{data:a}),d=t=>e.request("delete",n("v1/tenant/"+t));export{p as a,d,o as g,r as u};

@@ -1142,17 +1142,3 @@ class SubTaskService:
                 row["失败原因"] = str(e)
                 failed_rows.append(row)
         return failed_rows
-
-    @staticmethod
-    async def associate_image_with_sub_task(
-        sub_task_id: PydanticObjectId, generated_file_id: str
-    ) -> Optional[SubTaskRead]:
-        subtask = await SubTask.get(sub_task_id)
-        if not subtask:
-            return None
-        existing_images = subtask.image_ids or []
-        existing_images.append(generated_file_id)
-        update_data = {"image_ids": existing_images, "updated_at": datetime.utcnow()}
-        await subtask.set(update_data)
-        subtask = await SubTask.get(subtask.id)
-        return await SubTaskService._to_subtask_read(subtask)
