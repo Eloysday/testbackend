@@ -113,20 +113,20 @@ async def list_tickets(
 @router.get(
     "/my-reported",
     summary="我当前提交的工单",
-    response_model=ResponseModel[TicketListResponse],
+    response_model=ResponseModel[Optional[TicketRead]],
 )
 async def my_reported_tickets(
     user: User = Depends(current_active_user),
 ):
     try:
-        result = await TicketService.list_tickets(
-            tenant_id=user.tenant_id,
-            reporter_id=user.id,
-        )
-        for item in result.items:
-            for log in item.stages:
-                log.processing_code = None
-        return ResponseModel.ok(result)
+        ticket = await TicketService.get_active_by_reporter(user.id, user.tenant_id)
+        if not ticket:
+            return ResponseModel.ok(None)
+        read = TicketRead.model_validate(ticket)
+        await TicketService._populate_nicknames([read])
+        for log in read.stages:
+            log.processing_code = None
+        return ResponseModel.ok(read)
     except Exception as e:
         return ResponseModel.err(str(e))
 
