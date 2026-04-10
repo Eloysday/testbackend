@@ -1126,14 +1126,6 @@ class DataService:
             "$and": [
                 {
                     "$or": [
-                        {"task_type": {"$exists": False}},
-                        {"task_type": None},
-                        {"task_type": ""},
-                        {"task_type": "PRO"},
-                    ]
-                },
-                {
-                    "$or": [
                         {"offline_dispatch_retry_count": {"$exists": False}},
                         {
                             "offline_dispatch_retry_count": {
