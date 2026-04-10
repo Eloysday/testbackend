@@ -455,10 +455,22 @@ class TicketService:
     async def accept(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        processing_code: str,
     ) -> Ticket:
         ticket = await TicketService._get_or_404(ticket_id)
         TicketService._assert_status(ticket, "assigned")
         TicketService._assert_current_assignee(ticket, operator_id)
+        # 找到最近一条 assigned 日志，验证处理码
+        assign_log = None
+        for log in reversed(ticket.stages):
+            if log.action == "status_change" and log.to_status == "assigned":
+                assign_log = log
+                break
+        if not assign_log or assign_log.processing_code != processing_code:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="处理码不正确",
+            )
         log = _make_log(
             "status_change", operator_id,
             from_status="assigned", to_status="in_progress",

@@ -79,6 +79,10 @@ class TicketCompleteRequest(BaseModel):
     solution_result: Optional[str] = Field(None, description="处理结果")
 
 
+class TicketAcceptRequest(BaseModel):
+    processing_code: str = Field(..., description="4位数字处理码")
+
+
 class TicketReturnRequest(BaseModel):
     remark: str = Field(..., description="退回原因")
 

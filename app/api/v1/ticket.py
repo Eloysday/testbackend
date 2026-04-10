@@ -5,6 +5,7 @@ from app.schemas.ticket_schema import (
     TicketCreateSelfHandling,
     TicketCreateOnlineHelp,
     TicketAssignRequest,
+    TicketAcceptRequest,
     TicketResolveRequest,
     TicketCompleteRequest,
     TicketReturnRequest,
@@ -230,10 +231,11 @@ async def assign_ticket(
 )
 async def accept_ticket(
     ticket_id: PydanticObjectId = Path(..., description="工单id"),
+    data: TicketAcceptRequest = Body(...),
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.accept(ticket_id, user.id)
+        ticket = await TicketService.accept(ticket_id, user.id, data.processing_code)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
