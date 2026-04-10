@@ -134,6 +134,17 @@ class TicketService:
         return await Ticket.find_one(Ticket.ticket_no == ticket_no)
 
     @staticmethod
+    async def get_active_by_reporter(
+        reporter_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+    ) -> Optional[Ticket]:
+        return await Ticket.find_one(
+            {"reporter_id": reporter_id, "tenant_id": tenant_id,
+             "status": {"$nin": list(TERMINAL_STATUSES)}},
+            sort=[("created_at", -1)],
+        )
+
+    @staticmethod
     async def list_tickets(
         tenant_id: Optional[PydanticObjectId] = None,
         reporter_id: Optional[PydanticObjectId] = None,
