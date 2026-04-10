@@ -11,6 +11,7 @@ TICKET_STATUSES = {
     "sh_resolved",
     "pending",
     "assigned",
+    "accepted",
     "in_progress",
     "completed",
     "returned",
@@ -29,6 +30,7 @@ class TicketLogRead(BaseModel):
     from_status: Optional[str] = None
     to_status: Optional[str] = None
     operator_id: PydanticObjectId
+    operator_nickname: Optional[str] = None
     operated_at: datetime
     remark: Optional[str] = None
     assignee_id: Optional[PydanticObjectId] = None
@@ -77,6 +79,10 @@ class TicketCompleteRequest(BaseModel):
     category_id_sub: Optional[PydanticObjectId] = Field(None, description="问题小类id")
     remark: Optional[str] = Field(None, description="备注")
     solution_result: Optional[str] = Field(None, description="处理结果")
+
+
+class TicketVerifyCodeRequest(BaseModel):
+    processing_code: str = Field(..., description="4位数字处理码")
 
 
 class TicketReturnRequest(BaseModel):
@@ -147,6 +153,7 @@ class TicketRead(BaseModel):
     id: PydanticObjectId = Field(..., description="工单id")
     ticket_no: str
     reporter_id: PydanticObjectId
+    reporter_nickname: Optional[str] = None
     task_id: Optional[PydanticObjectId] = None
     out_task_id: Optional[str] = None
     sub_task_id: Optional[PydanticObjectId] = None

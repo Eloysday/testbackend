@@ -5,6 +5,7 @@ from app.schemas.ticket_schema import (
     TicketCreateSelfHandling,
     TicketCreateOnlineHelp,
     TicketAssignRequest,
+    TicketVerifyCodeRequest,
     TicketResolveRequest,
     TicketCompleteRequest,
     TicketReturnRequest,
@@ -16,10 +17,10 @@ from app.schemas.ticket_schema import (
     TicketDashboardStats,
     TicketTodayStats,
 )
-from app.schemas.response import ResponseModel, PaginationModel
+from app.schemas.response import ResponseModel
 from app.services.ticket_service import TicketService
 from app.core.permissions import require_permissions
-from app.core.dal import get_tenant_id
+
 from app.core.websocket_manager import ticket_websocket_manager
 from app.api.v1.auth import current_active_user
 from app.models.user import User
@@ -45,12 +46,11 @@ async def _has_permission(user: User, perm: str) -> bool:
 )
 async def create_self_handling(
     data: TicketCreateSelfHandling,
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user: User = Depends(require_permissions("ticket:add")),
 ):
     try:
         ticket = await TicketService.create_self_handling(
-            data, reporter_id=user.id, tenant_id=tenant_id
+            data, reporter_id=user.id, tenant_id=user.tenant_id
         )
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
@@ -64,12 +64,11 @@ async def create_self_handling(
 )
 async def create_online_help(
     data: TicketCreateOnlineHelp,
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user: User = Depends(require_permissions("ticket:add")),
 ):
     try:
         ticket = await TicketService.create_online_help(
-            data, reporter_id=user.id, tenant_id=tenant_id
+            data, reporter_id=user.id, tenant_id=user.tenant_id
         )
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
@@ -86,15 +85,17 @@ async def list_tickets(
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: str = Query("", description="关键字，模糊匹配工单号/描述"),
     status: Optional[str] = Query(None, description="状态筛选"),
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
     user: User = Depends(current_active_user),
 ):
     try:
+        tid = tenant_id if user.is_superuser else user.tenant_id
         can_view_all = await _has_permission(user, "ticket:list")
         reporter_id = None if can_view_all else user.id
         result = await TicketService.list_tickets(
-            tenant_id=tenant_id,
+            tenant_id=tid,
             reporter_id=reporter_id,
+            exclude_self_handling=can_view_all,
             status_filter=status,
             kw=kw,
             size=size,
@@ -110,19 +111,64 @@ async def list_tickets(
 
 
 @router.get(
+    "/my-reported",
+    summary="我当前提交的工单",
+    response_model=ResponseModel[TicketListResponse],
+)
+async def my_reported_tickets(
+    user: User = Depends(current_active_user),
+):
+    try:
+        result = await TicketService.list_tickets(
+            tenant_id=user.tenant_id,
+            reporter_id=user.id,
+        )
+        for item in result.items:
+            for log in item.stages:
+                log.processing_code = None
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/my-assigned",
+    summary="分配给我的工单列表",
+    response_model=ResponseModel[TicketListResponse],
+)
+async def my_assigned_tickets(
+    current: int = Query(1, ge=1, description="页码"),
+    size: int = Query(20, ge=1, le=200, description="每页条数"),
+    user: User = Depends(current_active_user),
+):
+    try:
+        result = await TicketService.list_tickets(
+            tenant_id=user.tenant_id,
+            assignee_id=user.id,
+            exclude_self_handling=True,
+            size=size,
+            current=current,
+        )
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
     "/today-stats",
     summary="今日处理统计",
     response_model=ResponseModel[TicketTodayStats],
 )
 async def today_stats(
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
     user: User = Depends(current_active_user),
 ):
     try:
+        tid = tenant_id if user.is_superuser else user.tenant_id
         can_view_all = await _has_permission(user, "ticket:list")
         reporter_id = None if can_view_all else user.id
         result = await TicketService.today_stats(
-            tenant_id=tenant_id, reporter_id=reporter_id
+            tenant_id=tid, reporter_id=reporter_id
         )
         return ResponseModel.ok(result)
     except Exception as e:
@@ -136,10 +182,12 @@ async def today_stats(
     dependencies=[Depends(require_permissions("ticket:list"))],
 )
 async def dashboard_stats(
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    user: User = Depends(current_active_user),
 ):
     try:
-        result = await TicketService.dashboard_stats(tenant_id=tenant_id)
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        result = await TicketService.dashboard_stats(tenant_id=tid)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -158,10 +206,13 @@ async def get_ticket(
         ticket = await TicketService.get(ticket_id)
         if not ticket:
             return ResponseModel.err("工单未找到")
+        if not user.is_superuser and ticket.tenant_id != user.tenant_id:
+            return ResponseModel.err("工单未找到")
         can_view_all = await _has_permission(user, "ticket:list")
         if not can_view_all and ticket.reporter_id != user.id:
             return ResponseModel.err("无权查看此工单", code=403)
         read = TicketRead.model_validate(ticket)
+        await TicketService._populate_nicknames([read])
         if not can_view_all:
             for log in read.stages:
                 log.processing_code = None
@@ -181,7 +232,7 @@ async def self_resolve(
     user: User = Depends(require_permissions("ticket:add")),
 ):
     try:
-        ticket = await TicketService.self_resolve(ticket_id, user.id, data)
+        ticket = await TicketService.self_resolve(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -198,7 +249,7 @@ async def escalate(
     user: User = Depends(require_permissions("ticket:add")),
 ):
     try:
-        ticket = await TicketService.escalate(ticket_id, user.id, data)
+        ticket = await TicketService.escalate(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -216,7 +267,7 @@ async def assign_ticket(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.assign(ticket_id, user.id, data)
+        ticket = await TicketService.assign(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -233,7 +284,24 @@ async def accept_ticket(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.accept(ticket_id, user.id)
+        ticket = await TicketService.accept(ticket_id, user.id, user.tenant_id)
+        return ResponseModel.ok(TicketRead.model_validate(ticket))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/{ticket_id}/verify-code",
+    summary="验证处理码",
+    response_model=ResponseModel[TicketRead],
+)
+async def verify_code(
+    ticket_id: PydanticObjectId = Path(..., description="工单id"),
+    data: TicketVerifyCodeRequest = Body(...),
+    user: User = Depends(current_active_user),
+):
+    try:
+        ticket = await TicketService.verify_code(ticket_id, user.id, user.tenant_id, data.processing_code)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -243,7 +311,6 @@ async def accept_ticket(
     "/{ticket_id}/complete",
     summary="完成工单",
     response_model=ResponseModel[TicketRead],
-    dependencies=[Depends(require_permissions("ticket:process"))],
 )
 async def complete_ticket(
     ticket_id: PydanticObjectId = Path(..., description="工单id"),
@@ -251,7 +318,7 @@ async def complete_ticket(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.complete(ticket_id, user.id, data)
+        ticket = await TicketService.complete(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -261,7 +328,6 @@ async def complete_ticket(
     "/{ticket_id}/return",
     summary="退回工单",
     response_model=ResponseModel[TicketRead],
-    dependencies=[Depends(require_permissions("ticket:process"))],
 )
 async def return_ticket(
     ticket_id: PydanticObjectId = Path(..., description="工单id"),
@@ -269,7 +335,7 @@ async def return_ticket(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.return_ticket(ticket_id, user.id, data)
+        ticket = await TicketService.return_ticket(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -287,7 +353,7 @@ async def cancel_ticket(
 ):
     try:
         is_admin = await _has_permission(user, "ticket:cancel")
-        ticket = await TicketService.cancel(ticket_id, user.id, is_admin, data)
+        ticket = await TicketService.cancel(ticket_id, user.id, user.tenant_id, is_admin, data)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -304,7 +370,7 @@ async def add_remark(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.add_remark(ticket_id, user.id, data)
+        ticket = await TicketService.add_remark(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))

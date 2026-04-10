@@ -24,6 +24,7 @@ from app.schemas.ticket_schema import (
 )
 from app.schemas.response import PaginationModel
 from app.core.websocket_manager import ticket_websocket_manager
+from app.models.user import User
 from zoneinfo import ZoneInfo
 
 
@@ -134,16 +135,24 @@ class TicketService:
 
     @staticmethod
     async def list_tickets(
-        tenant_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
         reporter_id: Optional[PydanticObjectId] = None,
+        assignee_id: Optional[PydanticObjectId] = None,
+        exclude_self_handling: bool = False,
         status_filter: Optional[str] = None,
         kw: str = "",
         size: int = 20,
         current: int = 1,
     ) -> TicketListResponse:
-        filt: dict = {"tenant_id": tenant_id}
+        filt: dict = {}
+        if tenant_id:
+            filt["tenant_id"] = tenant_id
         if reporter_id:
             filt["reporter_id"] = reporter_id
+        if assignee_id:
+            filt["stages.assignee_id"] = assignee_id
+        if exclude_self_handling:
+            filt["status"] = {"$nin": ["sh_processing", "sh_resolved"]}
         if status_filter:
             filt["status"] = status_filter
         if kw.strip():
@@ -160,8 +169,12 @@ class TicketService:
             .to_list()
         )
         items = [TicketRead.model_validate(doc) for doc in docs]
+        await TicketService._populate_nicknames(items)
 
-        queue_count = await Ticket.find({"tenant_id": tenant_id, "status": "pending"}).count()
+        queue_filt: dict = {"status": "pending"}
+        if tenant_id:
+            queue_filt["tenant_id"] = tenant_id
+        queue_count = await Ticket.find(queue_filt).count()
         waiting_time = queue_count * 5
 
         return TicketListResponse(
@@ -173,7 +186,7 @@ class TicketService:
 
     @staticmethod
     async def today_stats(
-        tenant_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
         reporter_id: Optional[PydanticObjectId] = None,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketTodayStats:
@@ -184,10 +197,11 @@ class TicketService:
         today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
         filt: dict = {
-            "tenant_id": tenant_id,
             "created_at": {"$gte": today_start_utc},
             "status": {"$ne": "cancelled"},
         }
+        if tenant_id:
+            filt["tenant_id"] = tenant_id
         if reporter_id:
             filt["reporter_id"] = reporter_id
 
@@ -250,6 +264,8 @@ class TicketService:
             st = t.status
             if st == "pending":
                 pending += 1
+            elif st == "assigned":
+                assigned += 1
             elif st == "returned":
                 returned += 1
             elif st == "in_progress":
@@ -261,9 +277,6 @@ class TicketService:
                     completed_count += 1
             elif st == "cancelled":
                 cancelled += 1
-
-            if any(log.to_status == "assigned" for log in t.stages if log.action == "status_change"):
-                assigned += 1
 
         avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
         effective = total - cancelled
@@ -308,25 +321,22 @@ class TicketService:
 
             active_today += 1
 
-            if latest_today == "pending" or (t.status == "pending" and t.created_at >= today_start_utc):
+            st = t.status
+            if st == "pending":
                 pending += 1
-            elif latest_today == "returned":
+            elif st == "assigned":
+                assigned += 1
+            elif st == "returned":
                 returned += 1
-            elif latest_today == "in_progress":
+            elif st == "in_progress":
                 in_progress += 1
-            elif latest_today == "completed":
+            elif st == "completed":
                 completed += 1
                 if t.completed_at:
                     total_seconds += int((t.completed_at - t.created_at).total_seconds())
                     completed_count += 1
-            elif latest_today == "cancelled":
+            elif st == "cancelled":
                 cancelled += 1
-
-            if any(
-                log.to_status == "assigned" and log.operated_at >= today_start_utc
-                for log in t.stages if log.action == "status_change"
-            ):
-                assigned += 1
 
         avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
         effective = active_today - cancelled
@@ -348,7 +358,7 @@ class TicketService:
 
     @staticmethod
     async def dashboard_stats(
-        tenant_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketDashboardStats:
         tz = ZoneInfo(tz_name)
@@ -357,7 +367,9 @@ class TicketService:
         today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
         today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        base_filt = {"tenant_id": tenant_id, "ticket_type": "online_help"}
+        base_filt: dict = {"ticket_type": "online_help"}
+        if tenant_id:
+            base_filt["tenant_id"] = tenant_id
         all_tickets = await Ticket.find(base_filt).to_list()
 
         cumulative = TicketService._cumulative_stats(all_tickets)
@@ -371,9 +383,10 @@ class TicketService:
     async def self_resolve(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketResolveRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "sh_processing")
         TicketService._assert_reporter(ticket, operator_id)
         log = _make_log(
@@ -401,9 +414,10 @@ class TicketService:
     async def escalate(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketEscalateRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "sh_processing")
         TicketService._assert_reporter(ticket, operator_id)
         update: dict = {
@@ -432,9 +446,10 @@ class TicketService:
     async def assign(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketAssignRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         if ticket.status not in ("pending", "returned"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -459,28 +474,62 @@ class TicketService:
     async def accept(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "assigned")
         TicketService._assert_current_assignee(ticket, operator_id)
         log = _make_log(
             "status_change", operator_id,
-            from_status="assigned", to_status="in_progress",
+            from_status="assigned", to_status="accepted",
         )
         await ticket.set({
-            "status": "in_progress",
+            "status": "accepted",
             "stages": ticket.stages + [log],
         })
         await TicketService._broadcast(ticket, "accept")
         return ticket
 
     @staticmethod
+    async def verify_code(
+        ticket_id: PydanticObjectId,
+        operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+        processing_code: str,
+    ) -> Ticket:
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
+        TicketService._assert_status(ticket, "accepted")
+        TicketService._assert_current_assignee(ticket, operator_id)
+        # 找到最近一条 assigned 日志，验证处理码
+        assign_log = None
+        for log in reversed(ticket.stages):
+            if log.action == "status_change" and log.to_status == "assigned":
+                assign_log = log
+                break
+        if not assign_log or assign_log.processing_code != processing_code:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="处理码不正确",
+            )
+        log = _make_log(
+            "status_change", operator_id,
+            from_status="accepted", to_status="in_progress",
+        )
+        await ticket.set({
+            "status": "in_progress",
+            "stages": ticket.stages + [log],
+        })
+        await TicketService._broadcast(ticket, "verify_code")
+        return ticket
+
+    @staticmethod
     async def complete(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketCompleteRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "in_progress")
         TicketService._assert_current_assignee(ticket, operator_id)
         log = _make_log(
@@ -503,9 +552,10 @@ class TicketService:
     async def return_ticket(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketReturnRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "in_progress")
         TicketService._assert_current_assignee(ticket, operator_id)
         log = _make_log(
@@ -524,11 +574,11 @@ class TicketService:
     async def cancel(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         is_admin: bool,
         data: TicketCancelRequest,
     ) -> Ticket:
-    
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         if is_admin:
             if ticket.status in TERMINAL_STATUSES:
                 raise HTTPException(
@@ -560,9 +610,10 @@ class TicketService:
     async def add_remark(
         ticket_id: PydanticObjectId,
         operator_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
         data: TicketRemarkRequest,
     ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id)
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         if ticket.status in TERMINAL_STATUSES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -586,9 +637,28 @@ class TicketService:
     # ── 内部工具 ──
 
     @staticmethod
-    async def _get_or_404(ticket_id: PydanticObjectId) -> Ticket:
+    async def _populate_nicknames(items: List[TicketRead]):
+        user_ids: set = set()
+        for item in items:
+            user_ids.add(item.reporter_id)
+            for log in item.stages:
+                user_ids.add(log.operator_id)
+        if not user_ids:
+            return
+        users = await User.find({"_id": {"$in": list(user_ids)}}).to_list()
+        nick_map = {u.id: u.nickname or u.email for u in users}
+        for item in items:
+            item.reporter_nickname = nick_map.get(item.reporter_id)
+            for log in item.stages:
+                log.operator_nickname = nick_map.get(log.operator_id)
+
+    @staticmethod
+    async def _get_or_404(
+        ticket_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+    ) -> Ticket:
         ticket = await Ticket.get(ticket_id)
-        if not ticket:
+        if not ticket or ticket.tenant_id != tenant_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="工单未找到"
             )
