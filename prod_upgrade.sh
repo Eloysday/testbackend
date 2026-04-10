@@ -13,10 +13,7 @@ git checkout -f main
 git reset --hard origin/main
 git clean -fd
 
-echo "[3/4] 重建并启动生产容器 ..."
-docker compose -f compose.yaml up -d --build
-
-echo "[4/4] 同步前端静态文件到宿主机目录 ..."
-cp -r "${SCRIPT_DIR}/"* /var/www/lumos_fastumi_manager/
+echo "[3/4] 重建并启动生产后端容器（仅 web 和 scheduler）..."
+docker compose -f compose.yaml up -d --build web scheduler
 
 echo "升级完成"

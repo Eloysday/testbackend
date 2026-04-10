@@ -752,19 +752,6 @@ class TaskService:
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
 
-    @staticmethod
-    async def associate_video_with_task(
-        task_id: PydanticObjectId, generated_file_id: str
-    ) -> Optional[TaskRead]:
-        task = await Task.get(task_id)
-        if not task:
-            return None
-        update_data = {"video_id": generated_file_id, "updated_at": datetime.utcnow()}
-        await task.set(update_data)
-        task = await Task.get(task.id)
-        return await TaskService._to_task_read(task)
-
-    @staticmethod
     async def prepare_direct_video_upload(
         task_id: PydanticObjectId,
         tenant_id: PydanticObjectId,

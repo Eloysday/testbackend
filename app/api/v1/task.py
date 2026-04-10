@@ -4,9 +4,9 @@ from fastapi import (
     Query,
     Path,
     Body,
+    HTTPException,
     UploadFile,
     File,
-    HTTPException,
 )
 from typing import Optional
 from app.schemas.task_schema import (
@@ -31,7 +31,6 @@ from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
-from app.core.file_util import save_video_file_to_storage
 from app.services.tag_service import TagService
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
@@ -48,36 +47,6 @@ def _is_excel_file(filename: str, content: bytes) -> bool:
     return content.startswith(EXCEL_XLSX_SIGNATURE) or content.startswith(
         EXCEL_XLS_SIGNATURE
     )
-
-
-@router.post(
-    "/{task_id}/upload_video",
-    summary="上传任务视频",
-    description="为指定任务上传视频文件。权限要求：`task:update`",
-    response_model=ResponseModel[TaskRead],
-    dependencies=[Depends(require_permissions("task:update"))],
-)
-async def upload_video_to_task(task_id: PydanticObjectId, file: UploadFile = File(...)):
-    try:
-        logger.info(
-            f"Uploading file: {file.filename}, Size: {file.size} bytes, Type: {file.content_type}"
-        )
-        if file.size and file.size > MAX_FILE_SIZE:
-            raise HTTPException(
-                status_code=413,
-                detail=f"File size exceeds maximum allowed size of 1GB ({MAX_FILE_SIZE} bytes). Actual size: {file.size} bytes.",
-            )
-        if not file.content_type.startswith("video/"):
-            raise HTTPException(status_code=400, detail="Uploaded file is not a video")
-        generated_file_id = await save_video_file_to_storage(file)
-        updated_task = await TaskService.associate_video_with_task(
-            task_id, generated_file_id
-        )
-        return ResponseModel.ok(updated_task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
 
 
 @router.post(
