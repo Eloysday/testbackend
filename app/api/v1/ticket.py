@@ -111,6 +111,50 @@ async def list_tickets(
 
 
 @router.get(
+    "/my-reported",
+    summary="我当前提交的工单",
+    response_model=ResponseModel[TicketListResponse],
+)
+async def my_reported_tickets(
+    user: User = Depends(current_active_user),
+):
+    try:
+        result = await TicketService.list_tickets(
+            tenant_id=user.tenant_id,
+            reporter_id=user.id,
+        )
+        for item in result.items:
+            for log in item.stages:
+                log.processing_code = None
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/my-assigned",
+    summary="分配给我的工单列表",
+    response_model=ResponseModel[TicketListResponse],
+)
+async def my_assigned_tickets(
+    current: int = Query(1, ge=1, description="页码"),
+    size: int = Query(20, ge=1, le=200, description="每页条数"),
+    user: User = Depends(current_active_user),
+):
+    try:
+        result = await TicketService.list_tickets(
+            tenant_id=user.tenant_id,
+            assignee_id=user.id,
+            exclude_self_handling=True,
+            size=size,
+            current=current,
+        )
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
     "/today-stats",
     summary="今日处理统计",
     response_model=ResponseModel[TicketTodayStats],
@@ -168,6 +212,7 @@ async def get_ticket(
         if not can_view_all and ticket.reporter_id != user.id:
             return ResponseModel.err("无权查看此工单", code=403)
         read = TicketRead.model_validate(ticket)
+        await TicketService._populate_nicknames([read])
         if not can_view_all:
             for log in read.stages:
                 log.processing_code = None

@@ -137,6 +137,7 @@ class TicketService:
     async def list_tickets(
         tenant_id: Optional[PydanticObjectId] = None,
         reporter_id: Optional[PydanticObjectId] = None,
+        assignee_id: Optional[PydanticObjectId] = None,
         exclude_self_handling: bool = False,
         status_filter: Optional[str] = None,
         kw: str = "",
@@ -148,6 +149,8 @@ class TicketService:
             filt["tenant_id"] = tenant_id
         if reporter_id:
             filt["reporter_id"] = reporter_id
+        if assignee_id:
+            filt["stages.assignee_id"] = assignee_id
         if exclude_self_handling:
             filt["status"] = {"$nin": ["sh_processing", "sh_resolved"]}
         if status_filter:
