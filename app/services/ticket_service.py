@@ -490,8 +490,9 @@ class TicketService:
         ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "assigned")
         TicketService._assert_current_assignee(ticket, operator_id)
+        assignee = TicketService._get_current_assignee(ticket)
         log = _make_log(
-            "status_change", operator_id,
+            "status_change", assignee,
             from_status="assigned", to_status="accepted",
         )
         await ticket.set({
@@ -511,6 +512,7 @@ class TicketService:
         ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "accepted")
         TicketService._assert_current_assignee(ticket, operator_id)
+        assignee = TicketService._get_current_assignee(ticket)
         # 找到最近一条 assigned 日志，验证处理码
         assign_log = None
         for log in reversed(ticket.stages):
@@ -523,7 +525,7 @@ class TicketService:
                 detail="处理码不正确",
             )
         log = _make_log(
-            "status_change", operator_id,
+            "status_change", assignee,
             from_status="accepted", to_status="in_progress",
         )
         await ticket.set({
@@ -543,8 +545,9 @@ class TicketService:
         ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "in_progress")
         TicketService._assert_current_assignee(ticket, operator_id)
+        assignee = TicketService._get_current_assignee(ticket)
         log = _make_log(
-            "status_change", operator_id,
+            "status_change", assignee,
             from_status="in_progress", to_status="completed",
             remark=data.remark,
             category_id_main=data.category_id_main,
@@ -690,6 +693,13 @@ class TicketService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="仅工单上报人可执行此操作",
             )
+
+    @staticmethod
+    def _get_current_assignee(ticket: Ticket) -> Optional[PydanticObjectId]:
+        for log in reversed(ticket.stages):
+            if log.assignee_id:
+                return log.assignee_id
+        return None
 
     @staticmethod
     def _assert_current_assignee(ticket: Ticket, user_id: PydanticObjectId):
