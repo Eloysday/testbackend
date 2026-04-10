@@ -5,8 +5,8 @@ from fastapi import (
     Body,
     Query,
     HTTPException,
-    File,
     UploadFile,
+    File,
 )
 from app.schemas.sub_task_schema import (
     SubTaskUpdate,
@@ -32,7 +32,6 @@ import io
 from app.api.v1.auth import current_active_user
 from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
 from app.core.logging_config import logger
-from app.core.file_util import save_image_file_to_storage
 import traceback
 from app.services.tag_service import TagService
 
@@ -50,38 +49,6 @@ def _is_excel_file(filename: str, content: bytes) -> bool:
     return content.startswith(EXCEL_XLSX_SIGNATURE) or content.startswith(
         EXCEL_XLS_SIGNATURE
     )
-
-
-@router.post(
-    "/{sub_task_id}/upload_image",
-    summary="上传排期图像帧",
-    description="为指定排期上传图片。",
-    response_model=ResponseModel[SubTaskRead],
-)
-async def upload_video_to_task(
-    sub_task_id: PydanticObjectId, file: UploadFile = File(...)
-):
-    try:
-        logger.info(
-            f"upload_image: {file.filename}, Size: {file.size} bytes, Type: {file.content_type}"
-        )
-        if file.size and file.size > MAX_FILE_SIZE:
-            raise HTTPException(
-                status_code=413,
-                detail=f"File size exceeds maximum allowed size of 100MB ({MAX_FILE_SIZE} bytes). Actual size: {file.size} bytes.",
-            )
-        if not file.content_type.startswith("image/"):
-            raise HTTPException(status_code=400, detail="Uploaded file is not a image")
-        generated_file_id = await save_image_file_to_storage(file)
-        logger.info(f"Image saved: {generated_file_id}")
-        updated_sub_task = await SubTaskService.associate_image_with_sub_task(
-            sub_task_id, generated_file_id
-        )
-        return ResponseModel.ok(updated_sub_task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
 
 
 @router.post(
