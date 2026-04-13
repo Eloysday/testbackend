@@ -19,6 +19,9 @@ class TicketLog(BaseModel):
     category_id_main: Optional[PydanticObjectId] = Field(None, description="问题大类id")
     category_id_sub: Optional[PydanticObjectId] = Field(None, description="问题小类id")
     solution_result: Optional[str] = Field(None, description="处理结果")
+    problem_id: Optional[PydanticObjectId] = Field(None, description="问题条目id（智能诊断库）")
+    description: Optional[str] = Field(None, description="问题描述")
+    use_solutions_title: List[str] = Field(default_factory=list, description="采取的解决方案标题列表")
 
 
 class Ticket(Document):
@@ -28,9 +31,6 @@ class Ticket(Document):
     out_task_id: Optional[str] = Field(None, description="外部任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="关联子任务id")
     workstation_sn: Optional[str] = Field(None, description="工位号")
-    problem_id: Optional[PydanticObjectId] = Field(None, description="问题条目id（智能诊断库）")
-    description: Optional[str] = Field(None, description="问题描述")
-    use_solutions_title: List[str] = Field(default_factory=list, description="采取的解决方案标题列表")
     status: str = Field(..., description="当前状态")
     ticket_type: str = Field("self_handling", description="工单类型: self_handling(自行处理) / online_help(在线求助)")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

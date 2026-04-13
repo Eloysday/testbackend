@@ -25,6 +25,7 @@ from app.schemas.ticket_schema import (
 from app.schemas.response import PaginationModel
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
+from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem
 from zoneinfo import ZoneInfo
 
 
@@ -47,6 +48,9 @@ def _make_log(
     category_id_main: Optional[PydanticObjectId] = None,
     category_id_sub: Optional[PydanticObjectId] = None,
     solution_result: Optional[str] = None,
+    problem_id: Optional[PydanticObjectId] = None,
+    description: Optional[str] = None,
+    use_solutions_title: Optional[List[str]] = None,
 ) -> TicketLog:
     return TicketLog(
         action=action,
@@ -60,6 +64,9 @@ def _make_log(
         category_id_main=category_id_main,
         category_id_sub=category_id_sub,
         solution_result=solution_result,
+        problem_id=problem_id,
+        description=description,
+        use_solutions_title=use_solutions_title or [],
     )
 
 
@@ -188,7 +195,7 @@ class TicketService:
             .to_list()
         )
         items = [TicketRead.model_validate(doc) for doc in docs]
-        await TicketService._populate_nicknames(items)
+        await TicketService._populate_details(items)
 
         queue_filt: dict = {"status": "pending"}
         if tenant_id:
@@ -414,18 +421,15 @@ class TicketService:
             remark=data.remark,
             category_id_main=data.category_id_main,
             category_id_sub=data.category_id_sub,
+            problem_id=data.problem_id,
+            description=data.description,
+            use_solutions_title=data.use_solutions_title,
         )
-        update: dict = {
+        await ticket.set({
             "status": "sh_resolved",
-            "use_solutions_title": data.use_solutions_title,
             "completed_at": datetime.now(timezone.utc),
             "stages": ticket.stages + [log],
-        }
-        if data.problem_id:
-            update["problem_id"] = data.problem_id
-        if data.description:
-            update["description"] = data.description
-        await ticket.set(update)
+        })
         await TicketService._broadcast(ticket, "self_resolve")
         return ticket
 
@@ -439,25 +443,21 @@ class TicketService:
         ticket = await TicketService._get_or_404(ticket_id, tenant_id)
         TicketService._assert_status(ticket, "sh_processing")
         TicketService._assert_reporter(ticket, operator_id)
-        update: dict = {
+        log = _make_log(
+            "status_change", operator_id,
+            from_status="sh_processing", to_status="pending",
+            remark=data.remark,
+            category_id_main=data.category_id_main,
+            category_id_sub=data.category_id_sub,
+            problem_id=data.problem_id,
+            description=data.description,
+            use_solutions_title=data.use_solutions_title,
+        )
+        await ticket.set({
             "status": "pending",
             "ticket_type": "online_help",
-            "use_solutions_title": data.use_solutions_title,
-            "stages": ticket.stages + [
-                _make_log(
-                    "status_change", operator_id,
-                    from_status="sh_processing", to_status="pending",
-                    remark=data.remark,
-                    category_id_main=data.category_id_main,
-                    category_id_sub=data.category_id_sub,
-                )
-            ],
-        }
-        if data.problem_id:
-            update["problem_id"] = data.problem_id
-        if data.description:
-            update["description"] = data.description
-        await ticket.set(update)
+            "stages": ticket.stages + [log],
+        })
         await TicketService._broadcast(ticket, "escalate")
         return ticket
 
@@ -584,11 +584,15 @@ class TicketService:
         data: TicketReturnRequest,
     ) -> Ticket:
         ticket = await TicketService._get_or_404(ticket_id, tenant_id)
-        TicketService._assert_status(ticket, "in_progress")
+        if ticket.status not in ("assigned", "accepted", "in_progress"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"当前状态 {ticket.status} 不可退回",
+            )
         TicketService._assert_current_assignee(ticket, operator_id)
         log = _make_log(
             "status_change", operator_id,
-            from_status="in_progress", to_status="returned",
+            from_status=ticket.status, to_status="returned",
             remark=data.remark,
         )
         await ticket.set({
@@ -665,20 +669,43 @@ class TicketService:
     # ── 内部工具 ──
 
     @staticmethod
-    async def _populate_nicknames(items: List[TicketRead]):
+    async def _populate_details(items: List[TicketRead]):
         user_ids: set = set()
+        category_ids: set = set()
+        problem_ids: set = set()
         for item in items:
             user_ids.add(item.reporter_id)
             for log in item.stages:
                 user_ids.add(log.operator_id)
+                if log.category_id_main:
+                    category_ids.add(log.category_id_main)
+                if log.category_id_sub:
+                    category_ids.add(log.category_id_sub)
+                if log.problem_id:
+                    problem_ids.add(log.problem_id)
         if not user_ids:
             return
         users = await User.find({"_id": {"$in": list(user_ids)}}).to_list()
         nick_map = {u.id: u.nickname or u.email for u in users}
+        cat_map = {}
+        if category_ids:
+            cats = await DiagnosticCategory.find({"_id": {"$in": list(category_ids)}}).to_list()
+            cat_map = {c.id: c.name for c in cats}
+        prob_map = {}
+        if problem_ids:
+            probs = await DiagnosticProblem.find({"_id": {"$in": list(problem_ids)}}).to_list()
+            prob_map = {p.id: p for p in probs}
         for item in items:
             item.reporter_nickname = nick_map.get(item.reporter_id)
             for log in item.stages:
                 log.operator_nickname = nick_map.get(log.operator_id)
+                if log.category_id_main:
+                    log.category_name_main = cat_map.get(log.category_id_main)
+                if log.category_id_sub:
+                    log.category_name_sub = cat_map.get(log.category_id_sub)
+                if log.problem_id and log.problem_id in prob_map:
+                    log.problem_title = prob_map[log.problem_id].title
+                    log.problem_error_code = prob_map[log.problem_id].error_code
 
     @staticmethod
     async def _get_or_404(

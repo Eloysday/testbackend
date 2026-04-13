@@ -37,7 +37,14 @@ class TicketLogRead(BaseModel):
     processing_code: Optional[str] = None
     category_id_main: Optional[PydanticObjectId] = None
     category_id_sub: Optional[PydanticObjectId] = None
+    category_name_main: Optional[str] = None
+    category_name_sub: Optional[str] = None
     solution_result: Optional[str] = None
+    problem_id: Optional[PydanticObjectId] = None
+    problem_title: Optional[str] = None
+    problem_error_code: Optional[str] = None
+    description: Optional[str] = None
+    use_solutions_title: List[str] = Field(default_factory=list)
 
 
 # ── Ticket Create ──
@@ -157,9 +164,6 @@ class TicketRead(BaseModel):
     out_task_id: Optional[str] = None
     sub_task_id: Optional[PydanticObjectId] = None
     workstation_sn: Optional[str] = None
-    problem_id: Optional[PydanticObjectId] = None
-    description: Optional[str] = None
-    use_solutions_title: List[str] = Field(default_factory=list)
     status: str
     ticket_type: str = "self_handling"
     created_at: datetime

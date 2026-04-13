@@ -123,7 +123,7 @@ async def my_reported_tickets(
         if not ticket:
             return ResponseModel.ok(None)
         read = TicketRead.model_validate(ticket)
-        await TicketService._populate_nicknames([read])
+        await TicketService._populate_details([read])
         for log in read.stages:
             log.processing_code = None
         return ResponseModel.ok(read)
@@ -212,7 +212,7 @@ async def get_ticket(
         if not can_view_all and ticket.reporter_id != user.id:
             return ResponseModel.err("无权查看此工单", code=403)
         read = TicketRead.model_validate(ticket)
-        await TicketService._populate_nicknames([read])
+        await TicketService._populate_details([read])
         if not can_view_all:
             for log in read.stages:
                 log.processing_code = None
