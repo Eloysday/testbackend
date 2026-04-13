@@ -632,6 +632,11 @@ class SubTaskService:
             },
         ]
         results = await SubTask.aggregate(pipeline).to_list()
+        try:
+            config = await TOSConfigService.resolve_secret_config(tenant_id)
+            public_base_url = TOSConfigService.get_public_base_url(config)
+        except Exception:
+            public_base_url = settings.tos_cdn
         task_stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id, [r["task_id"] for r in results]
         )
@@ -673,6 +678,10 @@ class SubTaskService:
                 result["subtask_status"],
                 result["data_count"],
                 subtask_stats["current_pass_data_count"],
+            )
+            result["video_url"] = SubTaskService._build_video_url(
+                result.get("video_id"),
+                public_base_url=public_base_url,
             )
         items = [TaskWithDetails.model_validate(r) for r in results]
         if include_tag_detail:
