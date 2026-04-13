@@ -63,6 +63,7 @@ class TicketCreateOnlineHelp(BaseModel):
     out_task_id: Optional[str] = Field(None, description="外部任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="关联子任务id")
     workstation_sn: Optional[str] = Field(None, description="工位号")
+    description: Optional[str] = Field(None, description="问题描述")
 
 
 # ── Ticket Actions ──
@@ -149,6 +150,44 @@ class TicketTodayStats(BaseModel):
     online_help_count: int = Field(0, description="在线求助总数")
     escalated_count: int = Field(0, description="自行处理转求助数")
     direct_help_count: int = Field(0, description="直接求助数")
+
+
+class TopHelperCategoryCount(BaseModel):
+    category_name: str = Field(..., description="父级分类名称")
+    count: int = Field(0, description="工单数")
+
+
+class TopHelperItem(BaseModel):
+    reporter_id: PydanticObjectId = Field(..., description="求助人id")
+    reporter_nickname: Optional[str] = Field(None, description="求助人昵称")
+    total: int = Field(0, description="总工单数")
+    categories: List[TopHelperCategoryCount] = Field(default_factory=list, description="按分类统计")
+
+
+class TopHelpersResponse(BaseModel):
+    items: List[TopHelperItem] = Field(default_factory=list, description="Top求助人列表")
+
+
+class CategoryDistributionItem(BaseModel):
+    category_id: PydanticObjectId = Field(..., description="分类id")
+    category_name: str = Field(..., description="分类名称")
+    count: int = Field(0, description="工单数")
+    percentage: float = Field(0, description="占比(%)")
+
+
+class CategoryDistributionResponse(BaseModel):
+    main_categories: List[CategoryDistributionItem] = Field(default_factory=list, description="主分类占比")
+    sub_categories: List[CategoryDistributionItem] = Field(default_factory=list, description="子分类占比")
+
+
+class TicketTrendSeries(BaseModel):
+    name: str = Field(..., description="系列名称")
+    values: List[int] = Field(default_factory=list, description="每日数值")
+
+
+class TicketTrendResponse(BaseModel):
+    dates: List[str] = Field(default_factory=list, description="日期列表，格式 M/D")
+    series: List[TicketTrendSeries] = Field(default_factory=list, description="数据系列")
 
 
 class TicketRead(BaseModel):

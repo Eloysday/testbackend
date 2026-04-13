@@ -16,6 +16,9 @@ from app.schemas.ticket_schema import (
     TicketListResponse,
     TicketDashboardStats,
     TicketTodayStats,
+    TopHelpersResponse,
+    CategoryDistributionResponse,
+    TicketTrendResponse,
 )
 from app.schemas.response import ResponseModel
 from app.services.ticket_service import TicketService
@@ -188,6 +191,66 @@ async def dashboard_stats(
     try:
         tid = tenant_id if user.is_superuser else user.tenant_id
         result = await TicketService.dashboard_stats(tenant_id=tid)
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/top-helpers",
+    summary="近一周/近一月求助人员排行Top-5",
+    response_model=ResponseModel[TopHelpersResponse],
+    dependencies=[Depends(require_permissions("ticket:list"))],
+)
+async def top_helpers(
+    period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    user: User = Depends(current_active_user),
+):
+    try:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        days = 30 if period == "month" else 7
+        result = await TicketService.top_helpers(tenant_id=tid, days=days)
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/category-distribution",
+    summary="问题类型占比统计",
+    response_model=ResponseModel[CategoryDistributionResponse],
+    dependencies=[Depends(require_permissions("ticket:list"))],
+)
+async def category_distribution(
+    period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    user: User = Depends(current_active_user),
+):
+    try:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        days = 30 if period == "month" else 7
+        result = await TicketService.category_distribution(tenant_id=tid, days=days)
+        return ResponseModel.ok(result)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/trend",
+    summary="工单趋势分析",
+    response_model=ResponseModel[TicketTrendResponse],
+    dependencies=[Depends(require_permissions("ticket:list"))],
+)
+async def ticket_trend(
+    period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
+    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    user: User = Depends(current_active_user),
+):
+    try:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        days = 30 if period == "month" else 7
+        result = await TicketService.ticket_trend(tenant_id=tid, days=days)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))

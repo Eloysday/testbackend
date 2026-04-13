@@ -1,6 +1,6 @@
 import random
 import string
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional, List
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
@@ -20,6 +20,13 @@ from app.schemas.ticket_schema import (
     TicketPeriodStats,
     TicketDashboardStats,
     TicketTodayStats,
+    TopHelperItem,
+    TopHelperCategoryCount,
+    TopHelpersResponse,
+    CategoryDistributionItem,
+    CategoryDistributionResponse,
+    TicketTrendSeries,
+    TicketTrendResponse,
     TERMINAL_STATUSES,
 )
 from app.schemas.response import PaginationModel
@@ -121,9 +128,10 @@ class TicketService:
             tenant_id=tenant_id,
             status="pending",
             ticket_type="online_help",
-            **data.model_dump(exclude_none=True),
+            **data.model_dump(exclude_none=True, exclude={"description"}),
             stages=[
-                _make_log("status_change", reporter_id, to_status="pending")
+                _make_log("status_change", reporter_id, to_status="pending",
+                          description=data.description)
             ],
         )
         await ticket.insert()
@@ -402,6 +410,184 @@ class TicketService:
         today = TicketService._today_stats_dashboard(all_tickets, today_start_utc)
 
         return TicketDashboardStats(cumulative=cumulative, today=today)
+
+    @staticmethod
+    async def top_helpers(
+        tenant_id: Optional[PydanticObjectId] = None,
+        days: int = 7,
+        top_n: int = 5,
+        tz_name: str = "Asia/Shanghai",
+    ) -> TopHelpersResponse:
+        tz = ZoneInfo(tz_name)
+        now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
+        start_local = (now_local - timedelta(days=days - 1)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+        filt: dict = {
+            "status": {"$in": list(TERMINAL_STATUSES)},
+            "created_at": {"$gte": start_utc},
+        }
+        if tenant_id:
+            filt["tenant_id"] = tenant_id
+        tickets = await Ticket.find(filt).to_list()
+
+        cat_ids: set = set()
+        reporter_cat: dict = {}
+        for t in tickets:
+            cat_id = None
+            for log in reversed(t.stages):
+                if log.to_status in TERMINAL_STATUSES and log.category_id_main:
+                    cat_id = log.category_id_main
+                    break
+            if not cat_id:
+                continue
+            cat_ids.add(cat_id)
+            key = (t.reporter_id, cat_id)
+            reporter_cat[key] = reporter_cat.get(key, 0) + 1
+
+        cat_map = {}
+        if cat_ids:
+            cats = await DiagnosticCategory.find(
+                {"_id": {"$in": list(cat_ids)}, "parent_id": None}
+            ).to_list()
+            cat_map = {c.id: c.name for c in cats}
+
+        totals: dict = {}
+        breakdown: dict = {}
+        for (rid, cid), cnt in reporter_cat.items():
+            if cid not in cat_map:
+                continue
+            totals[rid] = totals.get(rid, 0) + cnt
+            breakdown.setdefault(rid, {})[cat_map[cid]] = (
+                breakdown.get(rid, {}).get(cat_map[cid], 0) + cnt
+            )
+
+        sorted_reporters = sorted(totals.items(), key=lambda x: -x[1])[:top_n]
+        user_ids = [rid for rid, _ in sorted_reporters]
+        users = await User.find({"_id": {"$in": user_ids}}).to_list()
+        nick_map = {u.id: u.nickname or u.email for u in users}
+
+        items = []
+        for rid, total in sorted_reporters:
+            cats = [
+                TopHelperCategoryCount(category_name=name, count=cnt)
+                for name, cnt in breakdown.get(rid, {}).items()
+            ]
+            items.append(TopHelperItem(
+                reporter_id=rid,
+                reporter_nickname=nick_map.get(rid),
+                total=total,
+                categories=cats,
+            ))
+        return TopHelpersResponse(items=items)
+
+    @staticmethod
+    async def category_distribution(
+        tenant_id: Optional[PydanticObjectId] = None,
+        days: int = 7,
+        tz_name: str = "Asia/Shanghai",
+    ) -> CategoryDistributionResponse:
+        tz = ZoneInfo(tz_name)
+        now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
+        start_local = (now_local - timedelta(days=days - 1)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+        filt: dict = {
+            "status": {"$in": list(TERMINAL_STATUSES)},
+            "created_at": {"$gte": start_utc},
+        }
+        if tenant_id:
+            filt["tenant_id"] = tenant_id
+        tickets = await Ticket.find(filt).to_list()
+
+        main_counter: dict = {}
+        sub_counter: dict = {}
+        for t in tickets:
+            for log in reversed(t.stages):
+                if log.to_status in TERMINAL_STATUSES:
+                    if log.category_id_main:
+                        main_counter[log.category_id_main] = main_counter.get(log.category_id_main, 0) + 1
+                    if log.category_id_sub:
+                        sub_counter[log.category_id_sub] = sub_counter.get(log.category_id_sub, 0) + 1
+                    break
+
+        all_cat_ids = set(main_counter.keys()) | set(sub_counter.keys())
+        cat_map = {}
+        if all_cat_ids:
+            cats = await DiagnosticCategory.find({"_id": {"$in": list(all_cat_ids)}}).to_list()
+            cat_map = {c.id: c.name for c in cats}
+
+        def _build_items(counter: dict) -> List[CategoryDistributionItem]:
+            total = sum(counter.values())
+            if total == 0:
+                return []
+            return sorted(
+                [
+                    CategoryDistributionItem(
+                        category_id=cid,
+                        category_name=cat_map.get(cid, "未知"),
+                        count=cnt,
+                        percentage=round(cnt / total * 100, 1),
+                    )
+                    for cid, cnt in counter.items()
+                ],
+                key=lambda x: -x.count,
+            )
+
+        return CategoryDistributionResponse(
+            main_categories=_build_items(main_counter),
+            sub_categories=_build_items(sub_counter),
+        )
+
+    @staticmethod
+    async def ticket_trend(
+        tenant_id: Optional[PydanticObjectId] = None,
+        days: int = 7,
+        tz_name: str = "Asia/Shanghai",
+    ) -> TicketTrendResponse:
+        tz = ZoneInfo(tz_name)
+        now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
+        start_local = (now_local - timedelta(days=days - 1)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+        filt: dict = {"created_at": {"$gte": start_utc}}
+        if tenant_id:
+            filt["tenant_id"] = tenant_id
+        tickets = await Ticket.find(filt).to_list()
+
+        date_keys = []
+        for i in range(days):
+            d = start_local + timedelta(days=i)
+            date_keys.append(f"{d.month}/{d.day}")
+
+        total_map: dict = {k: 0 for k in date_keys}
+        completed_map: dict = {k: 0 for k in date_keys}
+        cancelled_map: dict = {k: 0 for k in date_keys}
+
+        for t in tickets:
+            local_dt = t.created_at.replace(tzinfo=timezone.utc).astimezone(tz)
+            key = f"{local_dt.month}/{local_dt.day}"
+            if key in total_map:
+                total_map[key] += 1
+                if t.status in ("completed", "sh_resolved"):
+                    completed_map[key] += 1
+                elif t.status == "cancelled":
+                    cancelled_map[key] += 1
+
+        return TicketTrendResponse(
+            dates=date_keys,
+            series=[
+                TicketTrendSeries(name="总工单数", values=[total_map[k] for k in date_keys]),
+                TicketTrendSeries(name="已完成", values=[completed_map[k] for k in date_keys]),
+                TicketTrendSeries(name="已取消", values=[cancelled_map[k] for k in date_keys]),
+            ],
+        )
 
     # ── 状态操作 ──
 
