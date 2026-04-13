@@ -459,8 +459,23 @@ async def delete_ticket(
 
 
 @router.websocket("/ws/{tenant_id}")
-async def ticket_ws(ws: WebSocket, tenant_id: PydanticObjectId):
-    await ticket_websocket_manager.connect(ws, tenant_id)
+async def ticket_ws(
+    ws: WebSocket,
+    tenant_id: PydanticObjectId,
+    user_id: Optional[PydanticObjectId] = Query(None, description="当前用户id"),
+):
+    roles: set = set()
+    if user_id:
+        user = await User.get(user_id)
+        if user:
+            if user.is_superuser:
+                roles = {"superuser"}
+            else:
+                for role_code in (user.roles or []):
+                    role = await Role.find_one(Role.code == role_code)
+                    if role:
+                        roles.update(role.permissions)
+    await ticket_websocket_manager.connect(ws, tenant_id, str(user_id) if user_id else "", roles)
     try:
         while True:
             await ws.receive_text()

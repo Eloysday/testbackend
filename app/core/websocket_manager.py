@@ -1,28 +1,79 @@
 from fastapi import WebSocket
 from beanie import PydanticObjectId
 from collections import defaultdict
+from typing import Optional, Set
+
+
+# 运营端OPS权限
+# OPS_ROLES = {"ticket:list", "ticket:assign", "superuser"}
+# 定义三种广播方式
+# 1. 全量广播给租户内所有连接  broadcast
+# 2. 仅广播给具有指定角色的连接  broadcast_to_roles
+# 3. 仅推送给指定用户  broadcast_to_user
+
+class _Conn:
+    __slots__ = ("ws", "user_id", "roles")
+
+    def __init__(self, ws: WebSocket, user_id: str, roles: Set[str]):
+        self.ws = ws
+        self.user_id = user_id
+        self.roles = roles
 
 
 class ConnectionManager:
     def __init__(self):
-        self._rooms: dict[str, set[WebSocket]] = defaultdict(set)
+        self._rooms: dict[str, list[_Conn]] = defaultdict(list)
 
-    async def connect(self, ws: WebSocket, tenant_id: PydanticObjectId):
+    async def connect(
+        self,
+        ws: WebSocket,
+        tenant_id: PydanticObjectId,
+        user_id: str,
+        roles: Optional[Set[str]] = None,
+    ):
         await ws.accept()
-        self._rooms[str(tenant_id)].add(ws)
+        self._rooms[str(tenant_id)].append(_Conn(ws, user_id, roles or set()))
 
     def disconnect(self, ws: WebSocket, tenant_id: PydanticObjectId):
-        self._rooms[str(tenant_id)].discard(ws)
+        room = self._rooms[str(tenant_id)]
+        self._rooms[str(tenant_id)] = [c for c in room if c.ws is not ws]
+
+    async def _send(self, conns: list[_Conn], message: dict, room_key: str):
+        dead = []
+        for c in conns:
+            try:
+                await c.ws.send_json(message)
+            except Exception:
+                dead.append(c)
+        for c in dead:
+            self._rooms[room_key] = [x for x in self._rooms[room_key] if x is not c]
 
     async def broadcast(self, tenant_id: PydanticObjectId, message: dict):
-        dead = []
-        for ws in self._rooms[str(tenant_id)]:
-            try:
-                await ws.send_json(message)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self._rooms[str(tenant_id)].discard(ws)
+        """全量广播给租户内所有连接"""
+        key = str(tenant_id)
+        await self._send(list(self._rooms[key]), message, key)
+
+    async def broadcast_to_roles(
+        self,
+        tenant_id: PydanticObjectId,
+        message: dict,
+        roles: Set[str],
+    ):
+        """仅广播给具有指定角色的连接"""
+        key = str(tenant_id)
+        targets = [c for c in self._rooms[key] if c.roles & roles]
+        await self._send(targets, message, key)
+
+    async def broadcast_to_user(
+        self,
+        tenant_id: PydanticObjectId,
+        message: dict,
+        user_id: str,
+    ):
+        """仅推送给指定用户"""
+        key = str(tenant_id)
+        targets = [c for c in self._rooms[key] if c.user_id == user_id]
+        await self._send(targets, message, key)
 
 
 ticket_websocket_manager = ConnectionManager()

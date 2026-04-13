@@ -270,8 +270,8 @@ class TicketService:
                     escalated += 1
                     break
 
-            # 智能诊断使用
-            if t.problem_id is not None:
+            # 智能诊断使用（problem_id 已迁移至 stages）
+            if any(log.problem_id is not None for log in t.stages):
                 diagnostic_used += 1
 
         online_help = escalated + direct_help
@@ -846,11 +846,67 @@ class TicketService:
 
     @staticmethod
     async def _broadcast(ticket: Ticket, action: str):
-        await ticket_websocket_manager.broadcast(ticket.tenant_id, {
+        read = TicketRead.model_validate(ticket)
+        for log in read.stages:
+            log.processing_code = None
+        message = {
             "event": "ticket_created" if "create" in action else "ticket_updated",
             "action": action,
-            "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
-        })
+            "ticket": read.model_dump(mode="json"),
+        }
+        OPS_ROLES = {"ticket:list", "ticket:assign", "superuser"}
+        if action in ("create_online_help", "escalate"):
+            # 新工单事件 → 仅推给运营端
+            await ticket_websocket_manager.broadcast_to_roles(
+                ticket.tenant_id, message, OPS_ROLES
+            )
+        elif action == "cancel":
+            # 取消 → 运营端 + 采集员（管理员取消时采集员需知晓）
+            await ticket_websocket_manager.broadcast_to_roles(
+                ticket.tenant_id, message, OPS_ROLES
+            )
+            await ticket_websocket_manager.broadcast_to_user(
+                ticket.tenant_id, message, str(ticket.reporter_id)
+            )
+        elif action == "return":
+            # 退回 → 运营端 + 采集员
+            await ticket_websocket_manager.broadcast_to_roles(
+                ticket.tenant_id, message, OPS_ROLES
+            )
+            await ticket_websocket_manager.broadcast_to_user(
+                ticket.tenant_id, message, str(ticket.reporter_id)
+            )
+        elif action == "assign":
+            # 分配 → 运营端 + 采集员；被分配督导若不在运营端则额外单推
+            assignee_id = TicketService._get_current_assignee(ticket)
+            await ticket_websocket_manager.broadcast_to_roles(
+                ticket.tenant_id, message, OPS_ROLES
+            )
+            await ticket_websocket_manager.broadcast_to_user(
+                ticket.tenant_id, message, str(ticket.reporter_id)
+            )
+            if assignee_id:
+                # 仅在督导不具有 OPS_ROLES 权限时才额外单推，避免重复
+                key = str(ticket.tenant_id)
+                assignee_in_ops = any(
+                    c.user_id == str(assignee_id) and c.roles & OPS_ROLES
+                    for c in ticket_websocket_manager._rooms[key]
+                )
+                if not assignee_in_ops:
+                    await ticket_websocket_manager.broadcast_to_user(
+                        ticket.tenant_id, message, str(assignee_id)
+                    )
+        elif action in ("accept", "verify_code", "complete"):
+            # 督导操作 → 采集员+ 运营端
+            await ticket_websocket_manager.broadcast_to_user(
+                ticket.tenant_id, message, str(ticket.reporter_id)
+            )
+            await ticket_websocket_manager.broadcast_to_roles(
+                ticket.tenant_id, message, OPS_ROLES
+            )
+        else:
+            # remark、create_self_handling 等 → 全量广播
+            await ticket_websocket_manager.broadcast(ticket.tenant_id, message)
 
     # ── 内部工具 ──
 
