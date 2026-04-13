@@ -133,10 +133,10 @@ def build_request_body(args: argparse.Namespace) -> Dict[str, Any]:
         body["task_id_query"] = args.task_id
     if args.data_source:
         body["data_source_query"] = args.data_source
-    if args.gripper_distribution:
-        body["gripper_distribution"] = args.gripper_distribution
-    if args.project_distribution:
-        body["project_distribution"] = args.project_distribution
+    if args.gripper_query:
+        body["gripper_query"] = args.gripper_query
+    if args.project_query:
+        body["project_query"] = args.project_query
     if args.scene_type:
         body["scene_type_query"] = args.scene_type
     if args.evaluate_status:
