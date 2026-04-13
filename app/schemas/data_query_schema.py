@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List, Optional, Dict
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 
 class UrdfEvaluationQuery(BaseModel):
@@ -40,15 +40,17 @@ class DataQueryRequest(BaseModel):
     arm_type_query: Optional[List[str]] = Field(
         None, description="臂类型筛选（single/dual）", example=["dual"]
     )
-    gripper_distribution: Optional[List[str]] = Field(
+    gripper_query: Optional[List[str]] = Field(
         None,
         description="夹爪/设备类型筛选，底层匹配 task.device_type，可选值如 Portable、FullFunction、PortableTranslation、FullFunctionTranslation",
         example=["Portable", "FullFunction"],
+        validation_alias=AliasChoices("gripper_query", "gripper_distribution"),
     )
-    project_distribution: Optional[List[str]] = Field(
+    project_query: Optional[List[str]] = Field(
         None,
         description="项目筛选，支持项目名称列表，底层匹配 project.name 后再过滤 data.project_id / task.project_id",
         example=["FastUMI工厂项目A"],
+        validation_alias=AliasChoices("project_query", "project_distribution"),
     )
     data_source_query: Optional[List[str]] = Field(
         None,

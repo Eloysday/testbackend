@@ -367,10 +367,10 @@ class DataService:
 
         if params.arm_type_query:
             query["layout"] = {"$in": params.arm_type_query}
-        if params.gripper_distribution:
+        if params.gripper_query:
             task_query: Dict[str, Any] = {
                 "status": {"$ne": "DELETE"},
-                "device_type": {"$in": params.gripper_distribution},
+                "device_type": {"$in": params.gripper_query},
             }
             if tenant_id:
                 task_query["tenant_id"] = tenant_id
@@ -388,11 +388,9 @@ class DataService:
                 if matched_out_task_ids:
                     or_conditions.append({"out_task_id": {"$in": matched_out_task_ids}})
                 query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
-        if params.project_distribution:
+        if params.project_query:
             project_names = [
-                item.strip()
-                for item in params.project_distribution
-                if item and item.strip()
+                item.strip() for item in params.project_query if item and item.strip()
             ]
             project_ids = []
             if project_names:
