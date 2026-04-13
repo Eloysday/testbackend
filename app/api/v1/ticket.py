@@ -376,6 +376,25 @@ async def add_remark(
         return ResponseModel.err(str(e))
 
 
+@router.delete(
+    "/{ticket_id}",
+    summary="删除工单（仅超管）",
+    response_model=ResponseModel,
+)
+async def delete_ticket(
+    ticket_id: PydanticObjectId = Path(..., description="工单id"),
+    tenant_id: PydanticObjectId = Query(..., description="组织ID（必填）"),
+    user: User = Depends(current_active_user),
+):
+    if not user.is_superuser:
+        return ResponseModel.err("仅超管可删除工单", code=403)
+    try:
+        await TicketService.delete(ticket_id, tenant_id)
+        return ResponseModel.ok(None, msg="删除成功")
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
 @router.websocket("/ws/{tenant_id}")
 async def ticket_ws(ws: WebSocket, tenant_id: PydanticObjectId):
     await ticket_websocket_manager.connect(ws, tenant_id)

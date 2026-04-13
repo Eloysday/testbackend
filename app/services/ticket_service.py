@@ -134,6 +134,14 @@ class TicketService:
         return await Ticket.find_one(Ticket.ticket_no == ticket_no)
 
     @staticmethod
+    async def delete(
+        ticket_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+    ) -> None:
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
+        await ticket.delete()
+
+    @staticmethod
     async def get_active_by_reporter(
         reporter_id: PydanticObjectId,
         tenant_id: PydanticObjectId,
