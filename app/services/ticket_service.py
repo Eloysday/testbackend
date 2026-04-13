@@ -466,12 +466,18 @@ class TicketService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"当前状态 {ticket.status} 不可分配",
             )
+        assignee = await User.find_one({"email": data.assignee_email})
+        if not assignee:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="被分配人邮箱未找到",
+            )
         code = _generate_processing_code()
         log = _make_log(
             "status_change", operator_id,
             from_status=ticket.status, to_status="assigned",
             remark=data.remark,
-            assignee_id=data.assignee_id,
+            assignee_id=assignee.id,
             processing_code=code,
         )
         await ticket.set({

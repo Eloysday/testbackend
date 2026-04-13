@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
 from beanie import PydanticObjectId
 
 
@@ -59,9 +59,8 @@ class TicketCreateOnlineHelp(BaseModel):
 
 
 # ── Ticket Actions ──
-
 class TicketAssignRequest(BaseModel):
-    assignee_id: PydanticObjectId = Field(..., description="被分配督导员id")
+    assignee_email: EmailStr = Field(..., description="被分配督导员邮箱")
     remark: Optional[str] = Field(None, description="分配备注")
 
 
