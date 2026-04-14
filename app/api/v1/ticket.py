@@ -392,20 +392,19 @@ async def return_ticket(
 
 @router.post(
     "/{ticket_id}/cancel",
-    summary="取消工单",
+    description="取消工单。权限要求：`ticket:cancel` 或工单发起人",
     response_model=ResponseModel[TicketRead],
 )
 async def cancel_ticket(
-    ticket_id: PydanticObjectId = Path(..., description="工单id"),
-    data: TicketCancelRequest = Body(default=TicketCancelRequest()),
-    user: User = Depends(current_active_user),
+    ticket_id: PydanticObjectId,
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("ticket:cancel", allow_reporter=True)),
 ):
-    try:
-        is_admin = await _has_permission(user, "ticket:cancel")
-        ticket = await TicketService.cancel(ticket_id, user.id, user.tenant_id, is_admin, data)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    ticket = await TicketService.cancel(
+        ticket_id, tenant_id, user.id, user.is_superuser
+    )
+    await TicketService.clear_unread_new_notify(tenant_id, user.id)
+    return ResponseModel(data=ticket)
 
 
 @router.post(

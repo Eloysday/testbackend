@@ -293,12 +293,14 @@ class TicketService:
     async def clear_unread_new_notify(
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
-    ):
+    ) -> int:
+        now = datetime.now(timezone.utc)
         await TicketService._set_notify_state(
             tenant_id,
             user_id,
-            last_read_at=datetime.now(timezone.utc),
+            last_read_at=now
         )
+        return await TicketService._count_unread_new_notify(tenant_id, user_id)
 
     @staticmethod
     async def clear_pending_notify(
