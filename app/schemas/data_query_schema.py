@@ -1,9 +1,16 @@
 from datetime import datetime
-from typing import List, Optional, Dict
+from typing import ClassVar, Dict, List, Optional
 from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 
 class UrdfEvaluationQuery(BaseModel):
+    ALLOWED_URDF_TYPES: ClassVar[set[str]] = {
+        "acone",
+        "realman",
+        "galaxea",
+        "franka",
+    }
+
     urdf_type_query: List[str] = Field(
         ...,
         description="URDF类型列表，可选：acone、realman、galaxea、franka",
@@ -15,8 +22,29 @@ class UrdfEvaluationQuery(BaseModel):
         example=True,
     )
 
+    @field_validator("urdf_type_query")
+    @classmethod
+    def validate_urdf_type_query(cls, value: List[str]) -> List[str]:
+        invalid = [item for item in value if item not in cls.ALLOWED_URDF_TYPES]
+        if invalid:
+            allowed = ", ".join(sorted(cls.ALLOWED_URDF_TYPES))
+            raise ValueError(
+                f"urdf_type_query 存在不支持的值: {invalid}，可选值仅支持: {allowed}"
+            )
+        return value
+
 
 class DataQueryRequest(BaseModel):
+    ALLOWED_ARM_TYPES: ClassVar[set[str]] = {"single", "dual"}
+    ALLOWED_GRIPPER_TYPES: ClassVar[set[str]] = {
+        "Portable",
+        "FullFunction",
+        "PortableTranslation",
+        "FullFunctionTranslation",
+    }
+    ALLOWED_DATA_SOURCES: ClassVar[set[str]] = {"data_factory", "in_the_wild"}
+    ALLOWED_EVALUATE_STATUSES: ClassVar[set[str]] = {"PASS", "FAIL", "UNKNOW"}
+
     keyword_query: Optional[str] = Field(
         None,
         description="关键字，模糊匹配task.name/task.en_name（仅task_id_query为空时生效，至少2个字符）",
@@ -60,6 +88,12 @@ class DataQueryRequest(BaseModel):
     scene_type_query: Optional[List[str]] = Field(
         None, description="场景类型筛选（OR关系）", example=["W"]
     )
+    baseline0_query: Optional[List[str]] = Field(
+        None, description="即时评估结果筛选（PASS/FAIL/UNKNOW）", example=["PASS"]
+    )
+    baseline1_query: Optional[List[str]] = Field(
+        None, description="离线评估结果筛选（PASS/FAIL/UNKNOW）", example=["PASS"]
+    )
     evaluate_status_query: Optional[List[str]] = Field(
         None, description="评估结果筛选（PASS/FAIL/UNKNOW）", example=["PASS"]
     )
@@ -67,6 +101,50 @@ class DataQueryRequest(BaseModel):
         False,
         description="是否将命中的 session 目录同步到 vePFS，并在结果文件中返回 vePFS 完整路径",
     )
+
+    @staticmethod
+    def _validate_choice_list(
+        field_name: str, value: Optional[List[str]], allowed: set[str]
+    ) -> Optional[List[str]]:
+        if value is None:
+            return value
+        invalid = [item for item in value if item not in allowed]
+        if invalid:
+            allowed_text = ", ".join(sorted(allowed))
+            raise ValueError(
+                f"{field_name} 存在不支持的值: {invalid}，可选值仅支持: {allowed_text}"
+            )
+        return value
+
+    @field_validator("arm_type_query")
+    @classmethod
+    def validate_arm_type_query(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        return cls._validate_choice_list("arm_type_query", value, cls.ALLOWED_ARM_TYPES)
+
+    @field_validator("gripper_query")
+    @classmethod
+    def validate_gripper_query(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        return cls._validate_choice_list(
+            "gripper_query", value, cls.ALLOWED_GRIPPER_TYPES
+        )
+
+    @field_validator("data_source_query")
+    @classmethod
+    def validate_data_source_query(
+        cls, value: Optional[List[str]]
+    ) -> Optional[List[str]]:
+        return cls._validate_choice_list(
+            "data_source_query", value, cls.ALLOWED_DATA_SOURCES
+        )
+
+    @field_validator("baseline0_query", "baseline1_query", "evaluate_status_query")
+    @classmethod
+    def validate_status_queries(
+        cls, value: Optional[List[str]], info
+    ) -> Optional[List[str]]:
+        return cls._validate_choice_list(
+            info.field_name, value, cls.ALLOWED_EVALUATE_STATUSES
+        )
 
 
 class Metadata(BaseModel):

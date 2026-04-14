@@ -444,6 +444,10 @@ class DataService:
                 query["data_source"] = {"$in": data_source_values}
         if params.scene_type_query:
             query["scene_type"] = {"$in": params.scene_type_query}
+        if params.baseline0_query:
+            query["baseline0"] = {"$in": params.baseline0_query}
+        if params.baseline1_query:
+            query["baseline1"] = {"$in": params.baseline1_query}
         if params.evaluate_status_query:
             query["evaluate_status"] = {"$in": params.evaluate_status_query}
 

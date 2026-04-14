@@ -59,6 +59,18 @@ def parse_args() -> argparse.Namespace:
         help="评估结果筛选，可传多次，例如 --evaluate-status PASS",
     )
     parser.add_argument(
+        "--baseline0",
+        action="append",
+        default=None,
+        help="即时评估结果筛选，可传多次，例如 --baseline0 PASS",
+    )
+    parser.add_argument(
+        "--baseline1",
+        action="append",
+        default=None,
+        help="离线评估结果筛选，可传多次，例如 --baseline1 PASS",
+    )
+    parser.add_argument(
         "--keyword",
         default=None,
         help="关键字筛选",
@@ -139,6 +151,10 @@ def build_request_body(args: argparse.Namespace) -> Dict[str, Any]:
         body["project_query"] = args.project_query
     if args.scene_type:
         body["scene_type_query"] = args.scene_type
+    if args.baseline0:
+        body["baseline0_query"] = args.baseline0
+    if args.baseline1:
+        body["baseline1_query"] = args.baseline1
     if args.evaluate_status:
         body["evaluate_status_query"] = args.evaluate_status
     if args.start_time or args.end_time:
