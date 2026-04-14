@@ -64,6 +64,20 @@ from app.services.audit_service import AuditService
 import time
 
 
+def _format_validation_error_message(exc: RequestValidationError) -> str:
+    fields: list[str] = []
+    for error in exc.errors():
+        loc = ".".join(str(part) for part in error.get("loc", []) if part != "body")
+        if loc:
+            fields.append(loc)
+
+    if not fields:
+        return "请求参数验证失败"
+
+    unique_fields = list(dict.fromkeys(fields))
+    return f"请求参数验证失败：{', '.join(unique_fields)}"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
@@ -217,7 +231,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     logger.error(f"Validation error for request {request.url} errors={exc.errors()}")
     return JSONResponse(
         status_code=422,
-        content=ResponseModel.err("请求参数验证失败", code=422).model_dump(),
+        content=ResponseModel.err(
+            _format_validation_error_message(exc), code=422
+        ).model_dump(),
     )
 
 

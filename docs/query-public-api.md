@@ -59,6 +59,8 @@
 | `project_query` | `string[]` | 否 | 项目筛选。传项目名称列表，服务端会先按 `project.name` 找项目，再过滤该项目下的数据 |
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
+| `baseline0_query` | `string[]` | 否 | 即时评估结果筛选。底层匹配 `data.baseline0`，可选值 `PASS`、`FAIL`、`UNKNOW` |
+| `baseline1_query` | `string[]` | 否 | 离线评估结果筛选。底层匹配 `data.baseline1`，可选值 `PASS`、`FAIL`、`UNKNOW` |
 | `evaluate_status_query` | `string[]` | 否 | 评估结果筛选。底层匹配 `data.evaluate_status`，可选值 `PASS`、`FAIL`、`UNKNOW` |
 | `vePFS` | `boolean` | 否 | 是否将命中的 session 目录同步到 vePFS。默认 `false`。为 `true` 时，结果文件里的 `session_path` 会改为 vePFS内完整路径 |
 
@@ -88,6 +90,8 @@
   "project_query": ["FastUMI工厂项目A"],
   "data_source_query": ["data_factory"],
   "scene_type_query": ["O"],
+  "baseline0_query": ["PASS"],
+  "baseline1_query": ["PASS"],
   "evaluate_status_query": ["PASS"],
   "vePFS": true
 }
