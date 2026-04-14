@@ -30,6 +30,7 @@ from app.core.permissions import require_permissions
 from app.core.websocket_manager import ticket_websocket_manager
 from app.api.v1.auth import current_active_user
 from app.models.user import User
+from app.core.dal import get_tenant_id_or_None
 
 router = APIRouter(prefix="/ticket", tags=["工单管理"])
 logger = logging.getLogger(__name__)
@@ -398,10 +399,16 @@ async def return_ticket(
 async def cancel_ticket(
     ticket_id: PydanticObjectId,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
-    user=Depends(require_permissions("ticket:cancel", allow_reporter=True)),
+    data: TicketCancelRequest = Body(...),
+    user: User = Depends(current_active_user),
 ):
+    is_admin = await _has_permission(user, "ticket:cancel")
     ticket = await TicketService.cancel(
-        ticket_id, tenant_id, user.id, user.is_superuser
+        ticket_id,
+        user.id,
+        tenant_id,
+        is_admin,
+        data,
     )
     await TicketService.clear_unread_new_notify(tenant_id, user.id)
     return ResponseModel(data=ticket)
