@@ -103,8 +103,6 @@ async def list_tickets(
         )
         if can_view_all:
             await TicketService.clear_unread_new_notify(tid, user.id)
-        if not can_view_all:
-            TicketService._mask_processing_codes(result.items)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -124,7 +122,6 @@ async def my_reported_tickets(
             return ResponseModel.ok(None)
         read = TicketRead.model_validate(ticket)
         await TicketService._populate_details([read])
-        TicketService._mask_processing_codes([read])
         return ResponseModel.ok(read)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -268,8 +265,6 @@ async def get_ticket(
                 return ResponseModel.err("无权查看此工单", code=403)
         read = TicketRead.model_validate(ticket)
         await TicketService._populate_details([read])
-        if not can_view_all:
-            TicketService._mask_processing_codes([read])
         return ResponseModel.ok(read)
     except Exception as e:
         return ResponseModel.err(str(e))
