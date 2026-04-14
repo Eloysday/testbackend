@@ -106,6 +106,8 @@ async def list_tickets(
             size=size,
             current=current,
         )
+        if can_view_all:
+            await TicketService.clear_unread_new_notify(tid, user.id)
         if not can_view_all:
             for item in result.items:
                 for log in item.stages:
@@ -465,7 +467,7 @@ async def delete_ticket(
 @router.websocket("/ws/{tenant_id}")
 async def ticket_ws(
     ws: WebSocket,
-    tenant_id: PydanticObjectId,
+    tenant_id: Optional[PydanticObjectId] = None,
     token: str = Query(..., description="JWT access token"),
 ):
     # 1) 验证 JWT
@@ -476,22 +478,33 @@ async def ticket_ws(
         )
         user_id_str = payload.get("sub")
         if not user_id_str:
-            raise ValueError("missing sub")
-    except Exception:
-        await ws.accept()
+            logger.warning("无效的 JWT: 无 sub 字段")
+            await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
+            return
+        user_id = PydanticObjectId(user_id_str)
+    except Exception as e:
+        logger.warning(f"无效的 JWT: {e}")
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
-    # 2) 查库确认用户有效且属于该租户
-    user = await User.get(PydanticObjectId(user_id_str))
-    if not user or not user.is_active or (
-        not user.is_superuser and user.tenant_id != tenant_id
-    ):
-        await ws.accept()
+    # 2) 验证用户
+    user = await User.get(user_id)
+    if not user or not user.is_active:
+        logger.warning(f"用户不存在或未激活: {user_id}")
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
-    # 3) 收集角色权限
+    # 3) 设置 tenant_id，默认从用户解析
+    if tenant_id is None:
+        tenant_id = user.tenant_id
+    else:
+        # 超级用户可以指定任意 tenant_id，普通用户必须匹配自己的 tenant_id
+        if user.tenant_id != tenant_id and not user.is_superuser:
+            logger.warning(f"用户无权连接到该组织: {user.id} -> {tenant_id}")
+            await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
+            return
+
+    # 4) 收集角色权限
     roles: set = set()
     if user.is_superuser:
         roles = {"superuser"}
@@ -503,7 +516,20 @@ async def ticket_ws(
 
     await ticket_websocket_manager.connect(ws, tenant_id, str(user.id), roles)
     try:
+        if user.is_superuser or "ticket:new_notify" in roles:
+            snapshot = await TicketService.build_unread_new_notify_snapshot(
+                tenant_id, user.id
+            )
+            await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
         while True:
-            await ws.receive_text()
+            payload = await ws.receive_text()
+            if payload == "ping":
+                await ticket_websocket_manager.send_to_ws(
+                    ws,
+                    tenant_id,
+                    {"event": "pong"},
+                )
+    except WebSocketDisconnect:
+        ticket_websocket_manager.disconnect(ws, tenant_id)
     except Exception:
         ticket_websocket_manager.disconnect(ws, tenant_id)

@@ -48,6 +48,15 @@ class ConnectionManager:
         for c in dead:
             self._rooms[room_key] = [x for x in self._rooms[room_key] if x is not c]
 
+    async def send_to_ws(
+        self,
+        ws: WebSocket,
+        tenant_id: PydanticObjectId,
+        message: dict,
+    ):
+        key = str(tenant_id)
+        await self._send([c for c in self._rooms[key] if c.ws is ws], message, key)
+
     async def broadcast(self, tenant_id: PydanticObjectId, message: dict):
         """全量广播给租户内所有连接"""
         key = str(tenant_id)
