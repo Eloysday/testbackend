@@ -1,3 +1,4 @@
+import logging
 import asyncio
 import random
 import string
@@ -31,13 +32,16 @@ from app.schemas.ticket_schema import (
     TicketTrendResponse,
     TERMINAL_STATUSES,
 )
-from app.schemas.response import PaginationModel
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
 from app.models.role import Role
 from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem
 from app.models.ticket_notify_state import TicketNotifyState
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
+BACKEND_PERMS = {"ticket:backend", "superuser"}
+PENDING_NOTIFY_INTERVAL_SECONDS = 3
 
 
 def _generate_ticket_no() -> str:
@@ -222,27 +226,97 @@ class TicketService:
         )
 
     @staticmethod
-    async def clear_unread_new_notify(
+    async def my_assigned(
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
+    ) -> List[TicketRead]:
+        docs = await Ticket.find(
+            {
+                "tenant_id": tenant_id,
+                "status": {"$in": ["assigned", "accepted", "in_progress"]},
+                "stages.assignee_id": user_id,
+            }
+        ).sort([("created_at", -1)]).to_list()
+        docs = [
+            doc for doc in docs if TicketService._get_current_assignee(doc) == user_id
+        ]
+        return await TicketService._build_ticket_reads(docs)
+
+    @staticmethod
+    async def get_user_permissions(user: User) -> set[str]:
+        if user.is_superuser:
+            return {"superuser"}
+        role_codes = list(user.roles or [])
+        if not role_codes:
+            return set()
+        roles = await Role.find({"code": {"$in": role_codes}}).to_list()
+        permissions: set[str] = set()
+        for role in roles:
+            permissions.update(role.permissions)
+        return permissions
+
+    @staticmethod
+    async def has_permission(user: User, perm: str) -> bool:
+        return user.is_superuser or perm in await TicketService.get_user_permissions(user)
+
+    @staticmethod
+    def has_backend_permission(permissions: set[str]) -> bool:
+        return bool(permissions & BACKEND_PERMS)
+
+    @staticmethod
+    async def _build_ticket_reads(docs: List[Ticket]) -> List[TicketRead]:
+        items = [TicketRead.model_validate(doc) for doc in docs]
+        await TicketService._populate_details(items)
+        TicketService._mask_processing_codes(items)
+        return items
+
+    @staticmethod
+    def _mask_processing_codes(items: List[TicketRead]):
+        for item in items:
+            for log in item.stages:
+                log.processing_code = None
+
+    @staticmethod
+    async def _set_notify_state(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        **changes,
     ):
         now = datetime.now(timezone.utc)
         state = await TicketNotifyState.find_one(
             {"tenant_id": tenant_id, "user_id": user_id}
         )
+        payload = {**changes, "updated_at": now}
         if not state:
             await TicketNotifyState(
                 tenant_id=tenant_id,
                 user_id=user_id,
-                last_read_at=now,
-                updated_at=now,
+                **({"last_read_at": now} | payload),
             ).insert()
             return
-        await state.set(
-            {
-                "last_read_at": now,
-                "updated_at": now,
-            }
+        await state.set(payload)
+
+    @staticmethod
+    async def clear_unread_new_notify(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ):
+        await TicketService._set_notify_state(
+            tenant_id,
+            user_id,
+            last_read_at=datetime.now(timezone.utc),
+        )
+
+    @staticmethod
+    async def clear_pending_notify(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ):
+        await TicketService._set_notify_state(
+            tenant_id,
+            user_id,
+            pending_notify_last_sent=None,
+            pending_notify_count=0,
         )
 
     @staticmethod
@@ -264,6 +338,34 @@ class TicketService:
         }
 
     @staticmethod
+    async def build_pending_notify_snapshot(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ) -> dict:
+        state = await TicketNotifyState.find_one(
+            {"tenant_id": tenant_id, "user_id": user_id}
+        )
+        if not state or state.pending_notify_count == 0:
+            return {
+                "event": "ticket_pending_notify_snapshot",
+                "pending_count": 0,
+                "tickets": []
+            }
+        items = await TicketService._list_pending_notify_tickets(tenant_id, user_id)
+        if not items:
+            await TicketService.clear_pending_notify(tenant_id, user_id)
+            return {
+                "event": "ticket_pending_notify_snapshot",
+                "pending_count": 0,
+                "tickets": []
+            }
+        return {
+            "event": "ticket_pending_notify_snapshot",
+            "pending_count": len(items),
+            "tickets": [item.model_dump(mode="json") for item in items]
+        }
+
+    @staticmethod
     async def _list_unread_new_notify_tickets(
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
@@ -275,12 +377,24 @@ class TicketService:
         if state:
             filt["created_at"] = {"$gt": state.last_read_at}
         docs = await Ticket.find(filt).sort([("created_at", -1)]).to_list()
-        items = [TicketRead.model_validate(doc) for doc in docs]
-        await TicketService._populate_details(items)
-        for item in items:
-            for log in item.stages:
-                log.processing_code = None
-        return items
+        return await TicketService._build_ticket_reads(docs)
+
+    @staticmethod
+    async def _list_pending_notify_tickets(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ) -> List[TicketRead]:
+        docs = await Ticket.find(
+            {
+                "tenant_id": tenant_id,
+                "status": "assigned",
+                "stages.assignee_id": user_id,
+            }
+        ).sort([("created_at", -1)]).to_list()
+        docs = [
+            doc for doc in docs if TicketService._get_current_assignee(doc) == user_id
+        ]
+        return await TicketService._build_ticket_reads(docs)
 
     @staticmethod
     async def _count_unread_new_notify(
@@ -294,6 +408,79 @@ class TicketService:
         if state:
             filt["created_at"] = {"$gt": state.last_read_at}
         return await Ticket.find(filt).count()
+
+    @staticmethod
+    async def _count_pending_notify(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ) -> int:
+        docs = await Ticket.find(
+            {
+                "tenant_id": tenant_id,
+                "status": "assigned",
+                "stages.assignee_id": user_id,
+            }
+        ).to_list()
+        return sum(
+            1 for doc in docs if TicketService._get_current_assignee(doc) == user_id
+        )
+
+    @staticmethod
+    async def _update_pending_notify_state(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        count: int,
+        last_sent: Optional[datetime] = None,
+    ):
+        sent_at = last_sent or datetime.now(timezone.utc)
+        await TicketService._set_notify_state(
+            tenant_id,
+            user_id,
+            pending_notify_last_sent=sent_at,
+            pending_notify_count=count,
+        )
+        return sent_at
+
+    @staticmethod
+    async def run_pending_notify_loop():
+        while True:
+            await asyncio.sleep(PENDING_NOTIFY_INTERVAL_SECONDS)
+            now = datetime.now(timezone.utc)
+            for room_key, conn in ticket_websocket_manager.iter_connections():
+                try:
+                    if TicketService.has_backend_permission(conn.roles):
+                        continue
+                    tenant_id = PydanticObjectId(room_key)
+                    user_id = PydanticObjectId(conn.user_id)
+                    state = await TicketNotifyState.find_one(
+                        {"tenant_id": tenant_id, "user_id": user_id}
+                    )
+                    if not state or state.pending_notify_count <= 0:
+                        continue
+                    if (
+                        state.pending_notify_last_sent
+                        and (now - state.pending_notify_last_sent).total_seconds()
+                        < PENDING_NOTIFY_INTERVAL_SECONDS
+                    ):
+                        continue
+                    snapshot = await TicketService.build_pending_notify_snapshot(
+                        tenant_id, user_id
+                    )
+                    if snapshot["pending_count"] <= 0:
+                        continue
+                    await ticket_websocket_manager.send_to_ws(
+                        conn.ws, tenant_id, snapshot
+                    )
+                    await TicketService._update_pending_notify_state(
+                        tenant_id,
+                        user_id,
+                        snapshot["pending_count"],
+                        now,
+                    )
+                except Exception as e:
+                    logger.error(
+                        f"Periodic notify failed for {conn.user_id} in {room_key}: {e}"
+                    )
 
     @staticmethod
     async def _get_new_notify_user_ids(
@@ -977,34 +1164,46 @@ class TicketService:
 
     @staticmethod
     async def _broadcast(ticket: Ticket, action: str):
-        read = TicketRead.model_validate(ticket)
-        await TicketService._populate_details([read])
-        for log in read.stages:
-            log.processing_code = None
         message = {
-            "event": "ticket_created" if "create" in action else "ticket_updated",
+            "event": "ticket_updated",
             "action": action,
-            "ticket": read.model_dump(mode="json"),
+            "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
         }
-        BACKEND_PERMS = {"ticket:backend", "superuser"}
-        NOTIFY_PERMS = {"ticket:new_notify", "superuser"}
+        for log in message["ticket"]["stages"]:
+            log["processing_code"] = None
 
         async def _broadcast_related(include_assignee: bool = False):
-            # 后台列表同步
             await ticket_websocket_manager.broadcast_to_roles(
                 ticket.tenant_id, message, BACKEND_PERMS
             )
-            # 上报人
             await ticket_websocket_manager.broadcast_to_user(
                 ticket.tenant_id, message, str(ticket.reporter_id)
             )
-            # 当前处理人
             if include_assignee:
                 assignee_id = TicketService._get_current_assignee(ticket)
-                if assignee_id and assignee_id != ticket.reporter_id:
+                if assignee_id:
                     await ticket_websocket_manager.broadcast_to_user(
                         ticket.tenant_id, message, str(assignee_id)
                     )
+                    assignee = await User.get(assignee_id)
+                    if assignee and assignee.is_active:
+                        permissions = await TicketService.get_user_permissions(assignee)
+                        if not TicketService.has_backend_permission(permissions):
+                            pending_count = await TicketService._count_pending_notify(
+                                ticket.tenant_id, assignee_id
+                            )
+                            await TicketService._update_pending_notify_state(
+                                ticket.tenant_id, assignee_id, pending_count
+                            )
+                            pending_msg = {
+                                "event": "ticket_pending_notify",
+                                "action": action,
+                                "ticket": message["ticket"],
+                                "pending_count": pending_count
+                            }
+                            await ticket_websocket_manager.broadcast_to_user(
+                                ticket.tenant_id, pending_msg, str(assignee_id)
+                            )
 
         if action in ("create_online_help", "escalate"):
             # 新工单 → 后台列表同步 + 新工单提醒
@@ -1013,15 +1212,20 @@ class TicketService:
             )
             notify_msg = {**message, "event": "ticket_new_notify"}
             notify_user_ids = await TicketService._get_new_notify_user_ids(ticket.tenant_id)
-            for user_id in notify_user_ids:
-                unread_count = await TicketService._count_unread_new_notify(
-                    ticket.tenant_id, user_id
-                )
-                await ticket_websocket_manager.broadcast_to_user(
-                    ticket.tenant_id,
-                    {**notify_msg, "unread_count": unread_count},
-                    str(user_id),
-                )
+            if notify_user_ids:
+                for user_id in notify_user_ids:
+                    user = await User.get(user_id)
+                    if user and user.is_active:
+                        permissions = await TicketService.get_user_permissions(user)
+                        if TicketService.has_backend_permission(permissions):
+                            unread_count = await TicketService._count_unread_new_notify(
+                                ticket.tenant_id, user_id
+                            )
+                            await ticket_websocket_manager.broadcast_to_user(
+                                ticket.tenant_id,
+                                {**notify_msg, "unread_count": unread_count},
+                                str(user_id),
+                            )
         elif action == "assign":
             # 分配 → 后台同步 + 上报人 + 被分配人
             await _broadcast_related(include_assignee=True)
@@ -1030,7 +1234,7 @@ class TicketService:
             await _broadcast_related(include_assignee=True)
         else:
             # 兜底仅通知相关人员
-            await _broadcast_related(include_assignee=True)
+            await _broadcast_related()
 
     # ── 内部工具 ──
 
