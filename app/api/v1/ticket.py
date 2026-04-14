@@ -1,4 +1,5 @@
-from typing import Optional
+from typing import Optional, List
+import logging
 from fastapi import APIRouter, Depends, Query, Path, Body, WebSocket, WebSocketDisconnect, status as http_status
 from beanie import PydanticObjectId
 import jwt as pyjwt
@@ -29,19 +30,13 @@ from app.core.permissions import require_permissions
 from app.core.websocket_manager import ticket_websocket_manager
 from app.api.v1.auth import current_active_user
 from app.models.user import User
-from app.models.role import Role
 
 router = APIRouter(prefix="/ticket", tags=["工单管理"])
+logger = logging.getLogger(__name__)
 
 
 async def _has_permission(user: User, perm: str) -> bool:
-    if user.is_superuser:
-        return True
-    for role_code in (user.roles or []):
-        role = await Role.find_one(Role.code == role_code)
-        if role and perm in role.permissions:
-            return True
-    return False
+    return await TicketService.has_permission(user, perm)
 
 
 @router.post(
@@ -109,9 +104,7 @@ async def list_tickets(
         if can_view_all:
             await TicketService.clear_unread_new_notify(tid, user.id)
         if not can_view_all:
-            for item in result.items:
-                for log in item.stages:
-                    log.processing_code = None
+            TicketService._mask_processing_codes(result.items)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -131,8 +124,7 @@ async def my_reported_tickets(
             return ResponseModel.ok(None)
         read = TicketRead.model_validate(ticket)
         await TicketService._populate_details([read])
-        for log in read.stages:
-            log.processing_code = None
+        TicketService._mask_processing_codes([read])
         return ResponseModel.ok(read)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -140,22 +132,16 @@ async def my_reported_tickets(
 
 @router.get(
     "/my-assigned",
-    summary="分配给我的工单列表",
-    response_model=ResponseModel[TicketListResponse],
+    summary="我当前被分配的工单",
+    response_model=ResponseModel[List[TicketRead]],
 )
 async def my_assigned_tickets(
-    current: int = Query(1, ge=1, description="页码"),
-    size: int = Query(20, ge=1, le=200, description="每页条数"),
     user: User = Depends(current_active_user),
 ):
     try:
-        result = await TicketService.list_tickets(
-            tenant_id=user.tenant_id,
-            assignee_id=user.id,
-            exclude_self_handling=True,
-            size=size,
-            current=current,
-        )
+        tid = user.tenant_id
+        result = await TicketService.my_assigned(tid, user.id)
+        await TicketService.clear_pending_notify(tid, user.id)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -283,8 +269,7 @@ async def get_ticket(
         read = TicketRead.model_validate(ticket)
         await TicketService._populate_details([read])
         if not can_view_all:
-            for log in read.stages:
-                log.processing_code = None
+            TicketService._mask_processing_codes([read])
         return ResponseModel.ok(read)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -464,6 +449,7 @@ async def delete_ticket(
         return ResponseModel.err(str(e))
 
 
+@router.websocket("/ws")
 @router.websocket("/ws/{tenant_id}")
 async def ticket_ws(
     ws: WebSocket,
@@ -505,19 +491,17 @@ async def ticket_ws(
             return
 
     # 4) 收集角色权限
-    roles: set = set()
-    if user.is_superuser:
-        roles = {"superuser"}
-    else:
-        for role_code in (user.roles or []):
-            role = await Role.find_one(Role.code == role_code)
-            if role:
-                roles.update(role.permissions)
+    roles = await TicketService.get_user_permissions(user)
 
     await ticket_websocket_manager.connect(ws, tenant_id, str(user.id), roles)
     try:
-        if user.is_superuser or "ticket:new_notify" in roles:
+        if TicketService.has_backend_permission(roles):
             snapshot = await TicketService.build_unread_new_notify_snapshot(
+                tenant_id, user.id
+            )
+            await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
+        else:
+            snapshot = await TicketService.build_pending_notify_snapshot(
                 tenant_id, user.id
             )
             await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)

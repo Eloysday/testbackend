@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+import asyncio
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -62,6 +63,7 @@ from slowapi.errors import RateLimitExceeded
 from app.core.scheduled_jobs import start_scheduler, shutdown_scheduler
 from app.core.rate_limit import limiter
 from app.services.audit_service import AuditService
+from app.services.ticket_service import TicketService
 import time
 
 
@@ -120,9 +122,13 @@ async def lifespan(app: FastAPI):
         skip_indexes=not settings.debug,
     )
     logger.info("Database initialized.")
+    pending_notify_task = asyncio.create_task(TicketService.run_pending_notify_loop())
     if settings.enable_scheduler:
         start_scheduler()
     yield
+    pending_notify_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await pending_notify_task
     client.close()
     if settings.enable_scheduler:
         shutdown_scheduler()

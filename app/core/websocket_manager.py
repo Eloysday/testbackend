@@ -1,8 +1,10 @@
 from fastapi import WebSocket
 from beanie import PydanticObjectId
 from collections import defaultdict
-from typing import Optional, Set
+from typing import Optional, Set, List
+import logging
 
+logger = logging.getLogger(__name__)
 
 # 运营端OPS权限
 # OPS_ROLES = {"ticket:list", "ticket:assign", "superuser"}
@@ -38,15 +40,20 @@ class ConnectionManager:
         room = self._rooms[str(tenant_id)]
         self._rooms[str(tenant_id)] = [c for c in room if c.ws is not ws]
 
-    async def _send(self, conns: list[_Conn], message: dict, room_key: str):
-        dead = []
-        for c in conns:
+    async def _send(self, connections: List[_Conn], message: dict, room_key: str):
+        if not connections:
+            return
+        dead_connections = []
+        for conn in connections:
             try:
-                await c.ws.send_json(message)
-            except Exception:
-                dead.append(c)
-        for c in dead:
-            self._rooms[room_key] = [x for x in self._rooms[room_key] if x is not c]
+                await conn.ws.send_json(message)
+            except Exception as e:
+                logger.error(f"发送失败 {room_key} -> {conn.user_id}: {e}")
+                dead_connections.append(conn)
+        if dead_connections:
+            self._rooms[room_key] = [
+                c for c in self._rooms[room_key] if c not in dead_connections
+            ]
 
     async def send_to_ws(
         self,
@@ -83,6 +90,13 @@ class ConnectionManager:
         key = str(tenant_id)
         targets = [c for c in self._rooms[key] if c.user_id == user_id]
         await self._send(targets, message, key)
+
+    def iter_connections(self) -> List[tuple[str, _Conn]]:
+        items: List[tuple[str, _Conn]] = []
+        for room_key, conns in self._rooms.items():
+            for conn in conns:
+                items.append((room_key, conn))
+        return items
 
 
 ticket_websocket_manager = ConnectionManager()
