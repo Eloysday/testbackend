@@ -124,6 +124,26 @@ class DataDirectCreate(BaseModel):
     tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
     duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
     computer_sn: Optional[str] = Field(None, description="主机号")
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传对象存储", example=True
+    )
+    upload_size_bytes: Optional[int] = Field(
+        None, description="上传大小(字节)", example=10485760
+    )
+    upload_started_at: Optional[datetime] = Field(
+        None,
+        description="开始上传时间。必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
+        example="2026-03-19T09:21:40.000Z",
+    )
+    upload_finished_at: Optional[datetime] = Field(
+        None,
+        description="完成上传时间。必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:41.000Z 或 2026-03-19T17:21:41+08:00",
+        example="2026-03-19T09:21:41.000Z",
+    )
+    upload_duration_seconds: Optional[float] = Field(
+        None, description="上传总耗时(秒)", example=12.34
+    )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
 
 
 class DataUpdate(BaseModel):
