@@ -267,14 +267,7 @@ class TicketService:
     async def _build_ticket_reads(docs: List[Ticket]) -> List[TicketRead]:
         items = [TicketRead.model_validate(doc) for doc in docs]
         await TicketService._populate_details(items)
-        TicketService._mask_processing_codes(items)
         return items
-
-    @staticmethod
-    def _mask_processing_codes(items: List[TicketRead]):
-        for item in items:
-            for log in item.stages:
-                log.processing_code = None
 
     @staticmethod
     async def _set_notify_state(
@@ -1169,8 +1162,6 @@ class TicketService:
             "action": action,
             "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
         }
-        for log in message["ticket"]["stages"]:
-            log["processing_code"] = None
 
         async def _broadcast_related(include_assignee: bool = False):
             await ticket_websocket_manager.broadcast_to_roles(
