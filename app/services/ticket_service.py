@@ -1,3 +1,4 @@
+import asyncio
 import random
 import string
 from datetime import datetime, timezone, timedelta
@@ -112,7 +113,6 @@ class TicketService:
             ],
         )
         await ticket.insert()
-        await TicketService._broadcast(ticket, "create_self_handling")
         return ticket
 
     @staticmethod
@@ -185,14 +185,14 @@ class TicketService:
             filt["reporter_id"] = reporter_id
         if assignee_id:
             filt["stages.assignee_id"] = assignee_id
-        if exclude_self_handling:
-            filt["status"] = {"$nin": ["sh_processing", "sh_resolved"]}
         if status_filter:
             filt["status"] = status_filter
+        elif exclude_self_handling:
+            filt["status"] = {"$nin": ["sh_processing", "sh_resolved"]}
         if kw.strip():
             filt["$or"] = [
                 {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
-                {"description": {"$regex": kw.strip(), "$options": "i"}},
+                {"stages.description": {"$regex": kw.strip(), "$options": "i"}},
             ]
         total = await Ticket.find(filt).count()
         docs = (
@@ -616,7 +616,6 @@ class TicketService:
             "completed_at": datetime.now(timezone.utc),
             "stages": ticket.stages + [log],
         })
-        await TicketService._broadcast(ticket, "self_resolve")
         return ticket
 
     @staticmethod
@@ -847,6 +846,7 @@ class TicketService:
     @staticmethod
     async def _broadcast(ticket: Ticket, action: str):
         read = TicketRead.model_validate(ticket)
+        await TicketService._populate_details([read])
         for log in read.stages:
             log.processing_code = None
         message = {
@@ -860,58 +860,23 @@ class TicketService:
             await ticket_websocket_manager.broadcast_to_roles(
                 ticket.tenant_id, message, OPS_ROLES
             )
-        elif action == "cancel":
-            # 取消 → 运营端 + 采集员（管理员取消时采集员需知晓）
+        elif action in ("cancel", "return", "assign", "accept", "verify_code", "complete"):
+            # 状态变更 → 运营端 + 采集员（上报人）
             await ticket_websocket_manager.broadcast_to_roles(
                 ticket.tenant_id, message, OPS_ROLES
             )
             await ticket_websocket_manager.broadcast_to_user(
                 ticket.tenant_id, message, str(ticket.reporter_id)
-            )
-        elif action == "return":
-            # 退回 → 运营端 + 采集员
-            await ticket_websocket_manager.broadcast_to_roles(
-                ticket.tenant_id, message, OPS_ROLES
-            )
-            await ticket_websocket_manager.broadcast_to_user(
-                ticket.tenant_id, message, str(ticket.reporter_id)
-            )
-        elif action == "assign":
-            # 分配 → 运营端 + 采集员；被分配督导若不在运营端则额外单推
-            assignee_id = TicketService._get_current_assignee(ticket)
-            await ticket_websocket_manager.broadcast_to_roles(
-                ticket.tenant_id, message, OPS_ROLES
-            )
-            await ticket_websocket_manager.broadcast_to_user(
-                ticket.tenant_id, message, str(ticket.reporter_id)
-            )
-            if assignee_id:
-                # 仅在督导不具有 OPS_ROLES 权限时才额外单推，避免重复
-                key = str(ticket.tenant_id)
-                assignee_in_ops = any(
-                    c.user_id == str(assignee_id) and c.roles & OPS_ROLES
-                    for c in ticket_websocket_manager._rooms[key]
-                )
-                if not assignee_in_ops:
-                    await ticket_websocket_manager.broadcast_to_user(
-                        ticket.tenant_id, message, str(assignee_id)
-                    )
-        elif action in ("accept", "verify_code", "complete"):
-            # 督导操作 → 采集员+ 运营端
-            await ticket_websocket_manager.broadcast_to_user(
-                ticket.tenant_id, message, str(ticket.reporter_id)
-            )
-            await ticket_websocket_manager.broadcast_to_roles(
-                ticket.tenant_id, message, OPS_ROLES
             )
         else:
-            # remark、create_self_handling 等 → 全量广播
+            # remark 等 → 全量广播
             await ticket_websocket_manager.broadcast(ticket.tenant_id, message)
 
     # ── 内部工具 ──
 
     @staticmethod
     async def _populate_details(items: List[TicketRead]):
+        # 1) 收集所有需要查询的 ID
         user_ids: set = set()
         category_ids: set = set()
         problem_ids: set = set()
@@ -919,35 +884,37 @@ class TicketService:
             user_ids.add(item.reporter_id)
             for log in item.stages:
                 user_ids.add(log.operator_id)
-                if log.category_id_main:
-                    category_ids.add(log.category_id_main)
-                if log.category_id_sub:
-                    category_ids.add(log.category_id_sub)
+                category_ids.discard(None)
+                category_ids.update(
+                    filter(None, [log.category_id_main, log.category_id_sub])
+                )
                 if log.problem_id:
                     problem_ids.add(log.problem_id)
         if not user_ids:
             return
-        users = await User.find({"_id": {"$in": list(user_ids)}}).to_list()
+
+        # 2) 并行批量查询
+        users, cats, probs = await asyncio.gather(
+            User.find({"_id": {"$in": list(user_ids)}}).to_list(),
+            DiagnosticCategory.find({"_id": {"$in": list(category_ids)}}).to_list(),
+            DiagnosticProblem.find({"_id": {"$in": list(problem_ids)}}).to_list(),
+        )
+
         nick_map = {u.id: u.nickname or u.email for u in users}
-        cat_map = {}
-        if category_ids:
-            cats = await DiagnosticCategory.find({"_id": {"$in": list(category_ids)}}).to_list()
-            cat_map = {c.id: c.name for c in cats}
-        prob_map = {}
-        if problem_ids:
-            probs = await DiagnosticProblem.find({"_id": {"$in": list(problem_ids)}}).to_list()
-            prob_map = {p.id: p for p in probs}
+        cat_map = {c.id: c.name for c in cats}
+        prob_map = {p.id: p for p in probs}
+
+        # 3) 回填
         for item in items:
             item.reporter_nickname = nick_map.get(item.reporter_id)
             for log in item.stages:
                 log.operator_nickname = nick_map.get(log.operator_id)
-                if log.category_id_main:
-                    log.category_name_main = cat_map.get(log.category_id_main)
-                if log.category_id_sub:
-                    log.category_name_sub = cat_map.get(log.category_id_sub)
-                if log.problem_id and log.problem_id in prob_map:
-                    log.problem_title = prob_map[log.problem_id].title
-                    log.problem_error_code = prob_map[log.problem_id].error_code
+                log.category_name_main = cat_map.get(log.category_id_main)
+                log.category_name_sub = cat_map.get(log.category_id_sub)
+                prob = prob_map.get(log.problem_id)
+                if prob:
+                    log.problem_title = prob.title
+                    log.problem_error_code = prob.error_code
 
     @staticmethod
     async def _get_or_404(

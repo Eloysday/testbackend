@@ -479,5 +479,5 @@ async def ticket_ws(
     try:
         while True:
             await ws.receive_text()
-    except WebSocketDisconnect:
+    except Exception:
         ticket_websocket_manager.disconnect(ws, tenant_id)
