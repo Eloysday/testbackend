@@ -1,6 +1,8 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, Path, Body, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, Path, Body, WebSocket, WebSocketDisconnect, status as http_status
 from beanie import PydanticObjectId
+import jwt as pyjwt
+from app.core.config import settings
 from app.schemas.ticket_schema import (
     TicketCreateSelfHandling,
     TicketCreateOnlineHelp,
@@ -35,7 +37,7 @@ router = APIRouter(prefix="/ticket", tags=["工单管理"])
 async def _has_permission(user: User, perm: str) -> bool:
     if user.is_superuser:
         return True
-    for role_code in user.roles:
+    for role_code in (user.roles or []):
         role = await Role.find_one(Role.code == role_code)
         if role and perm in role.permissions:
             return True
@@ -93,7 +95,7 @@ async def list_tickets(
 ):
     try:
         tid = tenant_id if user.is_superuser else user.tenant_id
-        can_view_all = await _has_permission(user, "ticket:list")
+        can_view_all = await _has_permission(user, "ticket:backend")
         reporter_id = None if can_view_all else user.id
         result = await TicketService.list_tickets(
             tenant_id=tid,
@@ -168,7 +170,7 @@ async def today_stats(
 ):
     try:
         tid = tenant_id if user.is_superuser else user.tenant_id
-        can_view_all = await _has_permission(user, "ticket:list")
+        can_view_all = await _has_permission(user, "ticket:backend")
         reporter_id = None if can_view_all else user.id
         result = await TicketService.today_stats(
             tenant_id=tid, reporter_id=reporter_id
@@ -182,7 +184,7 @@ async def today_stats(
     "/dashboard-stats",
     summary="工单系统仪表盘",
     response_model=ResponseModel[TicketDashboardStats],
-    dependencies=[Depends(require_permissions("ticket:list"))],
+    dependencies=[Depends(require_permissions("ticket:backend"))],
 )
 async def dashboard_stats(
     tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
@@ -200,7 +202,7 @@ async def dashboard_stats(
     "/top-helpers",
     summary="近一周/近一月求助人员排行Top-5",
     response_model=ResponseModel[TopHelpersResponse],
-    dependencies=[Depends(require_permissions("ticket:list"))],
+    dependencies=[Depends(require_permissions("ticket:backend"))],
 )
 async def top_helpers(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -220,7 +222,7 @@ async def top_helpers(
     "/category-distribution",
     summary="问题类型占比统计",
     response_model=ResponseModel[CategoryDistributionResponse],
-    dependencies=[Depends(require_permissions("ticket:list"))],
+    dependencies=[Depends(require_permissions("ticket:backend"))],
 )
 async def category_distribution(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -240,7 +242,7 @@ async def category_distribution(
     "/trend",
     summary="工单趋势分析",
     response_model=ResponseModel[TicketTrendResponse],
-    dependencies=[Depends(require_permissions("ticket:list"))],
+    dependencies=[Depends(require_permissions("ticket:backend"))],
 )
 async def ticket_trend(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -271,9 +273,11 @@ async def get_ticket(
             return ResponseModel.err("工单未找到")
         if not user.is_superuser and ticket.tenant_id != user.tenant_id:
             return ResponseModel.err("工单未找到")
-        can_view_all = await _has_permission(user, "ticket:list")
+        can_view_all = await _has_permission(user, "ticket:backend")
         if not can_view_all and ticket.reporter_id != user.id:
-            return ResponseModel.err("无权查看此工单", code=403)
+            assignee = TicketService._get_current_assignee(ticket)
+            if assignee != user.id:
+                return ResponseModel.err("无权查看此工单", code=403)
         read = TicketRead.model_validate(ticket)
         await TicketService._populate_details([read])
         if not can_view_all:
@@ -462,20 +466,42 @@ async def delete_ticket(
 async def ticket_ws(
     ws: WebSocket,
     tenant_id: PydanticObjectId,
-    user_id: Optional[PydanticObjectId] = Query(None, description="当前用户id"),
+    token: str = Query(..., description="JWT access token"),
 ):
+    # 1) 验证 JWT
+    try:
+        payload = pyjwt.decode(
+            token, settings.jwt_secret, algorithms=[settings.jwt_algorithm],
+            audience=["fastapi-users:auth"],
+        )
+        user_id_str = payload.get("sub")
+        if not user_id_str:
+            raise ValueError("missing sub")
+    except Exception:
+        await ws.accept()
+        await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
+        return
+
+    # 2) 查库确认用户有效且属于该租户
+    user = await User.get(PydanticObjectId(user_id_str))
+    if not user or not user.is_active or (
+        not user.is_superuser and user.tenant_id != tenant_id
+    ):
+        await ws.accept()
+        await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
+        return
+
+    # 3) 收集角色权限
     roles: set = set()
-    if user_id:
-        user = await User.get(user_id)
-        if user:
-            if user.is_superuser:
-                roles = {"superuser"}
-            else:
-                for role_code in (user.roles or []):
-                    role = await Role.find_one(Role.code == role_code)
-                    if role:
-                        roles.update(role.permissions)
-    await ticket_websocket_manager.connect(ws, tenant_id, str(user_id) if user_id else "", roles)
+    if user.is_superuser:
+        roles = {"superuser"}
+    else:
+        for role_code in (user.roles or []):
+            role = await Role.find_one(Role.code == role_code)
+            if role:
+                roles.update(role.permissions)
+
+    await ticket_websocket_manager.connect(ws, tenant_id, str(user.id), roles)
     try:
         while True:
             await ws.receive_text()

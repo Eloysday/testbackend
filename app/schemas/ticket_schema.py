@@ -168,16 +168,23 @@ class TopHelpersResponse(BaseModel):
     items: List[TopHelperItem] = Field(default_factory=list, description="Top求助人列表")
 
 
-class CategoryDistributionItem(BaseModel):
+class CategoryDistributionChildItem(BaseModel):
     category_id: PydanticObjectId = Field(..., description="分类id")
     category_name: str = Field(..., description="分类名称")
     count: int = Field(0, description="工单数")
     percentage: float = Field(0, description="占比(%)")
 
 
+class CategoryDistributionItem(BaseModel):
+    category_id: PydanticObjectId = Field(..., description="父分类id")
+    category_name: str = Field(..., description="父分类名称")
+    count: int = Field(0, description="工单数")
+    percentage: float = Field(0, description="占比(%)")
+    children: List[CategoryDistributionChildItem] = Field(default_factory=list, description="子分类列表")
+
+
 class CategoryDistributionResponse(BaseModel):
     main_categories: List[CategoryDistributionItem] = Field(default_factory=list, description="主分类占比")
-    sub_categories: List[CategoryDistributionItem] = Field(default_factory=list, description="子分类占比")
 
 
 class TicketTrendSeries(BaseModel):

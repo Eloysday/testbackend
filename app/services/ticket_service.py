@@ -24,6 +24,7 @@ from app.schemas.ticket_schema import (
     TopHelperItem,
     TopHelperCategoryCount,
     TopHelpersResponse,
+    CategoryDistributionChildItem,
     CategoryDistributionItem,
     CategoryDistributionResponse,
     TicketTrendSeries,
@@ -38,7 +39,9 @@ from zoneinfo import ZoneInfo
 
 
 def _generate_ticket_no() -> str:
-    return "TK" + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")[:18]
+    beijing = datetime.now(ZoneInfo("Asia/Shanghai"))
+    rand4 = "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
+    return "TK" + beijing.strftime("%Y%m%d%H%M%S") + rand4
 
 
 def _generate_processing_code() -> str:
@@ -517,30 +520,57 @@ class TicketService:
 
         all_cat_ids = set(main_counter.keys()) | set(sub_counter.keys())
         cat_map = {}
+        parent_map = {}
         if all_cat_ids:
             cats = await DiagnosticCategory.find({"_id": {"$in": list(all_cat_ids)}}).to_list()
+            missing_parent_ids = {
+                c.parent_id for c in cats
+                if c.parent_id and c.parent_id not in all_cat_ids
+            }
+            if missing_parent_ids:
+                cats.extend(
+                    await DiagnosticCategory.find({"_id": {"$in": list(missing_parent_ids)}}).to_list()
+                )
             cat_map = {c.id: c.name for c in cats}
+            parent_map = {c.id: c.parent_id for c in cats}
 
-        def _build_items(counter: dict) -> List[CategoryDistributionItem]:
-            total = sum(counter.values())
-            if total == 0:
-                return []
-            return sorted(
-                [
-                    CategoryDistributionItem(
-                        category_id=cid,
-                        category_name=cat_map.get(cid, "未知"),
-                        count=cnt,
-                        percentage=round(cnt / total * 100, 1),
-                    )
-                    for cid, cnt in counter.items()
-                ],
-                key=lambda x: -x.count,
+        total_sub = sum(sub_counter.values())
+        children_map: dict = {}
+        for cid, cnt in sub_counter.items():
+            parent_id = parent_map.get(cid)
+            if not parent_id:
+                continue
+            children_map.setdefault(parent_id, []).append(
+                CategoryDistributionChildItem(
+                    category_id=cid,
+                    category_name=cat_map.get(cid, "未知"),
+                    count=cnt,
+                    percentage=round(cnt / total_sub * 100, 1) if total_sub else 0,
+                )
             )
 
+        main_ids = set(main_counter.keys()) | set(children_map.keys())
+        parent_counts = {
+            cid: main_counter.get(cid, sum(child.count for child in children_map.get(cid, [])))
+            for cid in main_ids
+        }
+        total_main = sum(parent_counts.values())
+        items = sorted(
+            [
+                CategoryDistributionItem(
+                    category_id=cid,
+                    category_name=cat_map.get(cid, "未知"),
+                    count=cnt,
+                    percentage=round(cnt / total_main * 100, 1) if total_main else 0,
+                    children=sorted(children_map.get(cid, []), key=lambda x: -x.count),
+                )
+                for cid, cnt in parent_counts.items()
+            ],
+            key=lambda x: -x.count,
+        )
+
         return CategoryDistributionResponse(
-            main_categories=_build_items(main_counter),
-            sub_categories=_build_items(sub_counter),
+            main_categories=items,
         )
 
     @staticmethod
@@ -659,7 +689,7 @@ class TicketService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"当前状态 {ticket.status} 不可分配",
             )
-        assignee = await User.find_one({"email": data.assignee_email})
+        assignee = await User.find_one({"email": data.assignee_email, "tenant_id": tenant_id})
         if not assignee:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -836,6 +866,12 @@ class TicketService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="终态工单不可添加备注",
             )
+        assignee = TicketService._get_current_assignee(ticket)
+        if ticket.reporter_id != operator_id and assignee != operator_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="仅上报人或当前处理人可添加备注",
+            )
         log = _make_log("remark", operator_id, remark=data.remark)
         await ticket.set({"stages": ticket.stages + [log]})
         await TicketService._broadcast(ticket, "remark")
@@ -854,23 +890,44 @@ class TicketService:
             "action": action,
             "ticket": read.model_dump(mode="json"),
         }
-        OPS_ROLES = {"ticket:list", "ticket:assign", "superuser"}
-        if action in ("create_online_help", "escalate"):
-            # 新工单事件 → 仅推给运营端
+        BACKEND_PERMS = {"ticket:backend", "superuser"}
+        NOTIFY_PERMS = {"ticket:new_notify", "superuser"}
+
+        async def _broadcast_related(include_assignee: bool = False):
+            # 后台列表同步
             await ticket_websocket_manager.broadcast_to_roles(
-                ticket.tenant_id, message, OPS_ROLES
+                ticket.tenant_id, message, BACKEND_PERMS
             )
-        elif action in ("cancel", "return", "assign", "accept", "verify_code", "complete"):
-            # 状态变更 → 运营端 + 采集员（上报人）
-            await ticket_websocket_manager.broadcast_to_roles(
-                ticket.tenant_id, message, OPS_ROLES
-            )
+            # 上报人
             await ticket_websocket_manager.broadcast_to_user(
                 ticket.tenant_id, message, str(ticket.reporter_id)
             )
+            # 当前处理人
+            if include_assignee:
+                assignee_id = TicketService._get_current_assignee(ticket)
+                if assignee_id and assignee_id != ticket.reporter_id:
+                    await ticket_websocket_manager.broadcast_to_user(
+                        ticket.tenant_id, message, str(assignee_id)
+                    )
+
+        if action in ("create_online_help", "escalate"):
+            # 新工单 → 后台列表同步 + 新工单提醒
+            await ticket_websocket_manager.broadcast_to_roles(
+                ticket.tenant_id, message, BACKEND_PERMS
+            )
+            notify_msg = {**message, "event": "ticket_new_notify"}
+            await ticket_websocket_manager.broadcast_to_roles(
+                ticket.tenant_id, notify_msg, NOTIFY_PERMS
+            )
+        elif action == "assign":
+            # 分配 → 后台同步 + 上报人 + 被分配人
+            await _broadcast_related(include_assignee=True)
+        elif action in ("cancel", "return", "accept", "verify_code", "complete", "remark"):
+            # 状态/备注变更 → 后台同步 + 上报人 + 当前处理人
+            await _broadcast_related(include_assignee=True)
         else:
-            # remark 等 → 全量广播
-            await ticket_websocket_manager.broadcast(ticket.tenant_id, message)
+            # 兜底仅通知相关人员
+            await _broadcast_related(include_assignee=True)
 
     # ── 内部工具 ──
 
