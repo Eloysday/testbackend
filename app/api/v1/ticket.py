@@ -399,7 +399,7 @@ async def return_ticket(
 async def cancel_ticket(
     ticket_id: PydanticObjectId,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
-    data: TicketCancelRequest = Body(...),
+    data: Optional[TicketCancelRequest] = Body(None),
     user: User = Depends(current_active_user),
 ):
     is_admin = await _has_permission(user, "ticket:cancel")
@@ -408,7 +408,7 @@ async def cancel_ticket(
         user.id,
         tenant_id,
         is_admin,
-        data,
+        data or TicketCancelRequest(),
     )
     await TicketService.clear_unread_new_notify(tenant_id, user.id)
     return ResponseModel(data=ticket)
