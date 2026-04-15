@@ -276,21 +276,42 @@ async def list_today_tasks_by_user(
 @router.get(
     "/history_tasks_by_user",
     summary="历史排期(按账户)",
-    description="按账户查询指定日期历史排期。权限要求：`subtask:read`",
+    description="按账户查询指定日期或日期区间历史排期。权限要求：`subtask:read`",
     response_model=ResponseModel[list[TaskWithDetails]],
 )
 async def list_history_tasks_by_user(
-    target_date: date = Query(..., description="指定日期", example="2026-01-22"),
+    target_date: Optional[date] = Query(
+        None, description="指定日期（兼容旧参数）", example="2026-01-22"
+    ),
+    start_date: Optional[date] = Query(
+        None, description="开始日期（北京时间）", example="2026-01-22"
+    ),
+    end_date: Optional[date] = Query(
+        None, description="结束日期（北京时间，包含当天）", example="2026-01-24"
+    ),
     task_type: str = Query(None, description="任务类型", example="PRO"),
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:read")),
 ):
     try:
+        if start_date is not None or end_date is not None:
+            range_start_date = start_date or end_date
+            range_end_date = end_date or start_date
+        elif target_date is not None:
+            range_start_date = target_date
+            range_end_date = target_date
+        else:
+            raise HTTPException(status_code=400, detail="未指定查询日期")
+
+        if range_start_date > range_end_date:
+            raise HTTPException(status_code=400, detail="开始日期不能晚于结束日期")
+
         data = await SubTaskService.list_history_tasks_by_user(
             tenant_id=tenant_id,
             email=user.email,
-            target_date=target_date,
+            start_date=range_start_date,
+            end_date=range_end_date,
             task_type=task_type,
             include_tag_detail=include_tag_detail,
         )
