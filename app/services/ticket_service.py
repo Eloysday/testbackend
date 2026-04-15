@@ -1193,7 +1193,7 @@ class TicketService:
             "action": action,
             "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
         }
-        if action in ("cancel", "return"):  # 限制只有 cancel 和 return 触发新工单提醒
+        if action in ("create_online_help", "escalate", "cancel", "return"):
             await TicketService._broadcast_related(ticket, message, include_assignee=True)
             notify_msg = {**message, "event": "ticket_new_notify"}
             notify_user_ids = await TicketService._get_new_notify_user_ids(ticket.tenant_id)
