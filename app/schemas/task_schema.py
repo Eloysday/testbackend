@@ -120,6 +120,18 @@ class TaskRead(BaseModel):
     current_evaluate_pass_data_duration: int = Field(
         default=0, description="最终评估通过的数据时长(秒)", example="1000"
     )
+    current_urdf_acone_pass_data_count: int = Field(
+        default=0, description="URDF Acone通过的数据条数", example="1000"
+    )
+    current_urdf_realman_pass_data_count: int = Field(
+        default=0, description="URDF Realman通过的数据条数", example="1000"
+    )
+    current_urdf_galaxea_pass_data_count: int = Field(
+        default=0, description="URDF Galaxea通过的数据条数", example="1000"
+    )
+    current_urdf_franka_pass_data_count: int = Field(
+        default=0, description="URDF Franka通过的数据条数", example="1000"
+    )
     current_upload_tos_count: int = Field(
         default=0, description="已上传TOS的数据条数", example="1000"
     )
@@ -196,6 +208,18 @@ class TaskTinyOut(BaseModel):
     )
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数", example="1000"
+    )
+    current_urdf_acone_pass_data_count: int = Field(
+        default=0, description="URDF Acone通过的数据条数", example="1000"
+    )
+    current_urdf_realman_pass_data_count: int = Field(
+        default=0, description="URDF Realman通过的数据条数", example="1000"
+    )
+    current_urdf_galaxea_pass_data_count: int = Field(
+        default=0, description="URDF Galaxea通过的数据条数", example="1000"
+    )
+    current_urdf_franka_pass_data_count: int = Field(
+        default=0, description="URDF Franka通过的数据条数", example="1000"
     )
     current_upload_tos_count: int = Field(
         default=0, description="已上传TOS的数据条数", example="1000"

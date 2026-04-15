@@ -14,6 +14,10 @@ EMPTY_STATS: Dict[str, int] = {
     "current_offline_pass_data_duration": 0,
     "current_evaluate_pass_data_count": 0,
     "current_evaluate_pass_data_duration": 0,
+    "current_urdf_acone_pass_data_count": 0,
+    "current_urdf_realman_pass_data_count": 0,
+    "current_urdf_galaxea_pass_data_count": 0,
+    "current_urdf_franka_pass_data_count": 0,
     "current_upload_tos_count": 0,
 }
 
@@ -91,6 +95,18 @@ class DataStatsService:
                                 0,
                             ]
                         }
+                    },
+                    "current_urdf_acone_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_acone", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_realman_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_realman", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_galaxea_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_galaxea", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_franka_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_franka", "PASS"]}, 1, 0]}
                     },
                     "current_upload_tos_count": {
                         "$sum": {"$cond": [{"$eq": ["$upload_tos", True]}, 1, 0]}
@@ -175,6 +191,18 @@ class DataStatsService:
                                 0,
                             ]
                         }
+                    },
+                    "current_urdf_acone_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_acone", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_realman_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_realman", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_galaxea_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_galaxea", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_franka_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_franka", "PASS"]}, 1, 0]}
                     },
                     "current_upload_tos_count": {
                         "$sum": {"$cond": [{"$eq": ["$upload_tos", True]}, 1, 0]}
