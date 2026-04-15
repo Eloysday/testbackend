@@ -114,6 +114,20 @@ class TicketCancelRequest(BaseModel):
     remark: Optional[str] = Field(None, description="取消原因")
 
 
+class DiagnosticUsageCheckItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    key: str = Field(..., description="检查项键")
+    label: str = Field(..., description="检查项名称")
+    passed: bool = Field(..., alias="pass", description="检查是否通过")
+    detail: Optional[str] = Field(None, description="检查详情")
+
+
+class DiagnosticUsageRequest(BaseModel):
+    workstation_on: Optional[str] = Field(None, description="工位")
+    checks: List[DiagnosticUsageCheckItem] = Field(default_factory=list, description="诊断检查结果")
+
+
 # ── Ticket Read ──
 
 class TicketListResponse(BaseModel):

@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional, List
 from beanie import Document, PydanticObjectId
+from pymongo import IndexModel, ASCENDING, DESCENDING
 from pydantic import BaseModel, Field
 
 
@@ -42,3 +43,27 @@ class DiagnosticProblem(Document):
     class Settings:
         name = "diagnostic_problem"
         indexes = ["tenant_id", "category_id"]
+
+
+class DiagnosticUsageCheck(BaseModel):
+    key: str = Field(..., description="检查项键")
+    label: str = Field(..., description="检查项名称")
+    passed: bool = Field(..., description="检查是否通过")
+    detail: Optional[str] = Field(None, description="检查详情")
+
+
+class DiagnosticUsageRecord(Document):
+    tenant_id: PydanticObjectId = Field(..., description="归属组织id")
+    user_id: PydanticObjectId = Field(..., description="使用人id")
+    workstation_on: Optional[str] = Field(None, description="工位")
+    used_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="使用时间")
+    checks: List[DiagnosticUsageCheck] = Field(default_factory=list, description="诊断检查结果")
+
+    class Settings:
+        name = "diagnostic_usage_record"
+        indexes = [
+            "tenant_id",
+            "user_id",
+            IndexModel([("tenant_id", ASCENDING), ("used_at", DESCENDING)]),
+            IndexModel([("tenant_id", ASCENDING), ("user_id", ASCENDING), ("used_at", DESCENDING)]),
+        ]

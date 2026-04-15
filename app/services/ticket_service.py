@@ -7,6 +7,7 @@ from typing import Optional, List
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 from app.models.ticket import Ticket, TicketLog
+from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem, DiagnosticUsageRecord, DiagnosticUsageCheck
 from app.schemas.ticket_schema import (
     TicketCreateSelfHandling,
     TicketCreateOnlineHelp,
@@ -30,12 +31,12 @@ from app.schemas.ticket_schema import (
     CategoryDistributionResponse,
     TicketTrendSeries,
     TicketTrendResponse,
+    DiagnosticUsageRequest,
     TERMINAL_STATUSES,
 )
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
 from app.models.role import Role
-from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem
 from app.models.ticket_notify_state import TicketNotifyState
 from zoneinfo import ZoneInfo
 
@@ -522,9 +523,18 @@ class TicketService:
 
         tickets = await Ticket.find(filt).to_list()
 
+        usage_filter: dict = {
+            "used_at": {"$gte": today_start_utc},
+        }
+        if tenant_id:
+            usage_filter["tenant_id"] = tenant_id
+        if reporter_id:
+            usage_filter["user_id"] = reporter_id
+
+        diagnostic_used = await DiagnosticUsageRecord.find(usage_filter).count()
+
         total_seconds = 0
         self_handling = 0
-        diagnostic_used = 0
         escalated = 0
         direct_help = 0
 
@@ -550,10 +560,6 @@ class TicketService:
                 if log.from_status == "sh_processing" and log.to_status == "pending":
                     escalated += 1
                     break
-
-            # 智能诊断使用（通过 diagnostic_used 动作记录）
-            if any(log.action == "diagnostic_used" for log in t.stages):
-                diagnostic_used += 1
 
         online_help = escalated + direct_help
 
@@ -1157,24 +1163,26 @@ class TicketService:
 
     @staticmethod
     async def record_diagnostic_used(
-        ticket_id: PydanticObjectId,
         tenant_id: PydanticObjectId,
         operator_id: PydanticObjectId,
-    ) -> Ticket:
-        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
-        # Check if diagnostic is already recorded to avoid duplicates
-        if any(log.action == "diagnostic_used" for log in ticket.stages):
-            return ticket
-        log = _make_log(
-            "diagnostic_used", operator_id,
-            from_status=ticket.status, to_status=ticket.status,
-            remark="智能诊断使用记录",
+        data: DiagnosticUsageRequest,
+    ) -> bool:
+        record = DiagnosticUsageRecord(
+            tenant_id=tenant_id,
+            user_id=operator_id,
+            workstation_on=data.workstation_on,
+            checks=[
+                DiagnosticUsageCheck(
+                    key=item.key,
+                    label=item.label,
+                    passed=item.passed,
+                    detail=item.detail,
+                )
+                for item in data.checks
+            ],
         )
-        await ticket.set({
-            "stages": ticket.stages + [log],
-        })
-        await TicketService._broadcast(ticket, "remark")
-        return ticket
+        await record.insert()
+        return True
 
     # ── 广播 ──
 

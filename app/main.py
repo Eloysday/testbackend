@@ -26,7 +26,7 @@ from app.models.tag import Tag
 from app.models.team import Team
 from app.models.task_dispatch_binding import TaskDispatchBinding
 from app.models.audit_log import AuditLog
-from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem
+from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem, DiagnosticUsageRecord
 from app.models.ticket import Ticket
 from app.models.ticket_notify_state import TicketNotifyState
 from app.api.v1 import (
@@ -116,6 +116,7 @@ async def lifespan(app: FastAPI):
             AuditLog,
             DiagnosticCategory,
             DiagnosticProblem,
+            DiagnosticUsageRecord,
             Ticket,
             TicketNotifyState,
         ],

@@ -22,6 +22,7 @@ from app.schemas.ticket_schema import (
     TopHelpersResponse,
     CategoryDistributionResponse,
     TicketTrendResponse,
+    DiagnosticUsageRequest,
 )
 from app.schemas.response import ResponseModel
 from app.services.ticket_service import TicketService
@@ -432,16 +433,16 @@ async def add_remark(
 
 
 @router.post(
-    "/{ticket_id}/diagnostic-used",
+    "/diagnostic-used",
     summary="记录智能诊断使用",
     response_model=ResponseModel[bool],
 )
 async def record_diagnostic_used(
-    ticket_id: PydanticObjectId = Path(..., description="工单id"),
+    data: DiagnosticUsageRequest = Body(...),
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.record_diagnostic_used(ticket_id, user.tenant_id, user.id)
+        await TicketService.record_diagnostic_used(user.tenant_id, user.id, data)
         return ResponseModel.ok(True)
     except Exception as e:
         return ResponseModel.err(str(e))
