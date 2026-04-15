@@ -42,20 +42,26 @@ class TaskService:
     TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE = "video/mp4"
 
     @staticmethod
-    def _build_assigned_supervisors(
-        emails: List[str], assigned_supervisor_names: List[str]
-    ) -> Optional[List[dict[str, str]]]:
+    async def _get_supervisor_map(emails: List[str]) -> dict[str, User]:
         if not emails:
-            return None
-        return [
-            {
-                "email": email,
-                "name": assigned_supervisor_names[idx]
-                if idx < len(assigned_supervisor_names)
-                else email,
-            }
-            for idx, email in enumerate(emails)
-        ]
+            return {}
+        leaders = await User.find({"email": {"$in": list(set(emails))}}).to_list()
+        return {u.email: u for u in leaders}
+
+    @staticmethod
+    def _build_assigned_supervisor_payloads(
+        emails: List[str], supervisor_map: dict[str, User]
+    ) -> tuple[Optional[List[str]], Optional[List[dict[str, str]]]]:
+        if not emails:
+            return None, None
+        names: List[str] = []
+        supervisors: List[dict[str, str]] = []
+        for email in emails:
+            user = supervisor_map.get(email)
+            name = (user.nickname or email) if user else email
+            names.append(name)
+            supervisors.append({"email": email, "name": name})
+        return names, supervisors
 
     @staticmethod
     async def _resolve_supervisor_emails(emails: List[str]) -> List[str]:
@@ -284,15 +290,11 @@ class TaskService:
 
         task_data = task.model_dump(exclude_none=True)
         emails = task_data.get("assigned_supervisor_emails") or []
-        assigned_supervisor_names = []
-        if emails:
-            leaders = await User.find({"email": {"$in": emails}}).to_list()
-            leader_map = {u.email: u for u in leaders}
-            for em in emails:
-                u = leader_map.get(em)
-                assigned_supervisor_names.append(u.nickname or em if u else em)
-        assigned_supervisors = TaskService._build_assigned_supervisors(
-            emails, assigned_supervisor_names
+        supervisor_map = await TaskService._get_supervisor_map(emails)
+        assigned_supervisor_names, assigned_supervisors = (
+            TaskService._build_assigned_supervisor_payloads(
+                emails, supervisor_map
+            )
         )
         task_data.update(task_stats)
         task_data["status"] = TaskService._task_status(
@@ -407,15 +409,11 @@ class TaskService:
         task_data["status"] = task_status
         task_data.update(task_stats)
         emails = task_data.get("assigned_supervisor_emails") or []
-        assigned_supervisor_names = []
-        if emails:
-            leaders = await User.find({"email": {"$in": emails}}).to_list()
-            leader_map = {u.email: u for u in leaders}
-            for em in emails:
-                u = leader_map.get(em)
-                assigned_supervisor_names.append(u.nickname or em if u else em)
-        assigned_supervisors = TaskService._build_assigned_supervisors(
-            emails, assigned_supervisor_names
+        supervisor_map = await TaskService._get_supervisor_map(emails)
+        assigned_supervisor_names, assigned_supervisors = (
+            TaskService._build_assigned_supervisor_payloads(
+                emails, supervisor_map
+            )
         )
         return TaskRead(
             **task_data,
@@ -626,10 +624,6 @@ class TaskService:
                 doc.get("video_id"),
                 public_base_url=public_base_url,
             )
-            doc["assigned_supervisors"] = TaskService._build_assigned_supervisors(
-                doc.get("assigned_supervisor_emails") or [],
-                doc.get("assigned_supervisor_names") or [],
-            )
             if complete is True and doc["current_pass_data_count"] < doc["data_count"]:
                 continue
             if (
@@ -641,6 +635,23 @@ class TaskService:
 
         total = len(enriched_docs)
         paginated_docs_data = enriched_docs[size * (current - 1) : size * current]
+        all_supervisor_emails = list(
+            {
+                email
+                for doc in paginated_docs_data
+                for email in (doc.get("assigned_supervisor_emails") or [])
+            }
+        )
+        supervisor_map = await TaskService._get_supervisor_map(all_supervisor_emails)
+        for doc in paginated_docs_data:
+            assigned_supervisor_names, assigned_supervisors = (
+                TaskService._build_assigned_supervisor_payloads(
+                    doc.get("assigned_supervisor_emails") or [],
+                    supervisor_map,
+                )
+            )
+            doc["assigned_supervisor_names"] = assigned_supervisor_names
+            doc["assigned_supervisors"] = assigned_supervisors
 
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
