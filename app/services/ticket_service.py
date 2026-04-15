@@ -1193,45 +1193,10 @@ class TicketService:
             "action": action,
             "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
         }
+        include_assignee = action not in ("create", "create_online_help")
+        await _broadcast_related(include_assignee=include_assignee)
 
-        async def _broadcast_related(include_assignee: bool = False):
-            await ticket_websocket_manager.broadcast_to_roles(
-                ticket.tenant_id, message, BACKEND_PERMS
-            )
-            await ticket_websocket_manager.broadcast_to_user(
-                ticket.tenant_id, message, str(ticket.reporter_id)
-            )
-            if include_assignee:
-                assignee_id = TicketService._get_current_assignee(ticket)
-                if assignee_id:
-                    await ticket_websocket_manager.broadcast_to_user(
-                        ticket.tenant_id, message, str(assignee_id)
-                    )
-                    assignee = await User.get(assignee_id)
-                    if assignee and assignee.is_active:
-                        permissions = await TicketService.get_user_permissions(assignee)
-                        if not TicketService.has_backend_permission(permissions):
-                            pending_count = await TicketService._count_pending_notify(
-                                ticket.tenant_id, assignee_id
-                            )
-                            await TicketService._update_pending_notify_state(
-                                ticket.tenant_id, assignee_id, pending_count
-                            )
-                            pending_msg = {
-                                "event": "ticket_pending_notify",
-                                "action": action,
-                                "ticket": message["ticket"],
-                                "pending_count": pending_count
-                            }
-                            await ticket_websocket_manager.broadcast_to_user(
-                                ticket.tenant_id, pending_msg, str(assignee_id)
-                            )
-
-        if action in ("create_online_help", "escalate"):
-            # 新工单 → 后台列表同步 + 新工单提醒
-            await ticket_websocket_manager.broadcast_to_roles(
-                ticket.tenant_id, message, BACKEND_PERMS
-            )
+        if action in ("cancel", "return"):  # 限制只有 cancel 和 return 触发新工单提醒
             notify_msg = {**message, "event": "ticket_new_notify"}
             notify_user_ids = await TicketService._get_new_notify_user_ids(ticket.tenant_id)
             if notify_user_ids:
@@ -1251,25 +1216,30 @@ class TicketService:
         elif action == "assign":
             # 分配 → 后台同步 + 上报人 + 被分配人
             await _broadcast_related(include_assignee=True)
+            assignee_id = TicketService._get_current_assignee(ticket)
+            if assignee_id and ticket.status == "pending":
+                assignee = await User.get(assignee_id)
+                if assignee and assignee.is_active:
+                    permissions = await TicketService.get_user_permissions(assignee)
+                    if not TicketService.has_backend_permission(permissions):
+                        pending_count = await TicketService._count_pending_notify(
+                            ticket.tenant_id, assignee_id
+                        )
+                        await TicketService._update_pending_notify_state(
+                            ticket.tenant_id, assignee_id, pending_count
+                        )
+                        pending_msg = {
+                            "event": "ticket_pending_notify",
+                            "action": action,
+                            "ticket": message["ticket"],
+                            "pending_count": pending_count
+                        }
+                        await ticket_websocket_manager.broadcast_to_user(
+                            ticket.tenant_id, pending_msg, str(assignee_id)
+                        )
         elif action in ("cancel", "return", "accept", "verify_code", "complete", "remark"):
-            # 状态/备注变更 → 后台同步 + 上报人 + 当前处理人 + 新工单提醒
+            # 状态/备注变更 → 后台同步 + 上报人 + 当前处理人
             await _broadcast_related(include_assignee=True)
-            notify_msg = {**message, "event": "ticket_new_notify"}
-            notify_user_ids = await TicketService._get_new_notify_user_ids(ticket.tenant_id)
-            if notify_user_ids:
-                for user_id in notify_user_ids:
-                    user = await User.get(user_id)
-                    if user and user.is_active:
-                        permissions = await TicketService.get_user_permissions(user)
-                        if TicketService.has_backend_permission(permissions):
-                            unread_count = await TicketService._count_unread_new_notify(
-                                ticket.tenant_id, user_id
-                            )
-                            await ticket_websocket_manager.broadcast_to_user(
-                                ticket.tenant_id,
-                                {**notify_msg, "unread_count": unread_count},
-                                str(user_id),
-                            )
         else:
             # 兜底仅通知相关人员
             await _broadcast_related()
