@@ -742,16 +742,18 @@ class SubTaskService:
             exclude_closed=True,
         )
 
-    # 根据账户查询指定日期历史排期
+    # 根据账户查询指定日期区间历史排期（按北京时间日期换算到 UTC 范围）
     @staticmethod
     async def list_history_tasks_by_user(
         tenant_id: PydanticObjectId,
         email: str,
-        target_date: date,
+        start_date: date,
+        end_date: date,
         task_type: Optional[str] = None,
         include_tag_detail: bool = False,
     ) -> list[TaskWithDetails]:
-        start, end = date_to_utc_range(target_date)
+        start, _ = date_to_utc_range(start_date)
+        _, end = date_to_utc_range(end_date)
         return await SubTaskService._list_tasks_by_user_in_range(
             tenant_id=tenant_id,
             email=email,
