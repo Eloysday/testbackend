@@ -234,10 +234,10 @@ class TicketService:
         docs = await Ticket.find(
             {
                 "tenant_id": tenant_id,
-                "status": {"$in": ["assigned", "accepted", "in_progress"]},
+                "status": {"$in": ["assigned", "accepted", "in_progress", "completed"]},
                 "stages.assignee_id": user_id,
             }
-        ).sort([("created_at", -1)]).to_list()
+        ).sort([("completed_at", -1), ("created_at", -1)]).to_list()
         docs = [
             doc for doc in docs if TicketService._get_current_assignee(doc) == user_id
         ]
