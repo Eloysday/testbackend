@@ -1193,10 +1193,8 @@ class TicketService:
             "action": action,
             "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
         }
-        include_assignee = action not in ("create", "create_online_help")
-        await TicketService._broadcast_related(ticket, message, include_assignee=include_assignee)
-
         if action in ("cancel", "return"):  # 限制只有 cancel 和 return 触发新工单提醒
+            await TicketService._broadcast_related(ticket, message, include_assignee=True)
             notify_msg = {**message, "event": "ticket_new_notify"}
             notify_user_ids = await TicketService._get_new_notify_user_ids(ticket.tenant_id)
             if notify_user_ids:
@@ -1217,7 +1215,7 @@ class TicketService:
             # 分配 → 后台同步 + 上报人 + 被分配人
             await TicketService._broadcast_related(ticket, message, include_assignee=True)
             assignee_id = TicketService._get_current_assignee(ticket)
-            if assignee_id and ticket.status == "pending":
+            if assignee_id:
                 assignee = await User.get(assignee_id)
                 if assignee and assignee.is_active:
                     permissions = await TicketService.get_user_permissions(assignee)
@@ -1242,7 +1240,8 @@ class TicketService:
             await TicketService._broadcast_related(ticket, message, include_assignee=True)
         else:
             # 兜底仅通知相关人员
-            await TicketService._broadcast_related(ticket, message)
+            include_assignee = action not in ("create", "create_online_help")
+            await TicketService._broadcast_related(ticket, message, include_assignee=include_assignee)
 
     @staticmethod
     async def _broadcast_related(ticket: Ticket, message: dict = None, include_assignee: bool = False):
