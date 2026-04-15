@@ -46,6 +46,11 @@ class TaskCreate(BaseModel):
         return normalize_task_usage_type(value)
 
 
+class AssignedSupervisorRead(BaseModel):
+    email: str = Field(..., description="督导员邮箱")
+    name: str = Field(..., description="督导员昵称")
+
+
 class TaskRead(BaseModel):
     model_config = ConfigDict(
         from_attributes=True, json_encoders={PydanticObjectId: str}
@@ -146,6 +151,9 @@ class TaskRead(BaseModel):
     )
     assigned_supervisor_names: Optional[List[str]] = Field(
         None, description="督导员昵称列表"
+    )
+    assigned_supervisors: Optional[List[AssignedSupervisorRead]] = Field(
+        None, description="督导员信息列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
     dispatch_status: str = Field(
