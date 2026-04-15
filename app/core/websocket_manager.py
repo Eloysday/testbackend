@@ -91,6 +91,19 @@ class ConnectionManager:
         targets = [c for c in self._rooms[key] if c.user_id == user_id]
         await self._send(targets, message, key)
 
+    def get_tenant_backend_user_ids(self, tenant_id: PydanticObjectId) -> List[str]:
+        key = str(tenant_id)
+        backend_roles = {"ticket:backend", "superuser"}
+        seen: set[str] = set()
+        user_ids: List[str] = []
+        for conn in self._rooms.get(key, []):
+            if conn.user_id in seen:
+                continue
+            if conn.roles & backend_roles:
+                seen.add(conn.user_id)
+                user_ids.append(conn.user_id)
+        return user_ids
+
     def iter_connections(self) -> List[tuple[str, _Conn]]:
         items: List[tuple[str, _Conn]] = []
         for room_key, conns in self._rooms.items():
