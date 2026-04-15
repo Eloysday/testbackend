@@ -25,7 +25,7 @@ from app.schemas.task_schema import (
     TaskUpdate,
     TaskTinyOut,
 )
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from app.core.logging_config import logger
 from app.core.config import settings
 import pandas as pd
@@ -100,7 +100,8 @@ class TaskService:
 
     @staticmethod
     def _build_task_video_object_key(task_id: PydanticObjectId) -> str:
-        return f"task_videos/{task_id}.mp4"
+        timestamp = int(datetime.now(timezone.utc).timestamp())
+        return f"task_videos/{task_id}_{timestamp}.mp4"
 
     @staticmethod
     def _build_task_origin_video_object_key(task_id: PydanticObjectId) -> str:
