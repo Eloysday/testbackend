@@ -42,6 +42,22 @@ class TaskService:
     TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE = "video/mp4"
 
     @staticmethod
+    def _build_assigned_supervisors(
+        emails: List[str], assigned_supervisor_names: List[str]
+    ) -> Optional[List[dict[str, str]]]:
+        if not emails:
+            return None
+        return [
+            {
+                "email": email,
+                "name": assigned_supervisor_names[idx]
+                if idx < len(assigned_supervisor_names)
+                else email,
+            }
+            for idx, email in enumerate(emails)
+        ]
+
+    @staticmethod
     async def _resolve_supervisor_emails(emails: List[str]) -> List[str]:
         validated = []
         for email in emails:
@@ -275,6 +291,9 @@ class TaskService:
             for em in emails:
                 u = leader_map.get(em)
                 assigned_supervisor_names.append(u.nickname or em if u else em)
+        assigned_supervisors = TaskService._build_assigned_supervisors(
+            emails, assigned_supervisor_names
+        )
         task_data.update(task_stats)
         task_data["status"] = TaskService._task_status(
             task.status,
@@ -292,6 +311,7 @@ class TaskService:
             tag_paths=tag_paths,
             tag_names=tag_names,
             assigned_supervisor_names=assigned_supervisor_names or None,
+            assigned_supervisors=assigned_supervisors,
         )
 
     @staticmethod
@@ -394,6 +414,9 @@ class TaskService:
             for em in emails:
                 u = leader_map.get(em)
                 assigned_supervisor_names.append(u.nickname or em if u else em)
+        assigned_supervisors = TaskService._build_assigned_supervisors(
+            emails, assigned_supervisor_names
+        )
         return TaskRead(
             **task_data,
             project_name=project.name if project else None,
@@ -401,6 +424,7 @@ class TaskService:
             tag_paths=tag_paths,
             tag_names=tag_names,
             assigned_supervisor_names=assigned_supervisor_names or None,
+            assigned_supervisors=assigned_supervisors,
         )
 
     @staticmethod
@@ -601,6 +625,10 @@ class TaskService:
             doc["video_url"] = TaskService._build_video_url(
                 doc.get("video_id"),
                 public_base_url=public_base_url,
+            )
+            doc["assigned_supervisors"] = TaskService._build_assigned_supervisors(
+                doc.get("assigned_supervisor_emails") or [],
+                doc.get("assigned_supervisor_names") or [],
             )
             if complete is True and doc["current_pass_data_count"] < doc["data_count"]:
                 continue
