@@ -484,6 +484,18 @@ class SubTaskService:
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
             ]
+            result["task_current_urdf_acone_pass_data_count"] = task_stats[
+                "current_urdf_acone_pass_data_count"
+            ]
+            result["task_current_urdf_realman_pass_data_count"] = task_stats[
+                "current_urdf_realman_pass_data_count"
+            ]
+            result["task_current_urdf_galaxea_pass_data_count"] = task_stats[
+                "current_urdf_galaxea_pass_data_count"
+            ]
+            result["task_current_urdf_franka_pass_data_count"] = task_stats[
+                "current_urdf_franka_pass_data_count"
+            ]
             result["task_current_upload_tos_count"] = task_stats[
                 "current_upload_tos_count"
             ]
@@ -660,6 +672,18 @@ class SubTaskService:
             ]
             result["task_current_evaluate_pass_data_count"] = task_stats[
                 "current_evaluate_pass_data_count"
+            ]
+            result["task_current_urdf_acone_pass_data_count"] = task_stats[
+                "current_urdf_acone_pass_data_count"
+            ]
+            result["task_current_urdf_realman_pass_data_count"] = task_stats[
+                "current_urdf_realman_pass_data_count"
+            ]
+            result["task_current_urdf_galaxea_pass_data_count"] = task_stats[
+                "current_urdf_galaxea_pass_data_count"
+            ]
+            result["task_current_urdf_franka_pass_data_count"] = task_stats[
+                "current_urdf_franka_pass_data_count"
             ]
             result["task_current_upload_tos_count"] = task_stats[
                 "current_upload_tos_count"
