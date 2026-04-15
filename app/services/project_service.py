@@ -45,7 +45,7 @@ class ProjectService:
                     "tenant_id": tenant_id,
                     "project_id": {"$in": project_ids},
                     "status": {"$ne": "DELETE"},
-                    "baseline0": "PASS",
+                    "evaluate_status": "PASS",
                 }
             },
             {
