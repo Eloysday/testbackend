@@ -551,8 +551,8 @@ class TicketService:
                     escalated += 1
                     break
 
-            # 智能诊断使用（problem_id 已迁移至 stages）
-            if any(log.problem_id is not None for log in t.stages):
+            # 智能诊断使用（通过 diagnostic_used 动作记录）
+            if any(log.action == "diagnostic_used" for log in t.stages):
                 diagnostic_used += 1
 
         online_help = escalated + direct_help
@@ -1155,6 +1155,27 @@ class TicketService:
         await TicketService._broadcast(ticket, "remark")
         return ticket
 
+    @staticmethod
+    async def record_diagnostic_used(
+        ticket_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+        operator_id: PydanticObjectId,
+    ) -> Ticket:
+        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
+        # Check if diagnostic is already recorded to avoid duplicates
+        if any(log.action == "diagnostic_used" for log in ticket.stages):
+            return ticket
+        log = _make_log(
+            "diagnostic_used", operator_id,
+            from_status=ticket.status, to_status=ticket.status,
+            remark="智能诊断使用记录",
+        )
+        await ticket.set({
+            "stages": ticket.stages + [log],
+        })
+        await TicketService._broadcast(ticket, "remark")
+        return ticket
+
     # ── 广播 ──
 
     @staticmethod
@@ -1223,8 +1244,24 @@ class TicketService:
             # 分配 → 后台同步 + 上报人 + 被分配人
             await _broadcast_related(include_assignee=True)
         elif action in ("cancel", "return", "accept", "verify_code", "complete", "remark"):
-            # 状态/备注变更 → 后台同步 + 上报人 + 当前处理人
+            # 状态/备注变更 → 后台同步 + 上报人 + 当前处理人 + 新工单提醒
             await _broadcast_related(include_assignee=True)
+            notify_msg = {**message, "event": "ticket_new_notify"}
+            notify_user_ids = await TicketService._get_new_notify_user_ids(ticket.tenant_id)
+            if notify_user_ids:
+                for user_id in notify_user_ids:
+                    user = await User.get(user_id)
+                    if user and user.is_active:
+                        permissions = await TicketService.get_user_permissions(user)
+                        if TicketService.has_backend_permission(permissions):
+                            unread_count = await TicketService._count_unread_new_notify(
+                                ticket.tenant_id, user_id
+                            )
+                            await ticket_websocket_manager.broadcast_to_user(
+                                ticket.tenant_id,
+                                {**notify_msg, "unread_count": unread_count},
+                                str(user_id),
+                            )
         else:
             # 兜底仅通知相关人员
             await _broadcast_related()

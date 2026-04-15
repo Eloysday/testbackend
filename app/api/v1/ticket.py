@@ -431,6 +431,22 @@ async def add_remark(
         return ResponseModel.err(str(e))
 
 
+@router.post(
+    "/{ticket_id}/diagnostic-used",
+    summary="记录智能诊断使用",
+    response_model=ResponseModel[bool],
+)
+async def record_diagnostic_used(
+    ticket_id: PydanticObjectId = Path(..., description="工单id"),
+    user: User = Depends(current_active_user),
+):
+    try:
+        ticket = await TicketService.record_diagnostic_used(ticket_id, user.tenant_id, user.id)
+        return ResponseModel.ok(True)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
 @router.delete(
     "/{ticket_id}",
     summary="删除工单（仅超管）",
