@@ -628,7 +628,7 @@ class TicketService:
                 assigned += 1
             elif st == "returned":
                 returned += 1
-            elif st in ("in_progress", "sh_processing"):
+            elif st == "in_progress":
                 in_progress += 1
             elif st == "completed":
                 completed += 1
@@ -688,7 +688,7 @@ class TicketService:
                 assigned += 1
             elif st == "returned":
                 returned += 1
-            elif st in ("in_progress", "sh_processing"):
+            elif st == "in_progress":
                 in_progress += 1
             elif st == "completed":
                 completed += 1
@@ -727,7 +727,7 @@ class TicketService:
         today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
         today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        base_filt: dict = {}
+        base_filt: dict = {"ticket_type": {"$ne": "self_handling"}}
         if tenant_id:
             base_filt["tenant_id"] = tenant_id
         all_tickets = await Ticket.find(base_filt).to_list()

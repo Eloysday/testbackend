@@ -90,16 +90,50 @@ async def list_tickets(
     status: Optional[str] = Query(None, description="状态筛选"),
     start_time: Optional[date] = Query(None, description="开始日期（YYYY-MM-DD）"),
     end_time: Optional[date] = Query(None, description="结束日期（YYYY-MM-DD）"),
-    reporter_id: Optional[PydanticObjectId] = Query(None, description="上报人ID（仅后台）"),
-    assignee_id: Optional[PydanticObjectId] = Query(None, description="处理人ID（仅后台）"),
+    reporter_id: Optional[str] = Query(None, description="上报人"),
+    assignee_id: Optional[str] = Query(None, description="处理人"),
     tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
     user: User = Depends(current_active_user),
 ):
     try:
+        async def _resolve_user_id(user_filter: Optional[str], scope_tenant_id: Optional[PydanticObjectId]) -> Optional[PydanticObjectId]:
+            if not user_filter:
+                return None
+            value = user_filter.strip()
+            if not value:
+                return None
+            if "@" in value:
+                query: dict = {"email": value}
+                if scope_tenant_id:
+                    query["tenant_id"] = scope_tenant_id
+                doc = await User.find_one(query)
+                return doc.id if doc else None
+            try:
+                return PydanticObjectId(value)
+            except Exception:
+                return None
+
         tid = tenant_id if user.is_superuser else user.tenant_id
         can_view_all = await _has_permission(user, "ticket:backend")
-        filter_reporter_id = reporter_id if can_view_all else user.id
-        filter_assignee_id = assignee_id if can_view_all else None
+        reporter_id_given = bool(reporter_id and reporter_id.strip())
+        assignee_id_given = bool(assignee_id and assignee_id.strip())
+        resolved_reporter_id = await _resolve_user_id(reporter_id, tid)
+        resolved_assignee_id = await _resolve_user_id(assignee_id, tid)
+
+        if can_view_all and ((reporter_id_given and not resolved_reporter_id) or (assignee_id_given and not resolved_assignee_id)):
+            return ResponseModel.ok(
+                TicketListResponse(
+                    total=0,
+                    current=current,
+                    size=size,
+                    items=[],
+                    queue_count=0,
+                    waiting_time=0,
+                )
+            )
+
+        filter_reporter_id = resolved_reporter_id if can_view_all else user.id
+        filter_assignee_id = resolved_assignee_id if can_view_all else None
         result = await TicketService.list_tickets(
             tenant_id=tid,
             reporter_id=filter_reporter_id,
