@@ -208,21 +208,30 @@ class StatisticsService:
         filter_conditions = {
             "status": {"$ne": "DELETE"},
             **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
-            "$or": [
-                {"collect_at": {"$gte": start_datetime, "$lt": end_datetime}},
-                {
-                    "$and": [
-                        {
-                            "$or": [
-                                {"collect_at": {"$exists": False}},
-                                {"collect_at": None},
-                            ]
-                        },
-                        {"created_at": {"$gte": start_datetime, "$lt": end_datetime}},
-                    ]
-                },
-            ],
         }
+        filter_conditions["$and"] = filter_conditions.get("$and", []) + [
+            {
+                "$or": [
+                    {"collect_at": {"$gte": start_datetime, "$lt": end_datetime}},
+                    {
+                        "$and": [
+                            {
+                                "$or": [
+                                    {"collect_at": {"$exists": False}},
+                                    {"collect_at": None},
+                                ]
+                            },
+                            {
+                                "created_at": {
+                                    "$gte": start_datetime,
+                                    "$lt": end_datetime,
+                                }
+                            },
+                        ]
+                    },
+                ]
+            }
+        ]
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
         if user_filter is not None:
@@ -451,21 +460,25 @@ class StatisticsService:
             "status": {"$ne": "DELETE"},
             **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
             "duration": {"$ne": None},
-            "$or": [
-                {"collect_at": {"$gte": start_dt, "$lt": end_dt}},
-                {
-                    "$and": [
-                        {
-                            "$or": [
-                                {"collect_at": {"$exists": False}},
-                                {"collect_at": None},
-                            ]
-                        },
-                        {"created_at": {"$gte": start_dt, "$lt": end_dt}},
-                    ]
-                },
-            ],
         }
+        filter_conditions["$and"] = filter_conditions.get("$and", []) + [
+            {
+                "$or": [
+                    {"collect_at": {"$gte": start_dt, "$lt": end_dt}},
+                    {
+                        "$and": [
+                            {
+                                "$or": [
+                                    {"collect_at": {"$exists": False}},
+                                    {"collect_at": None},
+                                ]
+                            },
+                            {"created_at": {"$gte": start_dt, "$lt": end_dt}},
+                        ]
+                    },
+                ]
+            }
+        ]
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
 
