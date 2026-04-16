@@ -582,6 +582,22 @@ class TicketService:
             # 累计处理时间
             if t.completed_at:
                 total_seconds += int((t.completed_at - t.created_at).total_seconds())
+            elif t.status == "cancelled":
+                cancel_at = None
+                for log in reversed(t.stages):
+                    if log.action == "status_change" and log.to_status == "cancelled":
+                        cancel_at = log.operated_at
+                        break
+                if cancel_at is None and t.stages:
+                    cancel_at = t.stages[-1].operated_at
+                if cancel_at is None:
+                    cancel_at = now_utc
+                if getattr(cancel_at, "tzinfo", None) is not None:
+                    cancel_at = cancel_at.astimezone(timezone.utc).replace(tzinfo=None)
+                created_at = t.created_at
+                if getattr(created_at, "tzinfo", None) is not None:
+                    created_at = created_at.astimezone(timezone.utc).replace(tzinfo=None)
+                total_seconds += max(0, int((cancel_at - created_at).total_seconds()))
             elif t.status not in TERMINAL_STATUSES:
                 total_seconds += int((now_utc - t.created_at).total_seconds())
 
