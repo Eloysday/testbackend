@@ -148,6 +148,54 @@ class DiagnosticProblemService:
         return await DiagnosticProblem.get(problem_id)
 
     @staticmethod
+    async def list_by_category(
+        tenant_id: PydanticObjectId,
+        category_id_main: PydanticObjectId,
+        category_id_sub: Optional[PydanticObjectId] = None,
+    ) -> List[ProblemRead]:
+        main = await DiagnosticCategory.get(category_id_main)
+        if not main or main.tenant_id != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="主分类未找到",
+            )
+
+        category_ids: List[PydanticObjectId]
+        if category_id_sub:
+            sub = await DiagnosticCategory.get(category_id_sub)
+            if not sub or sub.tenant_id != tenant_id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="子分类未找到",
+                )
+            if sub.parent_id != main.id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="子分类不属于该主分类",
+                )
+            category_ids = [main.id, sub.id]
+        else:
+            children = await DiagnosticCategory.find(
+                {
+                    "tenant_id": tenant_id,
+                    "parent_id": main.id,
+                }
+            ).to_list()
+            category_ids = [main.id, *[c.id for c in children]]
+
+        docs = (
+            await DiagnosticProblem.find(
+                {
+                    "tenant_id": tenant_id,
+                    "category_id": {"$in": category_ids},
+                }
+            )
+            .sort([("created_at", -1)])
+            .to_list()
+        )
+        return [_build_problem_read(doc) for doc in docs]
+
+    @staticmethod
     async def list_problems(
         tenant_id: PydanticObjectId,
         category_id: Optional[PydanticObjectId] = None,
@@ -162,7 +210,11 @@ class DiagnosticProblemService:
         if status:
             filter_dict["status"] = status
         if kw.strip():
-            filter_dict["title"] = {"$regex": kw.strip(), "$options": "i"}
+            pattern = {"$regex": kw.strip(), "$options": "i"}
+            filter_dict["$or"] = [
+                {"title": pattern},
+                {"error_code": pattern},
+            ]
         total = await DiagnosticProblem.find(filter_dict).count()
         docs = (
             await DiagnosticProblem.find(filter_dict)
