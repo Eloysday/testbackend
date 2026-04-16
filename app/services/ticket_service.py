@@ -202,19 +202,24 @@ class TicketService:
             filt["reporter_id"] = reporter_id
         if assignee_id:
             filt["stages.assignee_id"] = assignee_id
-        created_at_filter: dict = {}
+        date_filter: dict = {}
         if start_time:
             start_local = datetime.combine(
                 start_time, datetime.min.time(), tzinfo=ZoneInfo("Asia/Shanghai")
             )
-            created_at_filter["$gte"] = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+            date_filter["$gte"] = start_local.astimezone(timezone.utc).replace(tzinfo=None)
         if end_time:
             end_exclusive_local = datetime.combine(
                 end_time + timedelta(days=1), datetime.min.time(), tzinfo=ZoneInfo("Asia/Shanghai")
             )
-            created_at_filter["$lt"] = end_exclusive_local.astimezone(timezone.utc).replace(tzinfo=None)
-        if created_at_filter:
-            filt["created_at"] = created_at_filter
+            date_filter["$lt"] = end_exclusive_local.astimezone(timezone.utc).replace(tzinfo=None)
+        
+        if date_filter:
+            filt["$or"] = [
+                {"created_at": date_filter},
+                {"completed_at": date_filter}
+            ]
+        
         if status_filter:
             filt["status"] = status_filter
         
@@ -660,61 +665,12 @@ class TicketService:
     def _today_stats_dashboard(
         all_tickets: list, today_start_utc: datetime
     ) -> TicketPeriodStats:
-        total = 0
-        active_today = 0
-        pending = assigned = in_progress = completed = returned = cancelled = 0
-        total_seconds = 0
-        time_counted_docs = 0
-
-        for t in all_tickets:
-            if t.created_at >= today_start_utc:
-                total += 1
-
-            today_logs = [
-                log for log in t.stages
-                if log.action == "status_change" and log.operated_at >= today_start_utc
-            ]
-            latest_today = today_logs[-1].to_status if today_logs else None
-
-            if latest_today is None and not (t.status in ("pending", "sh_processing") and t.created_at >= today_start_utc):
-                continue
-
-            active_today += 1
-
-            st = t.status
-            if st == "pending":
-                pending += 1
-            elif st == "assigned":
-                assigned += 1
-            elif st == "returned":
-                returned += 1
-            elif st == "in_progress":
-                in_progress += 1
-            elif st == "completed":
-                completed += 1
-                if st == "completed" and t.completed_at and t.completed_at >= today_start_utc:
-                    total_seconds += int((t.completed_at - t.created_at).total_seconds())
-                    time_counted_docs += 1
-            elif st == "cancelled":
-                cancelled += 1
-
-        total_hours = round(total_seconds / 3600, 1) if total_seconds else 0
-        effective = active_today - cancelled
-        completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
-        return_rate = round(returned / active_today * 100, 1) if active_today > 0 else 0
-
-        return TicketPeriodStats(
-            total=total,
-            total_processing_hours=total_hours,
-            pending_count=pending,
-            returned_count=returned,
-            return_rate=return_rate,
-            assigned_count=assigned,
-            in_progress_count=in_progress,
-            completed_count=completed,
-            completion_rate=completion_rate,
-            cancelled_count=cancelled,
-        )
+        # 统计口径：今日创建的工单 OR 今日完成的工单
+        today_tickets = [
+            t for t in all_tickets 
+            if t.created_at >= today_start_utc or (t.completed_at and t.completed_at >= today_start_utc)
+        ]
+        return TicketService._cumulative_stats(today_tickets)
 
     @staticmethod
     async def dashboard_stats(
