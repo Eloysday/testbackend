@@ -546,7 +546,6 @@ class TicketService:
 
         filt: dict = {
             "created_at": {"$gte": today_start_utc},
-            "status": {"$ne": "cancelled"},
         }
         if tenant_id:
             filt["tenant_id"] = tenant_id
@@ -620,7 +619,6 @@ class TicketService:
         pending = assigned = in_progress = completed = returned = cancelled = 0
         total_seconds = 0
         time_counted_docs = 0
-        now_utc = datetime.now(timezone.utc)
 
         for t in tickets:
             st = t.status
@@ -632,17 +630,11 @@ class TicketService:
                 returned += 1
             elif st in ("in_progress", "sh_processing"):
                 in_progress += 1
-                # 包含正在处理中的工单时长
-                start_time = TicketService._get_processing_start(t)
-                total_seconds += int((now_utc - start_time).total_seconds())
-                time_counted_docs += 1
-            elif st in ("completed", "sh_resolved"):
+            elif st == "completed":
                 completed += 1
-                # 已完成工单的时长
-                start_time = TicketService._get_processing_start(t)
-                end_time = t.completed_at or now_utc
-                total_seconds += int((end_time - start_time).total_seconds())
-                time_counted_docs += 1
+                if t.completed_at:
+                    total_seconds += int((t.completed_at - t.created_at).total_seconds())
+                    time_counted_docs += 1
             elif st == "cancelled":
                 cancelled += 1
 
@@ -673,7 +665,6 @@ class TicketService:
         pending = assigned = in_progress = completed = returned = cancelled = 0
         total_seconds = 0
         time_counted_docs = 0
-        now_utc = datetime.now(timezone.utc)
 
         for t in all_tickets:
             if t.created_at >= today_start_utc:
@@ -699,16 +690,10 @@ class TicketService:
                 returned += 1
             elif st in ("in_progress", "sh_processing"):
                 in_progress += 1
-                start_time = TicketService._get_processing_start(t)
-                total_seconds += int((now_utc - max(start_time, today_start_utc)).total_seconds())
-                time_counted_docs += 1
-            elif st in ("completed", "sh_resolved"):
+            elif st == "completed":
                 completed += 1
-                start_time = TicketService._get_processing_start(t)
-                end_time = t.completed_at or now_utc
-                effective_start = max(start_time, today_start_utc)
-                if end_time > effective_start:
-                    total_seconds += int((end_time - effective_start).total_seconds())
+                if st == "completed" and t.completed_at and t.completed_at >= today_start_utc:
+                    total_seconds += int((t.completed_at - t.created_at).total_seconds())
                     time_counted_docs += 1
             elif st == "cancelled":
                 cancelled += 1
@@ -944,11 +929,11 @@ class TicketService:
             if key in total_map:
                 total_map[key] += 1
 
-            if t.status in ("completed", "sh_resolved"):
+            if t.status == "completed":
                 completed_log = next(
                     (
                         log for log in reversed(t.stages)
-                        if log.action == "status_change" and log.to_status in ("completed", "sh_resolved")
+                        if log.action == "status_change" and log.to_status == "completed"
                     ),
                     None,
                 )
