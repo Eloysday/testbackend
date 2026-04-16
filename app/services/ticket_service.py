@@ -638,14 +638,14 @@ class TicketService:
             elif st == "cancelled":
                 cancelled += 1
 
-        avg_hours = round(total_seconds / 3600 / time_counted_docs, 1) if time_counted_docs else 0
+        total_hours = round(total_seconds / 3600, 1) if total_seconds else 0
         effective = total - cancelled
         completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
         return_rate = round(returned / total * 100, 1) if total > 0 else 0
 
         return TicketPeriodStats(
             total=total,
-            avg_processing_hours=avg_hours,
+            total_processing_hours=total_hours,
             pending_count=pending,
             returned_count=returned,
             return_rate=return_rate,
@@ -698,14 +698,14 @@ class TicketService:
             elif st == "cancelled":
                 cancelled += 1
 
-        avg_hours = round(total_seconds / 3600 / time_counted_docs, 1) if time_counted_docs else 0
+        total_hours = round(total_seconds / 3600, 1) if total_seconds else 0
         effective = active_today - cancelled
         completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
         return_rate = round(returned / active_today * 100, 1) if active_today > 0 else 0
 
         return TicketPeriodStats(
             total=total,
-            avg_processing_hours=avg_hours,
+            total_processing_hours=total_hours,
             pending_count=pending,
             returned_count=returned,
             return_rate=return_rate,
@@ -774,11 +774,19 @@ class TicketService:
             reporter_cat[key] = reporter_cat.get(key, 0) + 1
 
         cat_map = {}
+        parent_map = {}
         if cat_ids:
-            cats = await DiagnosticCategory.find(
-                {"_id": {"$in": list(cat_ids)}, "parent_id": None}
-            ).to_list()
+            cats = await DiagnosticCategory.find({"_id": {"$in": list(cat_ids)}}).to_list()
+            missing_parent_ids = {
+                c.parent_id for c in cats
+                if c.parent_id and c.parent_id not in cat_ids
+            }
+            if missing_parent_ids:
+                cats.extend(
+                    await DiagnosticCategory.find({"_id": {"$in": list(missing_parent_ids)}}).to_list()
+                )
             cat_map = {c.id: c.name for c in cats}
+            parent_map = {c.id: c.parent_id for c in cats}
 
         totals: dict = {}
         breakdown: dict = {}
@@ -846,14 +854,6 @@ class TicketService:
         parent_map = {}
         if all_cat_ids:
             cats = await DiagnosticCategory.find({"_id": {"$in": list(all_cat_ids)}}).to_list()
-            missing_parent_ids = {
-                c.parent_id for c in cats
-                if c.parent_id and c.parent_id not in all_cat_ids
-            }
-            if missing_parent_ids:
-                cats.extend(
-                    await DiagnosticCategory.find({"_id": {"$in": list(missing_parent_ids)}}).to_list()
-                )
             cat_map = {c.id: c.name for c in cats}
             parent_map = {c.id: c.parent_id for c in cats}
 
