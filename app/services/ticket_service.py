@@ -227,9 +227,6 @@ class TicketService:
         if status_filter:
             filt["status"] = status_filter
         
-        if exclude_self_handling:
-            filt["ticket_type"] = {"$ne": "self_handling"}
-        
         if kw.strip():
             filt["$or"] = [
                 {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
