@@ -188,6 +188,7 @@ class DiagnosticProblemService:
                 {
                     "tenant_id": tenant_id,
                     "category_id": {"$in": category_ids},
+                    "status": "active",
                 }
             )
             .sort([("created_at", -1)])
