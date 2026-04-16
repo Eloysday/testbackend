@@ -1,5 +1,6 @@
 from typing import Optional, List
 import logging
+from datetime import date
 from fastapi import APIRouter, Depends, Query, Path, Body, WebSocket, WebSocketDisconnect, status as http_status
 from beanie import PydanticObjectId
 import jwt as pyjwt
@@ -87,18 +88,26 @@ async def list_tickets(
     size: int = Query(20, ge=1, le=200, description="每页条数"),
     kw: str = Query("", description="关键字，模糊匹配工单号/描述"),
     status: Optional[str] = Query(None, description="状态筛选"),
+    start_time: Optional[date] = Query(None, description="开始日期（YYYY-MM-DD）"),
+    end_time: Optional[date] = Query(None, description="结束日期（YYYY-MM-DD）"),
+    reporter_id: Optional[PydanticObjectId] = Query(None, description="上报人ID（仅后台）"),
+    assignee_id: Optional[PydanticObjectId] = Query(None, description="处理人ID（仅后台）"),
     tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
     user: User = Depends(current_active_user),
 ):
     try:
         tid = tenant_id if user.is_superuser else user.tenant_id
         can_view_all = await _has_permission(user, "ticket:backend")
-        reporter_id = None if can_view_all else user.id
+        filter_reporter_id = reporter_id if can_view_all else user.id
+        filter_assignee_id = assignee_id if can_view_all else None
         result = await TicketService.list_tickets(
             tenant_id=tid,
-            reporter_id=reporter_id,
+            reporter_id=filter_reporter_id,
+            assignee_id=filter_assignee_id,
             exclude_self_handling=can_view_all,
             status_filter=status,
+            start_time=start_time,
+            end_time=end_time,
             kw=kw,
             size=size,
             current=current,

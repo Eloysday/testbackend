@@ -60,19 +60,23 @@ async def category_tree(
 
 
 @router.get(
-    "/category/{category_id}",
-    summary="分类详情",
-    response_model=ResponseModel[CategoryRead],
+    "/category/{category_id_main}",
+    summary="分类详情-问题列表",
+    response_model=ResponseModel[List[ProblemRead]],
     dependencies=[Depends(require_permissions("diagnostic:read"))],
 )
 async def get_category(
-    category_id: PydanticObjectId = Path(..., description="分类id"),
+    category_id_main: PydanticObjectId = Path(..., description="主分类id"),
+    category_id_sub: Optional[PydanticObjectId] = Query(None, description="子分类id"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
-        doc = await DiagnosticCategoryService.get(category_id)
-        if not doc:
-            return ResponseModel.err("分类未找到")
-        return ResponseModel.ok(CategoryRead.model_validate(doc))
+        items = await DiagnosticProblemService.list_by_category(
+            tenant_id=tenant_id,
+            category_id_main=category_id_main,
+            category_id_sub=category_id_sub,
+        )
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

@@ -2,7 +2,7 @@ import logging
 import asyncio
 import random
 import string
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 from typing import Optional, List
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
@@ -184,34 +184,66 @@ class TicketService:
         assignee_id: Optional[PydanticObjectId] = None,
         exclude_self_handling: bool = False,
         status_filter: Optional[str] = None,
+        start_time: Optional[date] = None,
+        end_time: Optional[date] = None,
         kw: str = "",
         size: int = 20,
         current: int = 1,
     ) -> TicketListResponse:
         filt: dict = {}
+        if start_time and end_time and start_time > end_time:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="开始日期不能晚于结束日期",
+            )
         if tenant_id:
             filt["tenant_id"] = tenant_id
         if reporter_id:
             filt["reporter_id"] = reporter_id
         if assignee_id:
             filt["stages.assignee_id"] = assignee_id
+        created_at_filter: dict = {}
+        if start_time:
+            start_local = datetime.combine(
+                start_time, datetime.min.time(), tzinfo=ZoneInfo("Asia/Shanghai")
+            )
+            created_at_filter["$gte"] = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+        if end_time:
+            end_exclusive_local = datetime.combine(
+                end_time + timedelta(days=1), datetime.min.time(), tzinfo=ZoneInfo("Asia/Shanghai")
+            )
+            created_at_filter["$lt"] = end_exclusive_local.astimezone(timezone.utc).replace(tzinfo=None)
+        if created_at_filter:
+            filt["created_at"] = created_at_filter
         if status_filter:
             filt["status"] = status_filter
-        elif exclude_self_handling:
-            filt["status"] = {"$nin": ["sh_processing", "sh_resolved"]}
+        
+        if exclude_self_handling:
+            filt["ticket_type"] = {"$ne": "self_handling"}
+        
         if kw.strip():
             filt["$or"] = [
                 {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
                 {"stages.description": {"$regex": kw.strip(), "$options": "i"}},
             ]
-        total = await Ticket.find(filt).count()
-        docs = (
-            await Ticket.find(filt)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("created_at", -1)])
-            .to_list()
-        )
+        if assignee_id:
+            candidates = await Ticket.find(filt).sort([("created_at", -1)]).to_list()
+            filtered_docs = [
+                doc for doc in candidates
+                if TicketService._get_current_assignee(doc) == assignee_id
+            ]
+            total = len(filtered_docs)
+            start_idx = size * (current - 1)
+            docs = filtered_docs[start_idx:start_idx + size]
+        else:
+            total = await Ticket.find(filt).count()
+            docs = (
+                await Ticket.find(filt)
+                .skip(size * (current - 1))
+                .limit(size)
+                .sort([("created_at", -1)])
+                .to_list()
+            )
         items = [TicketRead.model_validate(doc) for doc in docs]
         await TicketService._populate_details(items)
 
@@ -514,7 +546,6 @@ class TicketService:
 
         filt: dict = {
             "created_at": {"$gte": today_start_utc},
-            "status": {"$ne": "cancelled"},
         }
         if tenant_id:
             filt["tenant_id"] = tenant_id
@@ -575,11 +606,19 @@ class TicketService:
     # ── 仪表盘统计 ──
 
     @staticmethod
+    def _get_processing_start(ticket: Ticket) -> datetime:
+        """获取工单正式开始处理的时间点"""
+        for log in ticket.stages:
+            if log.action == "status_change" and log.to_status in ("assigned", "accepted", "in_progress", "sh_processing"):
+                return log.operated_at
+        return ticket.created_at
+
+    @staticmethod
     def _cumulative_stats(tickets: list) -> TicketPeriodStats:
         total = len(tickets)
         pending = assigned = in_progress = completed = returned = cancelled = 0
         total_seconds = 0
-        completed_count = 0
+        time_counted_docs = 0
 
         for t in tickets:
             st = t.status
@@ -589,17 +628,17 @@ class TicketService:
                 assigned += 1
             elif st == "returned":
                 returned += 1
-            elif st == "in_progress":
+            elif st in ("in_progress", "sh_processing"):
                 in_progress += 1
             elif st == "completed":
                 completed += 1
                 if t.completed_at:
                     total_seconds += int((t.completed_at - t.created_at).total_seconds())
-                    completed_count += 1
+                    time_counted_docs += 1
             elif st == "cancelled":
                 cancelled += 1
 
-        avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
+        avg_hours = round(total_seconds / 3600 / time_counted_docs, 1) if time_counted_docs else 0
         effective = total - cancelled
         completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
         return_rate = round(returned / total * 100, 1) if total > 0 else 0
@@ -625,7 +664,7 @@ class TicketService:
         active_today = 0
         pending = assigned = in_progress = completed = returned = cancelled = 0
         total_seconds = 0
-        completed_count = 0
+        time_counted_docs = 0
 
         for t in all_tickets:
             if t.created_at >= today_start_utc:
@@ -637,7 +676,7 @@ class TicketService:
             ]
             latest_today = today_logs[-1].to_status if today_logs else None
 
-            if latest_today is None and not (t.status == "pending" and t.created_at >= today_start_utc):
+            if latest_today is None and not (t.status in ("pending", "sh_processing") and t.created_at >= today_start_utc):
                 continue
 
             active_today += 1
@@ -649,17 +688,17 @@ class TicketService:
                 assigned += 1
             elif st == "returned":
                 returned += 1
-            elif st == "in_progress":
+            elif st in ("in_progress", "sh_processing"):
                 in_progress += 1
             elif st == "completed":
                 completed += 1
-                if t.completed_at:
+                if st == "completed" and t.completed_at and t.completed_at >= today_start_utc:
                     total_seconds += int((t.completed_at - t.created_at).total_seconds())
-                    completed_count += 1
+                    time_counted_docs += 1
             elif st == "cancelled":
                 cancelled += 1
 
-        avg_hours = round(total_seconds / 3600 / completed_count, 1) if completed_count else 0
+        avg_hours = round(total_seconds / 3600 / time_counted_docs, 1) if time_counted_docs else 0
         effective = active_today - cancelled
         completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
         return_rate = round(returned / active_today * 100, 1) if active_today > 0 else 0
@@ -688,7 +727,7 @@ class TicketService:
         today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
         today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        base_filt: dict = {"ticket_type": "online_help"}
+        base_filt: dict = {}
         if tenant_id:
             base_filt["tenant_id"] = tenant_id
         all_tickets = await Ticket.find(base_filt).to_list()
@@ -889,10 +928,33 @@ class TicketService:
             key = f"{local_dt.month}/{local_dt.day}"
             if key in total_map:
                 total_map[key] += 1
-                if t.status in ("completed", "sh_resolved"):
-                    completed_map[key] += 1
-                elif t.status == "cancelled":
-                    cancelled_map[key] += 1
+
+            if t.status == "completed":
+                completed_log = next(
+                    (
+                        log for log in reversed(t.stages)
+                        if log.action == "status_change" and log.to_status == "completed"
+                    ),
+                    None,
+                )
+                if completed_log:
+                    completed_dt = completed_log.operated_at.replace(tzinfo=timezone.utc).astimezone(tz)
+                    completed_key = f"{completed_dt.month}/{completed_dt.day}"
+                    if completed_key in completed_map:
+                        completed_map[completed_key] += 1
+            elif t.status == "cancelled":
+                cancelled_log = next(
+                    (
+                        log for log in reversed(t.stages)
+                        if log.action == "status_change" and log.to_status == "cancelled"
+                    ),
+                    None,
+                )
+                if cancelled_log:
+                    cancelled_dt = cancelled_log.operated_at.replace(tzinfo=timezone.utc).astimezone(tz)
+                    cancelled_key = f"{cancelled_dt.month}/{cancelled_dt.day}"
+                    if cancelled_key in cancelled_map:
+                        cancelled_map[cancelled_key] += 1
 
         return TicketTrendResponse(
             dates=date_keys,
