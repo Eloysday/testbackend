@@ -141,7 +141,7 @@ class TicketListResponse(BaseModel):
 
 class TicketPeriodStats(BaseModel):
     total: int = Field(0, description="总工单数")
-    avg_processing_hours: float = Field(0, description="平均处理时长（小时）")
+    avg_processing_hours: float = Field(0, description="总处理时长（小时）")
     pending_count: int = Field(0, description="未处理数")
     returned_count: int = Field(0, description="已退回数")
     return_rate: float = Field(0, description="退回率")

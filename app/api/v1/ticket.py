@@ -178,7 +178,7 @@ async def today_stats(
 
 @router.get(
     "/dashboard-stats",
-    summary="工单系统仪表盘",
+    summary="工单系统仪表盘-总处理时长",
     response_model=ResponseModel[TicketDashboardStats],
     dependencies=[Depends(require_permissions("ticket:backend"))],
 )
