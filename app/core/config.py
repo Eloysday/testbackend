@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     oss_endpoint: str = ""
     oss_endpoint_public: str = ""
     vepfs_base_path: str = "/lumos_fastumi_manager_data"
+    vepfs_session_concurrency: int = 32
     volc_sts_duration_seconds: int = 3600
     volc_sts_http_timeout_seconds: int = 10
     volc_sts_session_name_prefix: str = "fastumi"

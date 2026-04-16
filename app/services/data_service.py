@@ -561,6 +561,9 @@ class DataService:
             min_time = None
             max_time = None
             exported_count = 0
+            processed_count = 0
+            skipped_count = 0
+            skipped_sessions: list[dict[str, str]] = []
 
             with tempfile.NamedTemporaryFile(
                 mode="w", suffix=".jsonl", delete=False, encoding="utf-8"
@@ -597,7 +600,11 @@ class DataService:
                     if not docs:
                         break
 
+                    items_with_meta: list[
+                        tuple[dict, int, Any, Optional[datetime]]
+                    ] = []
                     for d in docs:
+                        processed_count += 1
                         created_at = getattr(d, "created_at", None)
                         if created_at:
                             min_time = (
@@ -628,28 +635,80 @@ class DataService:
                             evaluate_distribution[es] += 1
 
                         item = DataService._build_public_query_item(d)
-                        if params.vePFS:
-                            current_session_index = exported_count + 1
+                        items_with_meta.append((item, processed_count, d, created_at))
+
+                    if params.vePFS and items_with_meta:
+                        session_concurrency = max(
+                            1, int(settings.vepfs_session_concurrency or 1)
+                        )
+                        semaphore = asyncio.Semaphore(session_concurrency)
+
+                        async def _resolve_vepfs_item(
+                            item: dict, current_session_index: int
+                        ) -> tuple[bool, dict | None, dict | None]:
                             logger.info(
                                 "query_public vePFS session进度: "
                                 f"{current_session_index}/{total_records} "
                                 f"session_path={item['session_path']}"
                             )
-                            source_bucket = (
-                                item.get("tos_bucket") or default_source_bucket
-                            )
-                            if not source_bucket:
-                                raise RuntimeError(
-                                    f"数据缺少源桶信息，无法同步到 vePFS: session_path={item['session_path']}"
+                            try:
+                                source_bucket = (
+                                    item.get("tos_bucket") or default_source_bucket
                                 )
-                            item[
-                                "session_path"
-                            ] = await DataService._ensure_session_downloaded_to_vepfs(
-                                storage_config,
-                                source_bucket,
-                                item["session_path"],
-                            )
+                                if not source_bucket:
+                                    raise RuntimeError(
+                                        f"数据缺少源桶信息，无法同步到 vePFS: session_path={item['session_path']}"
+                                    )
+                                async with semaphore:
+                                    resolved_path = await DataService._ensure_session_downloaded_to_vepfs(
+                                        storage_config,
+                                        source_bucket,
+                                        item["session_path"],
+                                    )
+                                updated_item = dict(item)
+                                updated_item["session_path"] = resolved_path
+                                return True, updated_item, None
+                            except Exception as ve:
+                                return (
+                                    False,
+                                    None,
+                                    {
+                                        "session_path": item.get("session_path", ""),
+                                        "bucket": item.get("tos_bucket")
+                                        or default_source_bucket
+                                        or "",
+                                        "error": str(ve),
+                                    },
+                                )
 
+                        resolved_results = await asyncio.gather(
+                            *(
+                                _resolve_vepfs_item(item, current_session_index)
+                                for item, current_session_index, _, _ in items_with_meta
+                            )
+                        )
+                    else:
+                        resolved_results = [
+                            (True, item, None) for item, _, _, _ in items_with_meta
+                        ]
+
+                    for (original_item, _, _, _), (
+                        ok,
+                        resolved_item,
+                        skipped_info,
+                    ) in zip(items_with_meta, resolved_results):
+                        if not ok:
+                            skipped_count += 1
+                            skipped_sessions.append(skipped_info)
+                            logger.warning(
+                                "query_public 跳过无法同步到 vePFS 的数据: "
+                                f"session_path={skipped_info['session_path']} "
+                                f"bucket={skipped_info['bucket']} "
+                                f"reason={skipped_info['error']}"
+                            )
+                            continue
+
+                        item = resolved_item or original_item
                         temp_file.write(
                             json.dumps(
                                 {
@@ -694,6 +753,9 @@ class DataService:
                         {
                             "record_type": "summary",
                             "total_records": total_records,
+                            "exported_count": exported_count,
+                            "skipped_count": skipped_count,
+                            "skipped_sessions": skipped_sessions or None,
                             "evaluate_distribution": evaluate_distribution,
                             "urdf_distribution": urdf_distribution,
                             "arm_distribution": arm_distribution or None,
@@ -717,7 +779,11 @@ class DataService:
                 {
                     "$set": {
                         "status": "RUNNING",
-                        "message": "查询结果导出完成，正在上传文件",
+                        "message": (
+                            f"查询结果导出完成，正在上传文件（已跳过 {skipped_count} 条）"
+                            if skipped_count > 0
+                            else "查询结果导出完成，正在上传文件"
+                        ),
                         "exported_count": exported_count,
                         "total_records": total_records,
                         "export_elapsed_seconds": (
@@ -766,7 +832,11 @@ class DataService:
                 {
                     "$set": {
                         "status": "SUCCESS",
-                        "message": "导出任务已完成，可下载结果文件",
+                        "message": (
+                            f"导出任务已完成，可下载结果文件（已跳过 {skipped_count} 条）"
+                            if skipped_count > 0
+                            else "导出任务已完成，可下载结果文件"
+                        ),
                         "exported_count": exported_count,
                         "total_records": total_records,
                         "export_elapsed_seconds": export_elapsed,
