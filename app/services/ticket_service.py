@@ -217,7 +217,11 @@ class TicketService:
         if date_filter:
             filt["$or"] = [
                 {"created_at": date_filter},
-                {"completed_at": date_filter}
+                {"completed_at": date_filter},
+                {
+                    "status": "cancelled",
+                    "stages": {"$elemMatch": {"action": "status_change", "to_status": "cancelled", "operated_at": date_filter}}
+                }
             ]
         
         if status_filter:
@@ -665,11 +669,25 @@ class TicketService:
     def _today_stats_dashboard(
         all_tickets: list, today_start_utc: datetime
     ) -> TicketPeriodStats:
-        # 统计口径：今日创建的工单 OR 今日完成的工单
-        today_tickets = [
-            t for t in all_tickets 
-            if t.created_at >= today_start_utc or (t.completed_at and t.completed_at >= today_start_utc)
-        ]
+        # 统计口径：今日创建 OR 今日完成 OR 今日取消
+        today_tickets = []
+        for t in all_tickets:
+            # 1. 今日创建
+            if t.created_at >= today_start_utc:
+                today_tickets.append(t)
+                continue
+            # 2. 今日完成
+            if t.completed_at and t.completed_at >= today_start_utc:
+                today_tickets.append(t)
+                continue
+            # 3. 今日取消
+            if t.status == "cancelled":
+                for log in reversed(t.stages):
+                    if log.action == "status_change" and log.to_status == "cancelled":
+                        if log.operated_at >= today_start_utc:
+                            today_tickets.append(t)
+                        break
+        
         return TicketService._cumulative_stats(today_tickets)
 
     @staticmethod
@@ -865,7 +883,18 @@ class TicketService:
         )
         start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        filt: dict = {"created_at": {"$gte": start_utc}}
+        # 统计范围对齐 dashboard：排除自行处理，且包含创建、完成或取消在时间范围内的工单
+        filt: dict = {
+            "ticket_type": {"$ne": "self_handling"},
+            "$or": [
+                {"created_at": {"$gte": start_utc}},
+                {"completed_at": {"$gte": start_utc}},
+                {
+                    "status": "cancelled", 
+                    "stages": {"$elemMatch": {"action": "status_change", "to_status": "cancelled", "operated_at": {"$gte": start_utc}}}
+                }
+            ]
+        }
         if tenant_id:
             filt["tenant_id"] = tenant_id
         tickets = await Ticket.find(filt).to_list()
@@ -880,37 +909,38 @@ class TicketService:
         cancelled_map: dict = {k: 0 for k in date_keys}
 
         for t in tickets:
-            local_dt = t.created_at.replace(tzinfo=timezone.utc).astimezone(tz)
-            key = f"{local_dt.month}/{local_dt.day}"
-            if key in total_map:
-                total_map[key] += 1
+            # 一个工单在某一天只要有动作（创建/完成/取消），就在那一天的 Total 中计数
+            # 使用 set 防止同一工单在同一天的多个动作导致 Total 重复计数
+            active_days = set()
 
-            if t.status == "completed":
-                completed_log = next(
-                    (
-                        log for log in reversed(t.stages)
-                        if log.action == "status_change" and log.to_status == "completed"
-                    ),
-                    None,
-                )
-                if completed_log:
-                    completed_dt = completed_log.operated_at.replace(tzinfo=timezone.utc).astimezone(tz)
-                    completed_key = f"{completed_dt.month}/{completed_dt.day}"
-                    if completed_key in completed_map:
-                        completed_map[completed_key] += 1
-            elif t.status == "cancelled":
-                cancelled_log = next(
-                    (
-                        log for log in reversed(t.stages)
-                        if log.action == "status_change" and log.to_status == "cancelled"
-                    ),
-                    None,
-                )
-                if cancelled_log:
-                    cancelled_dt = cancelled_log.operated_at.replace(tzinfo=timezone.utc).astimezone(tz)
-                    cancelled_key = f"{cancelled_dt.month}/{cancelled_dt.day}"
-                    if cancelled_key in cancelled_map:
-                        cancelled_map[cancelled_key] += 1
+            # 1. 创建动作
+            c_dt = t.created_at.replace(tzinfo=timezone.utc).astimezone(tz)
+            c_key = f"{c_dt.month}/{c_dt.day}"
+            if c_key in date_keys:
+                active_days.add(c_key)
+
+            # 2. 完成动作
+            if t.completed_at:
+                comp_dt = t.completed_at.replace(tzinfo=timezone.utc).astimezone(tz)
+                comp_key = f"{comp_dt.month}/{comp_dt.day}"
+                if comp_key in date_keys:
+                    active_days.add(comp_key)
+                    completed_map[comp_key] += 1
+
+            # 3. 取消动作
+            if t.status == "cancelled":
+                for log in reversed(t.stages):
+                    if log.action == "status_change" and log.to_status == "cancelled":
+                        can_dt = log.operated_at.replace(tzinfo=timezone.utc).astimezone(tz)
+                        can_key = f"{can_dt.month}/{can_dt.day}"
+                        if can_key in date_keys:
+                            active_days.add(can_key)
+                            cancelled_map[can_key] += 1
+                        break
+
+            # 更新 Total 映射
+            for k in active_days:
+                total_map[k] += 1
 
         return TicketTrendResponse(
             dates=date_keys,
