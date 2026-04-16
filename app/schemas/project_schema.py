@@ -44,7 +44,7 @@ class ProjectRead(BaseModel):
         default=0, description="项目下所有任务目标总和", example=1000
     )
     current_pass_data_count: int = Field(
-        default=0, description="项目数据及时通过数", example=600
+        default=0, description="项目数据最终通过数", example=600
     )
     completion_progress: float = Field(
         default=0, description="项目完成进度百分比", example=60.0
