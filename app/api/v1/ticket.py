@@ -138,7 +138,7 @@ async def list_tickets(
             tenant_id=tid,
             reporter_id=filter_reporter_id,
             assignee_id=filter_assignee_id,
-            exclude_self_handling=can_view_all,
+            exclude_self_handling=True,
             status_filter=status,
             start_time=start_time,
             end_time=end_time,

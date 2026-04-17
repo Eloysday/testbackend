@@ -88,10 +88,16 @@ def _make_log(
     )
 
 
-async def _check_active_ticket(reporter_id: PydanticObjectId):
+async def _check_active_ticket(
+    reporter_id: PydanticObjectId,
+    tenant_id: PydanticObjectId,
+):
     active = await Ticket.find_one(
-        Ticket.reporter_id == reporter_id,
-        {"status": {"$nin": list(TERMINAL_STATUSES)}},
+        {
+            "reporter_id": reporter_id,
+            "tenant_id": tenant_id,
+            "status": {"$nin": list(TERMINAL_STATUSES)},
+        }
     )
     if active:
         raise HTTPException(
@@ -110,7 +116,7 @@ class TicketService:
         reporter_id: PydanticObjectId,
         tenant_id: PydanticObjectId,
     ) -> Ticket:
-        await _check_active_ticket(reporter_id)
+        await _check_active_ticket(reporter_id, tenant_id)
         ticket = Ticket(
             ticket_no=_generate_ticket_no(),
             reporter_id=reporter_id,
@@ -131,7 +137,7 @@ class TicketService:
         reporter_id: PydanticObjectId,
         tenant_id: PydanticObjectId,
     ) -> Ticket:
-        await _check_active_ticket(reporter_id)
+        await _check_active_ticket(reporter_id, tenant_id)
         ticket = Ticket(
             ticket_no=_generate_ticket_no(),
             reporter_id=reporter_id,
@@ -200,6 +206,8 @@ class TicketService:
             filt["tenant_id"] = tenant_id
         if reporter_id:
             filt["reporter_id"] = reporter_id
+        if exclude_self_handling:
+            filt["ticket_type"] = {"$ne": "self_handling"}
         if assignee_id:
             filt["stages.assignee_id"] = assignee_id
             filt["$expr"] = {
@@ -217,24 +225,33 @@ class TicketService:
             )
             date_filter["$lt"] = end_exclusive_local.astimezone(timezone.utc).replace(tzinfo=None)
         
+        and_filters: list[dict] = []
+
         if date_filter:
-            filt["$or"] = [
-                {"created_at": date_filter},
-                {"completed_at": date_filter},
-                {
-                    "status": "cancelled",
-                    "stages": {"$elemMatch": {"action": "status_change", "to_status": "cancelled", "operated_at": date_filter}}
-                }
-            ]
+            and_filters.append({
+                "$or": [
+                    {"created_at": date_filter},
+                    {"completed_at": date_filter},
+                    {
+                        "status": "cancelled",
+                        "stages": {"$elemMatch": {"action": "status_change", "to_status": "cancelled", "operated_at": date_filter}}
+                    }
+                ]
+            })
         
         if status_filter:
             filt["status"] = status_filter
         
         if kw.strip():
-            filt["$or"] = [
-                {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
-                {"stages.description": {"$regex": kw.strip(), "$options": "i"}},
-            ]
+            and_filters.append({
+                "$or": [
+                    {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
+                    {"stages.description": {"$regex": kw.strip(), "$options": "i"}},
+                ]
+            })
+
+        if and_filters:
+            filt["$and"] = and_filters
         total = await Ticket.find(filt).count()
         docs = (
             await Ticket.find(filt)
