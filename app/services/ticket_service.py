@@ -202,6 +202,9 @@ class TicketService:
             filt["reporter_id"] = reporter_id
         if assignee_id:
             filt["stages.assignee_id"] = assignee_id
+            filt["$expr"] = {
+                "$eq": [TicketService._current_assignee_expr(), assignee_id]
+            }
         date_filter: dict = {}
         if start_time:
             start_local = datetime.combine(
@@ -232,24 +235,14 @@ class TicketService:
                 {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
                 {"stages.description": {"$regex": kw.strip(), "$options": "i"}},
             ]
-        if assignee_id:
-            candidates = await Ticket.find(filt).sort([("created_at", -1)]).to_list()
-            filtered_docs = [
-                doc for doc in candidates
-                if TicketService._get_current_assignee(doc) == assignee_id
-            ]
-            total = len(filtered_docs)
-            start_idx = size * (current - 1)
-            docs = filtered_docs[start_idx:start_idx + size]
-        else:
-            total = await Ticket.find(filt).count()
-            docs = (
-                await Ticket.find(filt)
-                .skip(size * (current - 1))
-                .limit(size)
-                .sort([("created_at", -1)])
-                .to_list()
-            )
+        total = await Ticket.find(filt).count()
+        docs = (
+            await Ticket.find(filt)
+            .skip(size * (current - 1))
+            .limit(size)
+            .sort([("created_at", -1)])
+            .to_list()
+        )
         items = [TicketRead.model_validate(doc) for doc in docs]
         await TicketService._populate_details(items)
 
@@ -274,11 +267,11 @@ class TicketService:
                 "tenant_id": tenant_id,
                 "status": {"$in": ["assigned", "accepted", "in_progress", "completed"]},
                 "stages.assignee_id": user_id,
+                "$expr": {
+                    "$eq": [TicketService._current_assignee_expr(), user_id]
+                },
             }
         ).sort([("completed_at", -1), ("created_at", -1)]).to_list()
-        docs = [
-            doc for doc in docs if TicketService._get_current_assignee(doc) == user_id
-        ]
         return await TicketService._build_ticket_reads(docs)
 
     @staticmethod
@@ -423,11 +416,11 @@ class TicketService:
                 "tenant_id": tenant_id,
                 "status": "assigned",
                 "stages.assignee_id": user_id,
+                "$expr": {
+                    "$eq": [TicketService._current_assignee_expr(), user_id]
+                },
             }
         ).sort([("created_at", -1)]).to_list()
-        docs = [
-            doc for doc in docs if TicketService._get_current_assignee(doc) == user_id
-        ]
         return await TicketService._build_ticket_reads(docs)
 
     @staticmethod
@@ -448,16 +441,16 @@ class TicketService:
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
     ) -> int:
-        docs = await Ticket.find(
+        return await Ticket.find(
             {
                 "tenant_id": tenant_id,
                 "status": "assigned",
                 "stages.assignee_id": user_id,
+                "$expr": {
+                    "$eq": [TicketService._current_assignee_expr(), user_id]
+                },
             }
-        ).to_list()
-        return sum(
-            1 for doc in docs if TicketService._get_current_assignee(doc) == user_id
-        )
+        ).count()
 
     @staticmethod
     async def _update_pending_notify_state(
@@ -558,8 +551,6 @@ class TicketService:
         if reporter_id:
             filt["reporter_id"] = reporter_id
 
-        tickets = await Ticket.find(filt).to_list()
-
         usage_filter: dict = {
             "used_at": {"$gte": today_start_utc},
         }
@@ -569,53 +560,115 @@ class TicketService:
             usage_filter["user_id"] = reporter_id
 
         diagnostic_used = await DiagnosticUsageRecord.find(usage_filter).count()
-
-        total_seconds = 0
-        self_handling = 0
-        escalated = 0
-        direct_help = 0
-
-        for t in tickets:
-            # 累计处理时间
-            if t.completed_at:
-                total_seconds += int((t.completed_at - t.created_at).total_seconds())
-            elif t.status == "cancelled":
-                cancel_at = None
-                for log in reversed(t.stages):
-                    if log.action == "status_change" and log.to_status == "cancelled":
-                        cancel_at = log.operated_at
-                        break
-                if cancel_at is None and t.stages:
-                    cancel_at = t.stages[-1].operated_at
-                if cancel_at is None:
-                    cancel_at = now_utc
-                if getattr(cancel_at, "tzinfo", None) is not None:
-                    cancel_at = cancel_at.astimezone(timezone.utc).replace(tzinfo=None)
-                created_at = t.created_at
-                if getattr(created_at, "tzinfo", None) is not None:
-                    created_at = created_at.astimezone(timezone.utc).replace(tzinfo=None)
-                total_seconds += max(0, int((cancel_at - created_at).total_seconds()))
-            elif t.status not in TERMINAL_STATUSES:
-                total_seconds += int((now_utc - t.created_at).total_seconds())
-
-            first_status = t.stages[0].to_status if t.stages else None
-
-            # 自行处理
-            if first_status == "sh_processing":
-                self_handling += 1
-
-            # 直接求助
-            if first_status == "pending":
-                direct_help += 1
-
-            # 自行处理转求助
-            for log in t.stages:
-                if log.from_status == "sh_processing" and log.to_status == "pending":
-                    escalated += 1
-                    break
-
+        pipeline = [
+            {"$match": filt},
+            {
+                "$addFields": {
+                    "_first_status": {"$arrayElemAt": ["$stages.to_status", 0]},
+                    "_is_escalated": {
+                        "$gt": [
+                            {
+                                "$size": {
+                                    "$filter": {
+                                        "input": "$stages",
+                                        "as": "stage",
+                                        "cond": {
+                                            "$and": [
+                                                {"$eq": ["$$stage.from_status", "sh_processing"]},
+                                                {"$eq": ["$$stage.to_status", "pending"]},
+                                            ]
+                                        },
+                                    }
+                                }
+                            },
+                            0,
+                        ]
+                    },
+                    "_cancelled_at": TicketService._last_cancelled_operated_at_expr(),
+                    "_last_stage_at": {"$arrayElemAt": ["$stages.operated_at", -1]},
+                }
+            },
+            {
+                "$project": {
+                    "_self_handling": {
+                        "$cond": [{"$eq": ["$_first_status", "sh_processing"]}, 1, 0]
+                    },
+                    "_direct_help": {
+                        "$cond": [{"$eq": ["$_first_status", "pending"]}, 1, 0]
+                    },
+                    "_escalated": {"$cond": ["$_is_escalated", 1, 0]},
+                    "_processing_seconds": {
+                        "$max": [
+                            0,
+                            {
+                                "$switch": {
+                                    "branches": [
+                                        {
+                                            "case": {"$ne": ["$completed_at", None]},
+                                            "then": {
+                                                "$dateDiff": {
+                                                    "startDate": "$created_at",
+                                                    "endDate": "$completed_at",
+                                                    "unit": "second",
+                                                }
+                                            },
+                                        },
+                                        {
+                                            "case": {"$eq": ["$status", "cancelled"]},
+                                            "then": {
+                                                "$dateDiff": {
+                                                    "startDate": "$created_at",
+                                                    "endDate": {
+                                                        "$ifNull": [
+                                                            "$_cancelled_at",
+                                                            {"$ifNull": ["$_last_stage_at", now_utc]},
+                                                        ]
+                                                    },
+                                                    "unit": "second",
+                                                }
+                                            },
+                                        },
+                                        {
+                                            "case": {
+                                                "$and": [
+                                                    {"$ne": ["$status", "sh_resolved"]},
+                                                    {"$ne": ["$status", "completed"]},
+                                                    {"$ne": ["$status", "cancelled"]},
+                                                ]
+                                            },
+                                            "then": {
+                                                "$dateDiff": {
+                                                    "startDate": "$created_at",
+                                                    "endDate": now_utc,
+                                                    "unit": "second",
+                                                }
+                                            },
+                                        },
+                                    ],
+                                    "default": 0,
+                                }
+                            },
+                        ]
+                    },
+                }
+            },
+            {
+                "$group": {
+                    "_id": None,
+                    "total_processing_seconds": {"$sum": {"$toInt": "$_processing_seconds"}},
+                    "self_handling_count": {"$sum": "$_self_handling"},
+                    "direct_help_count": {"$sum": "$_direct_help"},
+                    "escalated_count": {"$sum": "$_escalated"},
+                }
+            },
+        ]
+        rows = await Ticket.aggregate(pipeline).to_list()
+        row = rows[0] if rows else {}
+        total_seconds = int(row.get("total_processing_seconds", 0))
+        self_handling = int(row.get("self_handling_count", 0))
+        direct_help = int(row.get("direct_help_count", 0))
+        escalated = int(row.get("escalated_count", 0))
         online_help = escalated + direct_help
-
         return TicketTodayStats(
             total_processing_seconds=total_seconds,
             self_handling_count=self_handling,
@@ -624,7 +677,6 @@ class TicketService:
             escalated_count=escalated,
             direct_help_count=direct_help,
         )
-
     # ── 仪表盘统计 ──
 
     @staticmethod
@@ -717,12 +769,113 @@ class TicketService:
         base_filt: dict = {"ticket_type": {"$ne": "self_handling"}}
         if tenant_id:
             base_filt["tenant_id"] = tenant_id
-        all_tickets = await Ticket.find(base_filt).to_list()
+        grouped_stats = {
+            "_id": None,
+            "total": {"$sum": 1},
+            "pending_count": {
+                "$sum": {"$cond": [{"$eq": ["$status", "pending"]}, 1, 0]}
+            },
+            "returned_count": {
+                "$sum": {"$cond": [{"$eq": ["$status", "returned"]}, 1, 0]}
+            },
+            "assigned_count": {
+                "$sum": {"$cond": [{"$eq": ["$status", "assigned"]}, 1, 0]}
+            },
+            "in_progress_count": {
+                "$sum": {"$cond": [{"$eq": ["$status", "in_progress"]}, 1, 0]}
+            },
+            "completed_count": {
+                "$sum": {"$cond": [{"$eq": ["$status", "completed"]}, 1, 0]}
+            },
+            "cancelled_count": {
+                "$sum": {"$cond": [{"$eq": ["$status", "cancelled"]}, 1, 0]}
+            },
+            "total_processing_seconds": {
+                "$sum": {
+                    "$cond": [
+                        {
+                            "$and": [
+                                {"$eq": ["$status", "completed"]},
+                                {"$ne": ["$completed_at", None]},
+                            ]
+                        },
+                        {
+                            "$dateDiff": {
+                                "startDate": "$created_at",
+                                "endDate": "$completed_at",
+                                "unit": "second",
+                            }
+                        },
+                        0,
+                    ]
+                }
+            },
+        }
+        pipeline = [
+            {"$match": base_filt},
+            {"$addFields": {"_cancelled_at": TicketService._last_cancelled_operated_at_expr()}},
+            {
+                "$facet": {
+                    "cumulative": [
+                        {"$group": grouped_stats},
+                    ],
+                    "today": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$or": [
+                                        {"$gte": ["$created_at", today_start_utc]},
+                                        {"$gte": ["$completed_at", today_start_utc]},
+                                        {
+                                            "$and": [
+                                                {"$eq": ["$status", "cancelled"]},
+                                                {"$gte": ["$_cancelled_at", today_start_utc]},
+                                            ]
+                                        },
+                                    ]
+                                }
+                            }
+                        },
+                        {"$group": grouped_stats},
+                    ],
+                }
+            },
+        ]
+        rows = await Ticket.aggregate(pipeline).to_list()
+        row = rows[0] if rows else {}
+        cumulative_row = (row.get("cumulative") or [{}])[0]
+        today_row = (row.get("today") or [{}])[0]
 
-        cumulative = TicketService._cumulative_stats(all_tickets)
-        today = TicketService._today_stats_dashboard(all_tickets, today_start_utc)
+        def _build_period_stats(stats_row: dict) -> TicketPeriodStats:
+            total = int(stats_row.get("total", 0))
+            pending = int(stats_row.get("pending_count", 0))
+            returned = int(stats_row.get("returned_count", 0))
+            assigned = int(stats_row.get("assigned_count", 0))
+            in_progress = int(stats_row.get("in_progress_count", 0))
+            completed = int(stats_row.get("completed_count", 0))
+            cancelled = int(stats_row.get("cancelled_count", 0))
+            total_seconds = int(stats_row.get("total_processing_seconds", 0))
+            total_hours = round(total_seconds / 3600, 1) if total_seconds else 0
+            effective = total - cancelled
+            completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
+            return_rate = round(returned / total * 100, 1) if total > 0 else 0
+            return TicketPeriodStats(
+                total=total,
+                total_processing_hours=total_hours,
+                pending_count=pending,
+                returned_count=returned,
+                return_rate=return_rate,
+                assigned_count=assigned,
+                in_progress_count=in_progress,
+                completed_count=completed,
+                completion_rate=completion_rate,
+                cancelled_count=cancelled,
+            )
 
-        return TicketDashboardStats(cumulative=cumulative, today=today)
+        return TicketDashboardStats(
+            cumulative=_build_period_stats(cumulative_row),
+            today=_build_period_stats(today_row),
+        )
 
     @staticmethod
     async def top_helpers(
@@ -744,45 +897,57 @@ class TicketService:
         }
         if tenant_id:
             filt["tenant_id"] = tenant_id
-        tickets = await Ticket.find(filt).to_list()
+        pipeline = [
+            {"$match": filt},
+            {
+                "$addFields": {
+                    "_terminal_main_logs": {
+                        "$filter": {
+                            "input": {"$reverseArray": "$stages"},
+                            "as": "stage",
+                            "cond": {
+                                "$and": [
+                                    {"$in": ["$$stage.to_status", list(TERMINAL_STATUSES)]},
+                                    {"$ne": ["$$stage.category_id_main", None]},
+                                ]
+                            },
+                        }
+                    }
+                }
+            },
+            {
+                "$addFields": {
+                    "_main_cat": {"$arrayElemAt": ["$_terminal_main_logs.category_id_main", 0]}
+                }
+            },
+            {"$match": {"_main_cat": {"$ne": None}}},
+            {
+                "$group": {
+                    "_id": {"reporter_id": "$reporter_id", "category_id": "$_main_cat"},
+                    "count": {"$sum": 1},
+                }
+            },
+        ]
+        grouped = await Ticket.aggregate(pipeline).to_list()
+        if not grouped:
+            return TopHelpersResponse(items=[])
 
-        cat_ids: set = set()
-        reporter_cat: dict = {}
-        for t in tickets:
-            cat_id = None
-            for log in reversed(t.stages):
-                if log.to_status in TERMINAL_STATUSES and log.category_id_main:
-                    cat_id = log.category_id_main
-                    break
-            if not cat_id:
-                continue
-            cat_ids.add(cat_id)
-            key = (t.reporter_id, cat_id)
-            reporter_cat[key] = reporter_cat.get(key, 0) + 1
-
-        cat_map = {}
-        parent_map = {}
-        if cat_ids:
-            cats = await DiagnosticCategory.find({"_id": {"$in": list(cat_ids)}}).to_list()
-            missing_parent_ids = {
-                c.parent_id for c in cats
-                if c.parent_id and c.parent_id not in cat_ids
-            }
-            if missing_parent_ids:
-                cats.extend(
-                    await DiagnosticCategory.find({"_id": {"$in": list(missing_parent_ids)}}).to_list()
-                )
-            cat_map = {c.id: c.name for c in cats}
-            parent_map = {c.id: c.parent_id for c in cats}
+        cat_ids = list({row["_id"]["category_id"] for row in grouped})
+        cats = await DiagnosticCategory.find({"_id": {"$in": cat_ids}}).to_list()
+        cat_map = {c.id: c.name for c in cats}
 
         totals: dict = {}
         breakdown: dict = {}
-        for (rid, cid), cnt in reporter_cat.items():
-            if cid not in cat_map:
+        for row in grouped:
+            reporter = row["_id"]["reporter_id"]
+            cat_id = row["_id"]["category_id"]
+            count = int(row.get("count", 0))
+            cat_name = cat_map.get(cat_id)
+            if not cat_name:
                 continue
-            totals[rid] = totals.get(rid, 0) + cnt
-            breakdown.setdefault(rid, {})[cat_map[cid]] = (
-                breakdown.get(rid, {}).get(cat_map[cid], 0) + cnt
+            totals[reporter] = totals.get(reporter, 0) + count
+            breakdown.setdefault(reporter, {})[cat_name] = (
+                breakdown.get(reporter, {}).get(cat_name, 0) + count
             )
 
         sorted_reporters = sorted(totals.items(), key=lambda x: -x[1])[:top_n]
@@ -796,12 +961,14 @@ class TicketService:
                 TopHelperCategoryCount(category_name=name, count=cnt)
                 for name, cnt in breakdown.get(rid, {}).items()
             ]
-            items.append(TopHelperItem(
-                reporter_id=rid,
-                reporter_nickname=nick_map.get(rid),
-                total=total,
-                categories=cats,
-            ))
+            items.append(
+                TopHelperItem(
+                    reporter_id=rid,
+                    reporter_nickname=nick_map.get(rid),
+                    total=total,
+                    categories=cats,
+                )
+            )
         return TopHelpersResponse(items=items)
 
     @staticmethod
@@ -823,18 +990,46 @@ class TicketService:
         }
         if tenant_id:
             filt["tenant_id"] = tenant_id
-        tickets = await Ticket.find(filt).to_list()
-
-        main_counter: dict = {}
-        sub_counter: dict = {}
-        for t in tickets:
-            for log in reversed(t.stages):
-                if log.to_status in TERMINAL_STATUSES:
-                    if log.category_id_main:
-                        main_counter[log.category_id_main] = main_counter.get(log.category_id_main, 0) + 1
-                    if log.category_id_sub:
-                        sub_counter[log.category_id_sub] = sub_counter.get(log.category_id_sub, 0) + 1
-                    break
+        pipeline = [
+            {"$match": filt},
+            {
+                "$addFields": {
+                    "_terminal_logs": {
+                        "$filter": {
+                            "input": {"$reverseArray": "$stages"},
+                            "as": "stage",
+                            "cond": {"$in": ["$$stage.to_status", list(TERMINAL_STATUSES)]},
+                        }
+                    }
+                }
+            },
+            {
+                "$addFields": {
+                    "_main_cat": {"$arrayElemAt": ["$_terminal_logs.category_id_main", 0]},
+                    "_sub_cat": {"$arrayElemAt": ["$_terminal_logs.category_id_sub", 0]},
+                }
+            },
+            {
+                "$facet": {
+                    "main": [
+                        {"$match": {"_main_cat": {"$ne": None}}},
+                        {"$group": {"_id": "$_main_cat", "count": {"$sum": 1}}},
+                    ],
+                    "sub": [
+                        {"$match": {"_sub_cat": {"$ne": None}}},
+                        {"$group": {"_id": "$_sub_cat", "count": {"$sum": 1}}},
+                    ],
+                }
+            },
+        ]
+        agg_rows = await Ticket.aggregate(pipeline).to_list()
+        agg = agg_rows[0] if agg_rows else {}
+        main_counter = {
+            row["_id"]: int(row.get("count", 0)) for row in agg.get("main", [])
+        }
+        sub_counter = {
+            row["_id"]: int(row.get("count", 0)) for row in agg.get("sub", [])
+        }
 
         all_cat_ids = set(main_counter.keys()) | set(sub_counter.keys())
         cat_map = {}
@@ -879,6 +1074,13 @@ class TicketService:
             key=lambda x: -x.count,
         )
 
+        for item in items:
+            if item.category_id not in cat_map:
+                item.category_name = "Unknown"
+            for child in item.children:
+                if child.category_id not in cat_map:
+                    child.category_name = "Unknown"
+
         return CategoryDistributionResponse(
             main_categories=items,
         )
@@ -910,50 +1112,139 @@ class TicketService:
         }
         if tenant_id:
             filt["tenant_id"] = tenant_id
-        tickets = await Ticket.find(filt).to_list()
 
         date_keys = []
         for i in range(days):
             d = start_local + timedelta(days=i)
             date_keys.append(f"{d.month}/{d.day}")
-
+        pipeline = [
+            {"$match": filt},
+            {"$addFields": {"_cancelled_at": TicketService._last_cancelled_operated_at_expr()}},
+            {
+                "$project": {
+                    "_created_key": {
+                        "$concat": [
+                            {
+                                "$toString": {
+                                    "$month": {"date": "$created_at", "timezone": tz_name}
+                                }
+                            },
+                            "/",
+                            {
+                                "$toString": {
+                                    "$dayOfMonth": {"date": "$created_at", "timezone": tz_name}
+                                }
+                            },
+                        ]
+                    },
+                    "_completed_key": {
+                        "$cond": [
+                            {"$ne": ["$completed_at", None]},
+                            {
+                                "$concat": [
+                                    {
+                                        "$toString": {
+                                            "$month": {"date": "$completed_at", "timezone": tz_name}
+                                        }
+                                    },
+                                    "/",
+                                    {
+                                        "$toString": {
+                                            "$dayOfMonth": {"date": "$completed_at", "timezone": tz_name}
+                                        }
+                                    },
+                                ]
+                            },
+                            None,
+                        ]
+                    },
+                    "_cancelled_key": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$status", "cancelled"]},
+                                    {"$ne": ["$_cancelled_at", None]},
+                                ]
+                            },
+                            {
+                                "$concat": [
+                                    {
+                                        "$toString": {
+                                            "$month": {"date": "$_cancelled_at", "timezone": tz_name}
+                                        }
+                                    },
+                                    "/",
+                                    {
+                                        "$toString": {
+                                            "$dayOfMonth": {"date": "$_cancelled_at", "timezone": tz_name}
+                                        }
+                                    },
+                                ]
+                            },
+                            None,
+                        ]
+                    },
+                }
+            },
+            {
+                "$project": {
+                    "_created_arr": {
+                        "$cond": [{"$ne": ["$_created_key", None]}, ["$_created_key"], []]
+                    },
+                    "_completed_arr": {
+                        "$cond": [{"$ne": ["$_completed_key", None]}, ["$_completed_key"], []]
+                    },
+                    "_cancelled_arr": {
+                        "$cond": [{"$ne": ["$_cancelled_key", None]}, ["$_cancelled_key"], []]
+                    },
+                    "_completed_key": 1,
+                    "_cancelled_key": 1,
+                }
+            },
+            {
+                "$project": {
+                    "_active_keys": {
+                        "$setUnion": ["$_created_arr", "$_completed_arr", "$_cancelled_arr"]
+                    },
+                    "_completed_key": 1,
+                    "_cancelled_key": 1,
+                }
+            },
+            {
+                "$facet": {
+                    "total": [
+                        {"$unwind": "$_active_keys"},
+                        {"$group": {"_id": "$_active_keys", "count": {"$sum": 1}}},
+                    ],
+                    "completed": [
+                        {"$match": {"_completed_key": {"$ne": None}}},
+                        {"$group": {"_id": "$_completed_key", "count": {"$sum": 1}}},
+                    ],
+                    "cancelled": [
+                        {"$match": {"_cancelled_key": {"$ne": None}}},
+                        {"$group": {"_id": "$_cancelled_key", "count": {"$sum": 1}}},
+                    ],
+                }
+            },
+        ]
+        rows = await Ticket.aggregate(pipeline).to_list()
+        row = rows[0] if rows else {}
         total_map: dict = {k: 0 for k in date_keys}
         completed_map: dict = {k: 0 for k in date_keys}
         cancelled_map: dict = {k: 0 for k in date_keys}
 
-        for t in tickets:
-            # 一个工单在某一天只要有动作（创建/完成/取消），就在那一天的 Total 中计数
-            # 使用 set 防止同一工单在同一天的多个动作导致 Total 重复计数
-            active_days = set()
-
-            # 1. 创建动作
-            c_dt = t.created_at.replace(tzinfo=timezone.utc).astimezone(tz)
-            c_key = f"{c_dt.month}/{c_dt.day}"
-            if c_key in date_keys:
-                active_days.add(c_key)
-
-            # 2. 完成动作
-            if t.completed_at:
-                comp_dt = t.completed_at.replace(tzinfo=timezone.utc).astimezone(tz)
-                comp_key = f"{comp_dt.month}/{comp_dt.day}"
-                if comp_key in date_keys:
-                    active_days.add(comp_key)
-                    completed_map[comp_key] += 1
-
-            # 3. 取消动作
-            if t.status == "cancelled":
-                for log in reversed(t.stages):
-                    if log.action == "status_change" and log.to_status == "cancelled":
-                        can_dt = log.operated_at.replace(tzinfo=timezone.utc).astimezone(tz)
-                        can_key = f"{can_dt.month}/{can_dt.day}"
-                        if can_key in date_keys:
-                            active_days.add(can_key)
-                            cancelled_map[can_key] += 1
-                        break
-
-            # 更新 Total 映射
-            for k in active_days:
-                total_map[k] += 1
+        for item in row.get("total", []):
+            key = item.get("_id")
+            if key in total_map:
+                total_map[key] = int(item.get("count", 0))
+        for item in row.get("completed", []):
+            key = item.get("_id")
+            if key in completed_map:
+                completed_map[key] = int(item.get("count", 0))
+        for item in row.get("cancelled", []):
+            key = item.get("_id")
+            if key in cancelled_map:
+                cancelled_map[key] = int(item.get("count", 0))
 
         return TicketTrendResponse(
             dates=date_keys,
@@ -1402,6 +1693,45 @@ class TicketService:
             if log.assignee_id:
                 return log.assignee_id
         return None
+
+    @staticmethod
+    def _current_assignee_expr() -> dict:
+        return {
+            "$let": {
+                "vars": {
+                    "assignee_logs": {
+                        "$filter": {
+                            "input": {"$reverseArray": "$stages"},
+                            "as": "stage",
+                            "cond": {"$ne": ["$$stage.assignee_id", None]},
+                        }
+                    }
+                },
+                "in": {"$arrayElemAt": ["$$assignee_logs.assignee_id", 0]},
+            }
+        }
+
+    @staticmethod
+    def _last_cancelled_operated_at_expr() -> dict:
+        return {
+            "$let": {
+                "vars": {
+                    "cancel_logs": {
+                        "$filter": {
+                            "input": {"$reverseArray": "$stages"},
+                            "as": "stage",
+                            "cond": {
+                                "$and": [
+                                    {"$eq": ["$$stage.action", "status_change"]},
+                                    {"$eq": ["$$stage.to_status", "cancelled"]},
+                                ]
+                            },
+                        }
+                    }
+                },
+                "in": {"$arrayElemAt": ["$$cancel_logs.operated_at", 0]},
+            }
+        }
 
     @staticmethod
     def _assert_current_assignee(ticket: Ticket, user_id: PydanticObjectId):
