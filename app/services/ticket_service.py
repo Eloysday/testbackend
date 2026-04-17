@@ -7,7 +7,12 @@ from typing import Optional, List
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 from app.models.ticket import Ticket, TicketLog
-from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem, DiagnosticUsageRecord, DiagnosticUsageCheck
+from app.models.diagnostic import (
+    DiagnosticCategory,
+    DiagnosticProblem,
+    DiagnosticUsageRecord,
+    DiagnosticUsageCheck,
+)
 from app.schemas.ticket_schema import (
     TicketCreateSelfHandling,
     TicketCreateOnlineHelp,
@@ -107,7 +112,6 @@ async def _check_active_ticket(
 
 
 class TicketService:
-
     # ── 创建 ──
 
     @staticmethod
@@ -124,9 +128,7 @@ class TicketService:
             status="sh_processing",
             ticket_type="self_handling",
             **data.model_dump(exclude_none=True),
-            stages=[
-                _make_log("status_change", reporter_id, to_status="sh_processing")
-            ],
+            stages=[_make_log("status_change", reporter_id, to_status="sh_processing")],
         )
         await ticket.insert()
         return ticket
@@ -146,8 +148,12 @@ class TicketService:
             ticket_type="online_help",
             **data.model_dump(exclude_none=True, exclude={"description"}),
             stages=[
-                _make_log("status_change", reporter_id, to_status="pending",
-                          description=data.description)
+                _make_log(
+                    "status_change",
+                    reporter_id,
+                    to_status="pending",
+                    description=data.description,
+                )
             ],
         )
         await ticket.insert()
@@ -178,8 +184,11 @@ class TicketService:
         tenant_id: PydanticObjectId,
     ) -> Optional[Ticket]:
         return await Ticket.find_one(
-            {"reporter_id": reporter_id, "tenant_id": tenant_id,
-             "status": {"$nin": list(TERMINAL_STATUSES)}},
+            {
+                "reporter_id": reporter_id,
+                "tenant_id": tenant_id,
+                "status": {"$nin": list(TERMINAL_STATUSES)},
+            },
             sort=[("created_at", -1)],
         )
 
@@ -218,10 +227,14 @@ class TicketService:
             start_local = datetime.combine(
                 start_time, datetime.min.time(), tzinfo=ZoneInfo("Asia/Shanghai")
             )
-            date_filter["$gte"] = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+            date_filter["$gte"] = start_local.astimezone(timezone.utc).replace(
+                tzinfo=None
+            )
         if end_time:
             end_exclusive_local = datetime.combine(
-                end_time + timedelta(days=1), datetime.min.time(), tzinfo=ZoneInfo("Asia/Shanghai")
+                end_time + timedelta(days=1),
+                datetime.min.time(),
+                tzinfo=ZoneInfo("Asia/Shanghai"),
             )
             date_filter["$lt"] = end_exclusive_local.astimezone(timezone.utc).replace(tzinfo=None)
         
@@ -241,7 +254,7 @@ class TicketService:
         
         if status_filter:
             filt["status"] = status_filter
-        
+
         if kw.strip():
             and_filters.append({
                 "$or": [
@@ -270,8 +283,12 @@ class TicketService:
         waiting_time = queue_count * 5
 
         return TicketListResponse(
-            total=total, current=current, size=size, items=items,
-            queue_count=queue_count, waiting_time=waiting_time,
+            total=total,
+            current=current,
+            size=size,
+            items=items,
+            queue_count=queue_count,
+            waiting_time=waiting_time,
         )
 
     @staticmethod
@@ -306,7 +323,9 @@ class TicketService:
 
     @staticmethod
     async def has_permission(user: User, perm: str) -> bool:
-        return user.is_superuser or perm in await TicketService.get_user_permissions(user)
+        return user.is_superuser or perm in await TicketService.get_user_permissions(
+            user
+        )
 
     @staticmethod
     def has_backend_permission(permissions: set[str]) -> bool:
@@ -344,11 +363,7 @@ class TicketService:
         user_id: PydanticObjectId,
     ) -> int:
         now = datetime.now(timezone.utc)
-        await TicketService._set_notify_state(
-            tenant_id,
-            user_id,
-            last_read_at=now
-        )
+        await TicketService._set_notify_state(tenant_id, user_id, last_read_at=now)
         return await TicketService._count_unread_new_notify(tenant_id, user_id)
 
     @staticmethod
@@ -393,7 +408,7 @@ class TicketService:
             return {
                 "event": "ticket_pending_notify_snapshot",
                 "pending_count": 0,
-                "tickets": []
+                "tickets": [],
             }
         items = await TicketService._list_pending_notify_tickets(tenant_id, user_id)
         if not items:
@@ -401,12 +416,12 @@ class TicketService:
             return {
                 "event": "ticket_pending_notify_snapshot",
                 "pending_count": 0,
-                "tickets": []
+                "tickets": [],
             }
         return {
             "event": "ticket_pending_notify_snapshot",
             "pending_count": len(items),
-            "tickets": [item.model_dump(mode="json") for item in items]
+            "tickets": [item.model_dump(mode="json") for item in items],
         }
 
     @staticmethod
@@ -542,7 +557,9 @@ class TicketService:
                 }
             ).to_list()
             user_ids.update(user.id for user in users)
-        superusers = await User.find({"is_superuser": True, "is_active": True}).to_list()
+        superusers = await User.find(
+            {"is_superuser": True, "is_active": True}
+        ).to_list()
         user_ids.update(user.id for user in superusers)
         return list(user_ids)
 
@@ -558,7 +575,9 @@ class TicketService:
         now_utc = datetime.utcnow()
         now_local = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
         today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
-        today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
+        today_start_utc = today_start_local.astimezone(timezone.utc).replace(
+            tzinfo=None
+        )
 
         filt: dict = {
             "created_at": {"$gte": today_start_utc},
@@ -700,7 +719,12 @@ class TicketService:
     def _get_processing_start(ticket: Ticket) -> datetime:
         """获取工单正式开始处理的时间点"""
         for log in ticket.stages:
-            if log.action == "status_change" and log.to_status in ("assigned", "accepted", "in_progress", "sh_processing"):
+            if log.action == "status_change" and log.to_status in (
+                "assigned",
+                "accepted",
+                "in_progress",
+                "sh_processing",
+            ):
                 return log.operated_at
         return ticket.created_at
 
@@ -724,7 +748,9 @@ class TicketService:
             elif st == "completed":
                 completed += 1
                 if t.completed_at:
-                    total_seconds += int((t.completed_at - t.created_at).total_seconds())
+                    total_seconds += int(
+                        (t.completed_at - t.created_at).total_seconds()
+                    )
                     time_counted_docs += 1
             elif st == "cancelled":
                 cancelled += 1
@@ -769,7 +795,7 @@ class TicketService:
                         if log.operated_at >= today_start_utc:
                             today_tickets.append(t)
                         break
-        
+
         return TicketService._cumulative_stats(today_tickets)
 
     @staticmethod
@@ -781,7 +807,9 @@ class TicketService:
         now_utc = datetime.utcnow()
         now_local = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
         today_start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
-        today_start_utc = today_start_local.astimezone(timezone.utc).replace(tzinfo=None)
+        today_start_utc = today_start_local.astimezone(timezone.utc).replace(
+            tzinfo=None
+        )
 
         base_filt: dict = {"ticket_type": {"$ne": "self_handling"}}
         if tenant_id:
@@ -1052,7 +1080,9 @@ class TicketService:
         cat_map = {}
         parent_map = {}
         if all_cat_ids:
-            cats = await DiagnosticCategory.find({"_id": {"$in": list(all_cat_ids)}}).to_list()
+            cats = await DiagnosticCategory.find(
+                {"_id": {"$in": list(all_cat_ids)}}
+            ).to_list()
             cat_map = {c.id: c.name for c in cats}
             parent_map = {c.id: c.parent_id for c in cats}
 
@@ -1073,7 +1103,9 @@ class TicketService:
 
         main_ids = set(main_counter.keys()) | set(children_map.keys())
         parent_counts = {
-            cid: main_counter.get(cid, sum(child.count for child in children_map.get(cid, [])))
+            cid: main_counter.get(
+                cid, sum(child.count for child in children_map.get(cid, []))
+            )
             for cid in main_ids
         }
         total_main = sum(parent_counts.values())
@@ -1122,10 +1154,16 @@ class TicketService:
                 {"created_at": {"$gte": start_utc}},
                 {"completed_at": {"$gte": start_utc}},
                 {
-                    "status": "cancelled", 
-                    "stages": {"$elemMatch": {"action": "status_change", "to_status": "cancelled", "operated_at": {"$gte": start_utc}}}
-                }
-            ]
+                    "status": "cancelled",
+                    "stages": {
+                        "$elemMatch": {
+                            "action": "status_change",
+                            "to_status": "cancelled",
+                            "operated_at": {"$gte": start_utc},
+                        }
+                    },
+                },
+            ],
         }
         if tenant_id:
             filt["tenant_id"] = tenant_id
@@ -1266,9 +1304,15 @@ class TicketService:
         return TicketTrendResponse(
             dates=date_keys,
             series=[
-                TicketTrendSeries(name="总工单数", values=[total_map[k] for k in date_keys]),
-                TicketTrendSeries(name="已完成", values=[completed_map[k] for k in date_keys]),
-                TicketTrendSeries(name="已取消", values=[cancelled_map[k] for k in date_keys]),
+                TicketTrendSeries(
+                    name="总工单数", values=[total_map[k] for k in date_keys]
+                ),
+                TicketTrendSeries(
+                    name="已完成", values=[completed_map[k] for k in date_keys]
+                ),
+                TicketTrendSeries(
+                    name="已取消", values=[cancelled_map[k] for k in date_keys]
+                ),
             ],
         )
 
@@ -1285,8 +1329,10 @@ class TicketService:
         TicketService._assert_status(ticket, "sh_processing")
         TicketService._assert_reporter(ticket, operator_id)
         log = _make_log(
-            "status_change", operator_id,
-            from_status="sh_processing", to_status="sh_resolved",
+            "status_change",
+            operator_id,
+            from_status="sh_processing",
+            to_status="sh_resolved",
             remark=data.remark,
             category_id_main=data.category_id_main,
             category_id_sub=data.category_id_sub,
@@ -1294,11 +1340,13 @@ class TicketService:
             description=data.description,
             use_solutions_title=data.use_solutions_title,
         )
-        await ticket.set({
-            "status": "sh_resolved",
-            "completed_at": datetime.now(timezone.utc),
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "sh_resolved",
+                "completed_at": datetime.now(timezone.utc),
+                "stages": ticket.stages + [log],
+            }
+        )
         return ticket
 
     @staticmethod
@@ -1312,8 +1360,10 @@ class TicketService:
         TicketService._assert_status(ticket, "sh_processing")
         TicketService._assert_reporter(ticket, operator_id)
         log = _make_log(
-            "status_change", operator_id,
-            from_status="sh_processing", to_status="pending",
+            "status_change",
+            operator_id,
+            from_status="sh_processing",
+            to_status="pending",
             remark=data.remark,
             category_id_main=data.category_id_main,
             category_id_sub=data.category_id_sub,
@@ -1321,11 +1371,13 @@ class TicketService:
             description=data.description,
             use_solutions_title=data.use_solutions_title,
         )
-        await ticket.set({
-            "status": "pending",
-            "ticket_type": "online_help",
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "pending",
+                "ticket_type": "online_help",
+                "stages": ticket.stages + [log],
+            }
+        )
         await TicketService._broadcast(ticket, "escalate")
         return ticket
 
@@ -1342,7 +1394,9 @@ class TicketService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"当前状态 {ticket.status} 不可分配",
             )
-        assignee = await User.find_one({"email": data.assignee_email, "tenant_id": tenant_id})
+        assignee = await User.find_one(
+            {"email": data.assignee_email, "tenant_id": tenant_id}
+        )
         if not assignee:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1350,16 +1404,20 @@ class TicketService:
             )
         code = _generate_processing_code()
         log = _make_log(
-            "status_change", operator_id,
-            from_status=ticket.status, to_status="assigned",
+            "status_change",
+            operator_id,
+            from_status=ticket.status,
+            to_status="assigned",
             remark=data.remark,
             assignee_id=assignee.id,
             processing_code=code,
         )
-        await ticket.set({
-            "status": "assigned",
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "assigned",
+                "stages": ticket.stages + [log],
+            }
+        )
         await TicketService._broadcast(ticket, "assign")
         return ticket
 
@@ -1374,13 +1432,17 @@ class TicketService:
         TicketService._assert_current_assignee(ticket, operator_id)
         assignee = TicketService._get_current_assignee(ticket)
         log = _make_log(
-            "status_change", assignee,
-            from_status="assigned", to_status="accepted",
+            "status_change",
+            assignee,
+            from_status="assigned",
+            to_status="accepted",
         )
-        await ticket.set({
-            "status": "accepted",
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "accepted",
+                "stages": ticket.stages + [log],
+            }
+        )
         await TicketService._broadcast(ticket, "accept")
         return ticket
 
@@ -1407,13 +1469,17 @@ class TicketService:
                 detail="处理码不正确",
             )
         log = _make_log(
-            "status_change", assignee,
-            from_status="accepted", to_status="in_progress",
+            "status_change",
+            assignee,
+            from_status="accepted",
+            to_status="in_progress",
         )
-        await ticket.set({
-            "status": "in_progress",
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "in_progress",
+                "stages": ticket.stages + [log],
+            }
+        )
         await TicketService._broadcast(ticket, "verify_code")
         return ticket
 
@@ -1429,18 +1495,22 @@ class TicketService:
         TicketService._assert_current_assignee(ticket, operator_id)
         assignee = TicketService._get_current_assignee(ticket)
         log = _make_log(
-            "status_change", assignee,
-            from_status="in_progress", to_status="completed",
+            "status_change",
+            assignee,
+            from_status="in_progress",
+            to_status="completed",
             remark=data.remark,
             category_id_main=data.category_id_main,
             category_id_sub=data.category_id_sub,
             solution_result=data.solution_result,
         )
-        await ticket.set({
-            "status": "completed",
-            "completed_at": datetime.now(timezone.utc),
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "completed",
+                "completed_at": datetime.now(timezone.utc),
+                "stages": ticket.stages + [log],
+            }
+        )
         await TicketService._broadcast(ticket, "complete")
         return ticket
 
@@ -1459,14 +1529,18 @@ class TicketService:
             )
         TicketService._assert_current_assignee(ticket, operator_id)
         log = _make_log(
-            "status_change", operator_id,
-            from_status=ticket.status, to_status="returned",
+            "status_change",
+            operator_id,
+            from_status=ticket.status,
+            to_status="returned",
             remark=data.remark,
         )
-        await ticket.set({
-            "status": "returned",
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "returned",
+                "stages": ticket.stages + [log],
+            }
+        )
         await TicketService._broadcast(ticket, "return")
         return ticket
 
@@ -1493,14 +1567,18 @@ class TicketService:
                 )
             TicketService._assert_reporter(ticket, operator_id)
         log = _make_log(
-            "status_change", operator_id,
-            from_status=ticket.status, to_status="cancelled",
+            "status_change",
+            operator_id,
+            from_status=ticket.status,
+            to_status="cancelled",
             remark=data.remark,
         )
-        await ticket.set({
-            "status": "cancelled",
-            "stages": ticket.stages + [log],
-        })
+        await ticket.set(
+            {
+                "status": "cancelled",
+                "stages": ticket.stages + [log],
+            }
+        )
         await TicketService._broadcast(ticket, "cancel")
         return ticket
 
@@ -1563,9 +1641,13 @@ class TicketService:
             "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
         }
         if action in ("create_online_help", "escalate", "cancel", "return"):
-            await TicketService._broadcast_related(ticket, message, include_assignee=True)
+            await TicketService._broadcast_related(
+                ticket, message, include_assignee=True
+            )
             notify_msg = {**message, "event": "ticket_new_notify"}
-            notify_user_ids = await TicketService._get_new_notify_user_ids(ticket.tenant_id)
+            notify_user_ids = await TicketService._get_new_notify_user_ids(
+                ticket.tenant_id
+            )
             if notify_user_ids:
                 for user_id in notify_user_ids:
                     user = await User.get(user_id)
@@ -1582,7 +1664,9 @@ class TicketService:
                             )
         elif action == "assign":
             # 分配 → 后台同步 + 上报人 + 被分配人
-            await TicketService._broadcast_related(ticket, message, include_assignee=True)
+            await TicketService._broadcast_related(
+                ticket, message, include_assignee=True
+            )
             assignee_id = TicketService._get_current_assignee(ticket)
             if assignee_id:
                 assignee = await User.get(assignee_id)
@@ -1599,21 +1683,34 @@ class TicketService:
                             "event": "ticket_pending_notify",
                             "action": action,
                             "ticket": message["ticket"],
-                            "pending_count": pending_count
+                            "pending_count": pending_count,
                         }
                         await ticket_websocket_manager.broadcast_to_user(
                             ticket.tenant_id, pending_msg, str(assignee_id)
                         )
-        elif action in ("cancel", "return", "accept", "verify_code", "complete", "remark"):
+        elif action in (
+            "cancel",
+            "return",
+            "accept",
+            "verify_code",
+            "complete",
+            "remark",
+        ):
             # 状态/备注变更 → 后台同步 + 上报人 + 当前处理人
-            await TicketService._broadcast_related(ticket, message, include_assignee=True)
+            await TicketService._broadcast_related(
+                ticket, message, include_assignee=True
+            )
         else:
             # 兜底仅通知相关人员
             include_assignee = action not in ("create", "create_online_help")
-            await TicketService._broadcast_related(ticket, message, include_assignee=include_assignee)
+            await TicketService._broadcast_related(
+                ticket, message, include_assignee=include_assignee
+            )
 
     @staticmethod
-    async def _broadcast_related(ticket: Ticket, message: dict = None, include_assignee: bool = False):
+    async def _broadcast_related(
+        ticket: Ticket, message: dict = None, include_assignee: bool = False
+    ):
         if message is None:
             message = {
                 "event": "ticket_updated",
@@ -1621,16 +1718,24 @@ class TicketService:
                 "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
             }
         # 通知当前租户的后台用户
-        backend_user_ids = ticket_websocket_manager.get_tenant_backend_user_ids(ticket.tenant_id)
+        backend_user_ids = ticket_websocket_manager.get_tenant_backend_user_ids(
+            ticket.tenant_id
+        )
         for user_id in backend_user_ids:
             if user_id != str(ticket.reporter_id):  # 避免重复通知
-                await ticket_websocket_manager.broadcast_to_user(ticket.tenant_id, message, user_id)
+                await ticket_websocket_manager.broadcast_to_user(
+                    ticket.tenant_id, message, user_id
+                )
         # 通知上报人
-        await ticket_websocket_manager.broadcast_to_user(ticket.tenant_id, message, str(ticket.reporter_id))
+        await ticket_websocket_manager.broadcast_to_user(
+            ticket.tenant_id, message, str(ticket.reporter_id)
+        )
         if include_assignee:
             assignee_id = TicketService._get_current_assignee(ticket)
             if assignee_id:
-                await ticket_websocket_manager.broadcast_to_user(ticket.tenant_id, message, str(assignee_id))
+                await ticket_websocket_manager.broadcast_to_user(
+                    ticket.tenant_id, message, str(assignee_id)
+                )
 
     # ── 内部工具 ──
 
