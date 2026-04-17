@@ -1,0 +1,63 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: lumos_fastumi_manager:dev
+    restart: unless-stopped
+    environment:
+      DEBUG: "true"
+      UVICORN_RELOAD: "true"
+      ENABLE_SCHEDULER: "false"
+      MONGO_URL: "mongodb://lumos_dev:lumosdev123@mongo:27017/lumos_fastumi_manager?authSource=admin"
+    volumes:
+      - .:/code
+      - /code/__pycache__
+      - /lumos-vePFS/lumos_fastumi_manager_data:/lumos_fastumi_manager_data
+    ports:
+      - "8001:8001"
+    depends_on:
+      - mongo
+    networks:
+      - app-net
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: lumos_fastumi_manager:dev
+    restart: unless-stopped
+    command: ["bash", "./docker_start_scheduler.sh"]
+    environment:
+      DEBUG: "true"
+      ENABLE_SCHEDULER: "true"
+      MONGO_URL: "mongodb://lumos_dev:lumosdev123@mongo:27017/lumos_fastumi_manager?authSource=admin"
+    volumes:
+      - .:/code
+      - /code/__pycache__
+      - /lumos-vePFS/lumos_fastumi_manager_data:/lumos_fastumi_manager_data
+    depends_on:
+      - mongo
+    networks:
+      - app-net
+
+  mongo:
+    image: docker.1ms.run/library/mongo:8.2.2
+    restart: unless-stopped
+    command: ["mongod", "--bind_ip_all", "--auth"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: "lumos_dev"
+      MONGO_INITDB_ROOT_PASSWORD: "lumosdev123"
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "27018:27017"
+    networks:
+      - app-net
+
+networks:
+  app-net:
+    driver: bridge
+
+volumes:
+  mongo-data:
