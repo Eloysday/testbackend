@@ -325,6 +325,37 @@ async def update_evaluate_data(
         return ResponseModel.err(str(e))
 
 
+@router.delete(
+    "/{data_id}",
+    summary="删除数据",
+    description="逻辑删除指定数据。权限要求：`data:delete`",
+    response_model=ResponseModel[str],
+)
+async def delete_data(
+    data_id: PydanticObjectId = Path(
+        ...,
+        description="数据id",
+        example="64b2f9a8d65f9a0012345678",
+    ),
+    user=Depends(require_permissions("data:delete")),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user_filter=Depends(get_user_filter),
+):
+    try:
+        r = await DataService.delete_data(
+            data_id=data_id,
+            tenant_id=tenant_id,
+            user_filter=user_filter,
+        )
+        if r:
+            return ResponseModel.ok()
+        return ResponseModel.err("data not found")
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
 @router.post(
     "/evaluate_dispatch_pull",
     summary="评估机主动拉取待离线评估数据",

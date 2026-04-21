@@ -50,6 +50,7 @@ PERMISSIONS_LIST = [
     {"code": "data:add", "name": "上传数据", "description": "上传数据"},
     {"code": "data:list", "name": "数据列表", "description": "数据列表"},
     {"code": "data:read", "name": "数据详情", "description": "数据数据详情"},
+    {"code": "data:delete", "name": "删除数据", "description": "删除数据"},
     {"code": "statistics:total", "name": "数据总量统计", "description": "数据总量统计"},
     {
         "code": "statistics:daily_total",
@@ -97,13 +98,25 @@ PERMISSIONS_LIST = [
     {"code": "ticket:list", "name": "工单列表", "description": "查看所有工单列表"},
     {"code": "ticket:read", "name": "工单详情", "description": "查看工单详情"},
     {"code": "ticket:assign", "name": "分配工单", "description": "分配工单给督导员"},
-    {"code": "ticket:process", "name": "处理工单", "description": "接受、完成、退回工单"},
+    {
+        "code": "ticket:process",
+        "name": "处理工单",
+        "description": "接受、完成、退回工单",
+    },
     {"code": "ticket:cancel", "name": "取消工单", "description": "取消工单"},
     {"code": "diagnostic:add", "name": "创建诊断条目", "description": "创建诊断库条目"},
     {"code": "diagnostic:list", "name": "诊断库列表", "description": "诊断库列表"},
     {"code": "diagnostic:read", "name": "诊断详情", "description": "诊断条目详情"},
-    {"code": "diagnostic:update", "name": "修改诊断条目", "description": "修改诊断库条目"},
-    {"code": "diagnostic:delete", "name": "删除诊断条目", "description": "删除诊断库条目"},
+    {
+        "code": "diagnostic:update",
+        "name": "修改诊断条目",
+        "description": "修改诊断库条目",
+    },
+    {
+        "code": "diagnostic:delete",
+        "name": "删除诊断条目",
+        "description": "删除诊断库条目",
+    },
 ]
 
 # 要创建的角色列表
@@ -207,6 +220,7 @@ ROLES_LIST = [
             "data:add",
             "data:list",
             "data:read",
+            "data:delete",
             "statistics:total",
             "statistics:daily_total",
             "role:list",
