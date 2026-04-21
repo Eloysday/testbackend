@@ -9,6 +9,7 @@ class Project(Document):
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
     demander: Optional[str] = Field(None, description="需求方", example="某某客户")
     delivery_date: Optional[date] = Field(None, description="交付日期")
+    expected_delivery_date: Optional[date] = Field(None, description="期望交付日期")
     production_owner: List[str] = Field(
         default_factory=list,
         description="项目生产主管邮箱列表",

@@ -116,6 +116,7 @@ class ProjectService:
             remark=project.remark,
             demander=getattr(project, "demander", None),
             delivery_date=project.delivery_date,
+            expected_delivery_date=getattr(project, "expected_delivery_date", None),
             status=project.status,
             close_reason=getattr(project, "close_reason", None),
             production_owner=production_owner,
