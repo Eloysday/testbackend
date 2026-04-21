@@ -3,6 +3,7 @@ from typing import Optional, List
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
 from fastapi_users.schemas import BaseUser, BaseUserCreate, BaseUserUpdate
+from app.schemas.team_schema import TeamRead
 
 
 class UserCreate(BaseUserCreate):
@@ -43,6 +44,9 @@ class UserRead(BaseUser[PydanticObjectId]):
     team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
     team_name: Optional[str] = Field(None, description="所属小组名称")
     is_team_leader: Optional[bool] = Field(None, description="是否督导员")
+    managed_teams: Optional[List[TeamRead]] = Field(
+        None, description="督导员管理的小组和成员列表"
+    )
 
 
 class ChangePasswordRequest(BaseModel):

@@ -119,6 +119,7 @@ async def list_users(
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
     is_team_leader: Optional[bool] = Query(None, description="是否督导员"),
     team_leader: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
+    role_code: Optional[str] = Query(None, description="根据角色查询用户"),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("user:list")),
 ):
@@ -129,6 +130,7 @@ async def list_users(
             kw=kw,
             is_superuser=user.is_superuser,
             tenant_id=tenant_id,
+            role_code=role_code,
             is_team_leader=is_team_leader,
             team_leader=team_leader,
         )
@@ -136,6 +138,7 @@ async def list_users(
             is_team_leader is True
             and current == 1
             and not kw.strip()
+            and (not role_code or role_code.strip() in (getattr(user, "roles", []) or []))
             and (tenant_id is None or getattr(user, "tenant_id", None) == tenant_id)
         ):
             exists = any(item.id == user.id for item in data.items)

@@ -1,51 +1,62 @@
-from fastapi import Depends, Query, HTTPException
-from app.models.user import User
-from app.api.v1.auth import current_active_user, current_active_user_optional
 from typing import Optional
+
 from beanie import PydanticObjectId
-from app.core.logging_config import logger
+from fastapi import Depends, HTTPException, Query
+
+from app.api.v1.auth import current_active_user, current_active_user_optional
+from app.models.team import Team
+from app.models.user import User
+
+TEAM_LEADER_ROLE = "team_leader"
+
+
+def _is_team_leader_user(user: User) -> bool:
+    user_roles = set(getattr(user, "roles", []) or [])
+    return bool(getattr(user, "is_team_leader", False) or TEAM_LEADER_ROLE in user_roles)
 
 
 async def get_team_member_emails(team_id) -> list[str]:
     """获取小组内所有成员的 email 列表"""
+    team = await Team.get(team_id)
+    if not team:
+        return []
     members = await User.find({"team_id": team_id}).to_list()
-    return [m.email for m in members]
+    member_emails = [m.email for m in members]
+    if team.team_leader_email and team.team_leader_email not in member_emails:
+        member_emails.insert(0, team.team_leader_email)
+    return member_emails
+
+
+async def get_managed_team_member_emails(team_leader_email: str) -> list[str]:
+    """获取指定督导员管理的所有小组成员 email 列表"""
+    teams = await Team.find({"team_leader_email": team_leader_email}).to_list()
+    team_ids = [team.id for team in teams]
+    if not team_ids:
+        return [team_leader_email]
+    members = await User.find({"team_id": {"$in": team_ids}}).to_list()
+    member_emails = list(dict.fromkeys([member.email for member in members]))
+    if team_leader_email not in member_emails:
+        member_emails.insert(0, team_leader_email)
+    return member_emails
 
 
 async def get_data_filter(current_user: User = Depends(current_active_user)) -> dict:
-    # logger.info(
-    #     f"[get_data_filter] user={current_user.email}, "
-    #     f"is_superuser={current_user.is_superuser}, "
-    #     f"tenant_id={getattr(current_user, 'tenant_id', None)}, "
-    #     f"team_id={getattr(current_user, 'team_id', None)}, "
-    #     f"is_team_leader={getattr(current_user, 'is_team_leader', False)}"
-    # )
     if current_user.is_superuser:
         return {}
     filter_query = {}
 
     tenant_id = getattr(current_user, "tenant_id", None)
     if tenant_id is not None:
-        # 有组织，只限当前组织
         filter_query["tenant_id"] = tenant_id
-    else:
-        # 无组织，不限
-        pass
+
+    if _is_team_leader_user(current_user):
+        member_emails = await get_managed_team_member_emails(current_user.email)
+        filter_query["user"] = {"$in": member_emails}
+        return filter_query
+
     team_id = getattr(current_user, "team_id", None)
     if team_id is not None:
-        is_team_leader = getattr(current_user, "is_team_leader", False)
-        if is_team_leader:
-            # 督导员：按组内成员 email 过滤
-            member_emails = await get_team_member_emails(team_id)
-            if member_emails:
-                filter_query["user"] = {"$in": member_emails}
-        else:
-            # 组员：只看自己的数据
-            filter_query["user"] = current_user.email
-    else:
-        # 未分组，可看全部（受 tenant_id 限制）
-        pass
-    # logger.info(f"[get_data_filter] final filter_query={filter_query}")
+        filter_query["user"] = current_user.email
     return filter_query
 
 
@@ -96,8 +107,8 @@ async def get_user_filter(
     data_filter: dict = Depends(get_data_filter),
 ) -> Optional[dict]:
     """
-    获取用户层面的数据过滤条件（督导员看组内成员，组员看自己）。
-    返回 None 表示不限制，否则返回 {"$in": [emails]} 或 email 字符串。
+    获取用户层面的数据过滤条件。
+    督导员看自己管理小组的成员，组员看自己。
     """
     if "user" in data_filter:
         return data_filter["user"]

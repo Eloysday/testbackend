@@ -1,15 +1,46 @@
 from typing import List
-from app.models.user import User
-from app.models.role import Role
-from app.schemas.user_schema import UserCreate, UserRead, AdminUpdateUserRequest
-from fastapi import HTTPException, status
-from app.api.v1.auth import UserManager
-from app.schemas.response import PaginationModel
+
 from beanie import PydanticObjectId
+from fastapi import HTTPException, status
+
+from app.api.v1.auth import UserManager
+from app.models.role import Role
+from app.models.team import Team
+from app.models.user import User
+from app.schemas.response import PaginationModel
+from app.schemas.user_schema import AdminUpdateUserRequest, UserCreate, UserRead
 from app.services.role_service import RoleService
+from app.services.team_service import TeamService
 
 
 class UserService:
+    TEAM_LEADER_ROLE = "team_leader"
+
+    @staticmethod
+    async def _attach_managed_teams(
+        items: List[UserRead], tenant_id: PydanticObjectId = None
+    ) -> None:
+    # 查询督导员邮箱leader_emails
+        leader_emails = [item.email for item in items if item.email]
+        if not leader_emails:
+            return
+
+        team_filters: dict = {"team_leader_email": {"$in": leader_emails}}
+        if tenant_id:
+            team_filters["tenant_id"] = tenant_id
+
+        teams = (
+            await Team.find(team_filters).sort(-Team.created_at).to_list()
+        )
+        teams_by_leader: dict[str, List] = {email: [] for email in leader_emails}
+        for team in teams:
+            team_read = await TeamService._to_read(team, include_members=True)
+            if team.team_leader_email:
+                teams_by_leader.setdefault(team.team_leader_email, []).append(team_read)
+
+        for item in items:
+            item.managed_teams = teams_by_leader.get(item.email, [])
+
     @staticmethod
     async def assign_roles_to_user(user_id: str, roles: List[str]) -> User:
         user = await User.get(user_id)
@@ -63,28 +94,38 @@ class UserService:
         kw: str = "",
         is_superuser: bool = False,
         tenant_id: PydanticObjectId = None,
+        role_code: str = None,
         is_team_leader: bool = None,
         team_leader: str = None,
     ) -> PaginationModel[UserRead]:
+        normalized_role_code = role_code.strip() if role_code and role_code.strip() else None
         match_conditions: dict = {}
         if not is_superuser:
             match_conditions["is_superuser"] = False
         if tenant_id:
             match_conditions["tenant_id"] = tenant_id
+        if normalized_role_code:
+            match_conditions["roles"] = normalized_role_code
         if is_team_leader is not None:
             match_conditions["is_team_leader"] = is_team_leader
         if team_leader and team_leader.strip():
-            leader = await User.find_one(
-                {"email": team_leader.strip(), "is_team_leader": True}
-            )
-            if not leader or not leader.team_id:
+            team_filters: dict = {"team_leader_email": team_leader.strip()}
+            if tenant_id:
+                team_filters["tenant_id"] = tenant_id
+            managed_teams = await Team.find(team_filters).to_list()
+            team_ids = [team.id for team in managed_teams]
+            if not team_ids:
                 return PaginationModel(total=0, current=current, size=size, items=[])
-            match_conditions["team_id"] = leader.team_id
+            match_conditions["$or"] = [{"team_id": {"$in": team_ids}}, {"email": team_leader.strip()}]
         if kw.strip():
-            match_conditions["$or"] = [
+            kw_conditions = [
                 {"email": {"$regex": kw.strip(), "$options": "i"}},
                 {"nickname": {"$regex": kw.strip(), "$options": "i"}},
             ]
+            if "$or" in match_conditions:
+                match_conditions["$and"] = [{"$or": match_conditions.pop("$or")}, {"$or": kw_conditions}]
+            else:
+                match_conditions["$or"] = kw_conditions
 
         pipeline = [
             {"$match": match_conditions},
@@ -161,4 +202,6 @@ class UserService:
             user_data = dict(doc)
             user_data["role_names"] = role_names
             items.append(UserRead.model_validate(user_data))
+        if normalized_role_code == UserService.TEAM_LEADER_ROLE:
+            await UserService._attach_managed_teams(items, tenant_id)
         return PaginationModel(total=total, current=current, size=size, items=items)
