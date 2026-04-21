@@ -1168,6 +1168,25 @@ class DataService:
             )
 
     @staticmethod
+    async def delete_data(
+        data_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
+        user_filter=None,
+    ) -> bool:
+        query: Dict[str, Any] = {"_id": data_id, "status": {"$ne": "DELETE"}}
+        if tenant_id:
+            query["tenant_id"] = tenant_id
+        if user_filter is not None:
+            query["user"] = user_filter
+
+        existing = await Data.find_one(query)
+        if not existing:
+            return False
+
+        await existing.set({"status": "DELETE", "updated_at": datetime.utcnow()})
+        return True
+
+    @staticmethod
     async def update_evaluate_data(d: DataEvaluateUpdate) -> DataRead:
         update_data = d.model_dump(exclude_unset=True)
         update_data = DataService._drop_empty_string_fields(
