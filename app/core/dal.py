@@ -21,10 +21,7 @@ async def get_team_member_emails(team_id) -> list[str]:
     if not team:
         return []
     members = await User.find({"team_id": team_id}).to_list()
-    member_emails = [m.email for m in members]
-    if team.team_leader_email and team.team_leader_email not in member_emails:
-        member_emails.insert(0, team.team_leader_email)
-    return member_emails
+    return [m.email for m in members]
 
 
 async def get_managed_team_member_emails(team_leader_email: str) -> list[str]:
