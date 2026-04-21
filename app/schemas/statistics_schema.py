@@ -18,6 +18,9 @@ class StatisticsInfo(BaseModel):
 
 class StatisticsOverviewInfo(BaseModel):
     total_data_count: int = Field(..., description="总数据量", example=1000)
+    total_unevaluated_data_count: int = Field(
+        ..., description="未评估总量（baseline1 为空）", example=200
+    )
     total_instant_passed_data_count: int = Field(
         ..., description="即时评估通过总量", example=800
     )
