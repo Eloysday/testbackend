@@ -156,6 +156,16 @@ class TaskService:
         return True
 
     @staticmethod
+    def _normalize_local_date(value: Optional[Any]) -> Optional[date]:
+        if value is None:
+            return None
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+        return None
+
+    @staticmethod
     def _calc_display_status(
         *,
         base_status: str,
@@ -168,6 +178,9 @@ class TaskService:
         is_overdue: bool,
         today: date,
     ) -> str:
+        earliest_subtask_start_date = TaskService._normalize_local_date(
+            earliest_subtask_start_date
+        )
         if base_status == "CLOSE":
             return TaskService.TASK_FILTER_STATUS_CLOSED
         if current_evaluate_pass_data_count >= data_count:
