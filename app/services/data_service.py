@@ -297,6 +297,14 @@ class DataService:
         return parts or None
 
     @staticmethod
+    def _split_pipe_bad_reasons(value: Optional[str]) -> Optional[List[str]]:
+        if value is None:
+            return None
+        parts = [item.strip() for item in value.split("|")]
+        parts = [item for item in parts if item]
+        return parts or None
+
+    @staticmethod
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
@@ -496,10 +504,17 @@ class DataService:
                 "baseline1_bad_reason": getattr(d, "baseline1_bad_reason", None),
                 "baseline1_bad_reasons": getattr(d, "baseline1_bad_reasons", None),
                 "urdf_acone": getattr(d, "urdf_acone", None),
+                "urdf_acone_reason": getattr(d, "urdf_acone_reason", None),
                 "urdf_realman": getattr(d, "urdf_realman", None),
+                "urdf_realman_reason": getattr(d, "urdf_realman_reason", None),
                 "urdf_galaxea": getattr(d, "urdf_galaxea", None),
+                "urdf_galaxea_reason": getattr(d, "urdf_galaxea_reason", None),
                 "urdf_franka": getattr(d, "urdf_franka", None),
+                "urdf_franka_reason": getattr(d, "urdf_franka_reason", None),
                 "baseline0": getattr(d, "baseline0", None),
+                "baseline0_bad_reason_detail": getattr(
+                    d, "baseline0_bad_reason_detail", None
+                ),
                 "baseline0_bad_reasons": getattr(d, "baseline0_bad_reasons", None),
                 "baseline0_version": getattr(d, "baseline0_version", None),
                 "merged_status": getattr(d, "merged_status", None),
@@ -1164,17 +1179,31 @@ class DataService:
                 "baseline1_version",
                 "baseline1_bad_reason",
                 "urdf_acone",
+                "urdf_acone_reason",
                 "urdf_realman",
+                "urdf_realman_reason",
                 "urdf_galaxea",
+                "urdf_galaxea_reason",
                 "urdf_franka",
+                "urdf_franka_reason",
                 "layout",
                 "merged_status",
+                "failure_reason",
+                "failure_base_codes",
             ],
         )
         update_data["updated_at"] = datetime.utcnow()
         if "baseline1_bad_reason" in update_data:
             update_data["baseline1_bad_reasons"] = DataService._split_bad_reasons(
                 update_data.get("baseline1_bad_reason")
+            )
+        if "failure_reason" in update_data:
+            update_data["baseline0_bad_reason_detail"] = update_data.pop(
+                "failure_reason", None
+            )
+        if "failure_base_codes" in update_data:
+            update_data["baseline0_bad_reasons"] = DataService._split_pipe_bad_reasons(
+                update_data.pop("failure_base_codes", None)
             )
         update_data["offline_dispatch_status"] = "DONE"
         update_data["offline_dispatch_machine_id"] = None

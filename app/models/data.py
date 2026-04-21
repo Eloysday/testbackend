@@ -130,20 +130,27 @@ class Data(Document):
     urdf_acone: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_acone_reason: Optional[str] = Field(None, description="acone urdf失败原因")
     urdf_realman: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_realman_reason: Optional[str] = Field(None, description="realman urdf失败原因")
     urdf_galaxea: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_galaxea_reason: Optional[str] = Field(None, description="galaxea urdf失败原因")
     urdf_franka: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_franka_reason: Optional[str] = Field(None, description="franka urdf失败原因")
     layout: Optional[str] = Field(
         None, description="单双臂：dual/single", example="dual"
     )
     baseline0: Optional[str] = Field(
         None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_bad_reason_detail: Optional[str] = Field(
+        None, description="即时评估没过的详细原因"
     )
     baseline0_bad_reasons: Optional[list[str]] = Field(
         None, description="即时评估没过的原因列表"

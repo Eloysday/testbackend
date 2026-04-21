@@ -1,7 +1,6 @@
 # Public Query Export API
 
 - 生产地址： http://192.168.32.64
-- 测试地址： http://192.168.32.154
 
 ## 概述
 

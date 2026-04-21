@@ -208,15 +208,19 @@ class DataEvaluateUpdate(BaseModel):
     urdf_acone: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_acone_reason: Optional[str] = Field(None, description="acone urdf失败原因")
     urdf_realman: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_realman_reason: Optional[str] = Field(None, description="realman urdf失败原因")
     urdf_galaxea: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_galaxea_reason: Optional[str] = Field(None, description="galaxea urdf失败原因")
     urdf_franka: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_franka_reason: Optional[str] = Field(None, description="franka urdf失败原因")
     layout: Optional[str] = Field(
         None, description="单双臂：dual/single", example="dual"
     )
@@ -225,6 +229,12 @@ class DataEvaluateUpdate(BaseModel):
     )
     left_fusion: Optional[float] = Field(None, description="", example=100.0)
     right_fusion: Optional[float] = Field(None, description="", example=100.0)
+    failure_reason: Optional[str] = Field(
+        None, description="即时评估失败细节，对应baseline0_bad_reason_detail"
+    )
+    failure_base_codes: Optional[str] = Field(
+        None, description="即时评估失败基础编码，使用|分隔，对应baseline0_bad_reasons"
+    )
 
 
 class EvaluateDispatchPullRequest(BaseModel):
@@ -318,15 +328,19 @@ class DataRead(BaseModel):
     urdf_acone: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_acone_reason: Optional[str] = Field(None, description="acone urdf失败原因")
     urdf_realman: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_realman_reason: Optional[str] = Field(None, description="realman urdf失败原因")
     urdf_galaxea: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_galaxea_reason: Optional[str] = Field(None, description="galaxea urdf失败原因")
     urdf_franka: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_franka_reason: Optional[str] = Field(None, description="franka urdf失败原因")
     upload_tos: Optional[bool] = Field(
         None, description="是否已上传火山云tos", example="true/false"
     )
@@ -359,6 +373,9 @@ class DataRead(BaseModel):
     )
     baseline0: Optional[str] = Field(
         None, description="即时评估：PASS, FAIL, UNKNOW", example="PASS"
+    )
+    baseline0_bad_reason_detail: Optional[str] = Field(
+        None, description="即时评估没过的详细原因"
     )
     baseline0_bad_reasons: Optional[list[str]] = Field(
         None, description="即时评估没过的原因列表"
