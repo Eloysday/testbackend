@@ -82,6 +82,67 @@ class TeamService:
         return user
 
     @staticmethod
+    async def _modify_members_by_overwrite(
+        team: Team,
+        tenant_id: PydanticObjectId,
+        new_emails: List[str],
+    ) -> None:
+        current_members = await User.find(
+            {"team_id": team.id, "tenant_id": tenant_id}
+        ).to_list()
+        current_emails = set(m.email for m in current_members)
+
+        new_emails_set = set(new_emails)
+        emails_to_remove = current_emails - new_emails_set
+        emails_to_add = new_emails_set - current_emails
+
+        if emails_to_remove:
+            if team.group_leader_email and team.group_leader_email in emails_to_remove:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="不能移除组长，请先更换组长",
+                )
+            await User.find(
+                {"email": {"$in": list(emails_to_remove)}, "team_id": team.id}
+            ).update_many({"$set": {"team_id": None}})
+
+        if emails_to_add:
+            users_to_add = await TeamService._get_users_by_emails(
+                tenant_id, list(emails_to_add)
+            )
+            missing = emails_to_add - set(users_to_add.keys())
+            if missing:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"以下用户不存在或不属于当前组织：{', '.join(missing)}",
+                )
+
+            add_ids: List[PydanticObjectId] = []
+            for email in emails_to_add:
+                user = users_to_add[email]
+                if "manager" in (user.roles or []):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"组织管理员 {user.email} 不能加入小组",
+                    )
+                if user.team_id and user.team_id != team.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"用户 {user.email} 已属于其他小组",
+                    )
+                if user.team_id != team.id:
+                    add_ids.append(user.id)
+
+            if add_ids:
+                await User.find({"_id": {"$in": add_ids}}).update_many(
+                    {"$set": {"team_id": team.id}}
+                )
+
+        if emails_to_remove or emails_to_add:
+            team.updated_at = datetime.now(timezone.utc)
+            await team.save()
+
+    @staticmethod
     async def _validate_team_leader_capacity(
         tenant_id: PydanticObjectId,
         team_leader_email: str,
@@ -278,6 +339,14 @@ class TeamService:
             update_fields["updated_at"] = datetime.now(timezone.utc)
             await team.set(update_fields)
 
+        if "member_emails" in payload:
+            new_emails = TeamService._normalize_emails(
+                [str(e) for e in (payload["member_emails"] or [])]
+            )
+            await TeamService._modify_members_by_overwrite(
+                team, tenant_id, new_emails
+            )
+
         return await TeamService._to_read(
             await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
         )
@@ -295,95 +364,6 @@ class TeamService:
         await User.find({"team_id": team.id}).update_many({"$set": {"team_id": None}})
         await team.delete()
         return True
-
-    @staticmethod
-    async def add_members(
-        team_id: PydanticObjectId,
-        member_emails: List[str],
-        tenant_id: PydanticObjectId,
-    ) -> TeamRead:
-        team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
-        if not team:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="小组不存在"
-            )
-
-        unique_emails = TeamService._normalize_emails(member_emails)
-        if not unique_emails:
-            return await TeamService._to_read(team, include_members=True)
-
-        users_by_email = await TeamService._get_users_by_emails(tenant_id, unique_emails)
-        missing_emails = [email for email in unique_emails if email not in users_by_email]
-        if missing_emails:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"以下用户不存在或不属于当前组织：{', '.join(missing_emails)}",
-            )
-
-        new_ids: List[PydanticObjectId] = []
-        for email in unique_emails:
-            user = users_by_email[email]
-            if "manager" in (user.roles or []):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"组织管理员 {user.email} 不能加入小组",
-                )
-            if user.team_id and user.team_id != team_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"用户 {user.email} 已属于其他小组",
-                )
-            if user.team_id != team_id:
-                new_ids.append(user.id)
-
-        if new_ids:
-            await User.find({"_id": {"$in": new_ids}}).update_many(
-                {"$set": {"team_id": team.id}}
-            )
-            team.updated_at = datetime.now(timezone.utc)
-            await team.save()
-
-        return await TeamService._to_read(
-            await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
-        )
-
-    @staticmethod
-    async def remove_members(
-        team_id: PydanticObjectId,
-        member_emails: List[str],
-        tenant_id: PydanticObjectId,
-    ) -> TeamRead:
-        team = await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
-        if not team:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="小组不存在"
-            )
-
-        unique_emails = TeamService._normalize_emails(member_emails)
-        if not unique_emails:
-            return await TeamService._to_read(team, include_members=True)
-
-        if team.group_leader_email and team.group_leader_email in unique_emails:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="不能移除组长，请先更换组长",
-            )
-
-        result = await User.find(
-            {
-                "email": {"$in": unique_emails},
-                "team_id": team_id,
-                "tenant_id": tenant_id,
-            }
-        ).update_many({"$set": {"team_id": None}})
-
-        if result.modified_count > 0:
-            team.updated_at = datetime.now(timezone.utc)
-            await team.save()
-
-        return await TeamService._to_read(
-            await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
-        )
 
     @staticmethod
     async def set_leader(
@@ -545,6 +525,11 @@ class TeamService:
             (group_leader.nickname or group_leader.email) if group_leader else None
         )
 
+        member_emails = [u.email for u in display_users] if display_users else None
+        member_names = [
+            (u.nickname or u.email) for u in display_users
+        ] if display_users else None
+
         return TeamRead(
             id=team.id,
             name=team.name,
@@ -559,6 +544,8 @@ class TeamService:
             group_leader_name=group_leader_name,
             member_count=len(display_users),
             members=members_list,
+            member_emails=member_emails,
+            member_names=member_names,
             created_at=team.created_at,
             updated_at=team.updated_at,
             created_by=getattr(team, "created_by", None),

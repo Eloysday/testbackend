@@ -17,10 +17,7 @@ class TeamUpdate(BaseModel):
     name: Optional[str] = Field(None, description="小组名称")
     team_leader_email: Optional[EmailStr] = Field(None, description="督导员邮箱")
     group_leader_email: Optional[EmailStr] = Field(None, description="组长邮箱")
-
-
-class TeamMemberAction(BaseModel):
-    member_emails: List[EmailStr] = Field(..., description="要添加/移除的成员邮箱列表")
+    member_emails: Optional[List[EmailStr]] = Field(None, description="成员邮箱列表，覆盖更新")
 
 
 class SetLeaderRequest(BaseModel):
@@ -58,6 +55,8 @@ class TeamRead(BaseModel):
     group_leader_name: Optional[str] = Field(None, description="组长昵称")
     member_count: int = Field(0, description="组员数量")
     members: Optional[List[TeamMemberInfo]] = Field(None, description="组员列表")
+    member_emails: Optional[List[str]] = Field(None, description="组员邮箱列表")
+    member_names: Optional[List[str]] = Field(None, description="组员昵称列表")
     created_at: Optional[datetime] = Field(None, description="创建时间")
     updated_at: Optional[datetime] = Field(None, description="更新时间")
     created_by: Optional[str] = Field(None, description="创建人邮箱")
