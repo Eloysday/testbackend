@@ -9,6 +9,7 @@ class ProjectCreate(BaseModel):
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
     demander: str = Field(..., description="需求方")
     delivery_date: date = Field(..., description="交付日期")
+    expected_delivery_date: Optional[date] = Field(None, description="期望交付日期")
     production_owner: List[EmailStr] = Field(..., description="项目生产主管邮箱列表")
     delivery_owner: List[EmailStr] = Field(..., description="项目交付主管邮箱列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
@@ -26,6 +27,7 @@ class ProjectRead(BaseModel):
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
     demander: Optional[str] = Field(None, description="需求方")
     delivery_date: Optional[date] = Field(None, description="交付日期")
+    expected_delivery_date: Optional[date] = Field(None, description="期望交付日期")
     status: Optional[str] = Field(None, description="状态")
     close_reason: Optional[str] = Field(None, description="关闭原因")
     production_owner: List[EmailStr] = Field(
@@ -60,6 +62,7 @@ class ProjectUpdate(BaseModel):
     remark: Optional[str] = Field(None, description="备注", example="电信项目1")
     demander: Optional[str] = Field(None, description="需求方")
     delivery_date: Optional[date] = Field(None, description="交付日期")
+    expected_delivery_date: Optional[date] = Field(None, description="期望交付日期")
     production_owner: Optional[List[EmailStr]] = Field(
         None, description="项目生产主管邮箱列表"
     )

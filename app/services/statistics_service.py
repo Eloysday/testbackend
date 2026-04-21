@@ -92,6 +92,20 @@ class StatisticsService:
                 "$group": {
                     "_id": None,
                     "total_data_count": {"$sum": 1},
+                    "total_unevaluated_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$or": [
+                                        {"$eq": ["$baseline1", None]},
+                                        {"$eq": ["$baseline1", ""]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
+                    },
                     "total_instant_passed_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
                     },
@@ -153,6 +167,9 @@ class StatisticsService:
         doc = result[0] if result else {}
 
         total_data_count = int(doc.get("total_data_count", 0) or 0)
+        total_unevaluated_data_count = int(
+            doc.get("total_unevaluated_data_count", 0) or 0
+        )
         total_instant_passed_data_count = int(
             doc.get("total_instant_passed_data_count", 0) or 0
         )
@@ -165,6 +182,7 @@ class StatisticsService:
 
         return StatisticsOverviewInfo(
             total_data_count=total_data_count,
+            total_unevaluated_data_count=total_unevaluated_data_count,
             total_instant_passed_data_count=total_instant_passed_data_count,
             instant_pass_rate=StatisticsService._round_pass_rate(
                 total_instant_passed_data_count / total_data_count
