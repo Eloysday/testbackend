@@ -9,7 +9,6 @@ from app.schemas.response import PaginationModel, ResponseModel
 from app.schemas.team_schema import (
     SetLeaderRequest,
     TeamCreate,
-    TeamMemberAction,
     TeamRead,
     TeamUpdate,
 )
@@ -134,7 +133,7 @@ async def get_team(
 @router.put(
     "/{team_id}",
     summary="修改小组",
-    description="修改小组信息。权限要求：`team:update`",
+    description="修改小组信息及成员。权限要求：`team:update`",
     response_model=ResponseModel[TeamRead],
     dependencies=[Depends(require_permissions("team:update"))],
 )
@@ -166,48 +165,6 @@ async def delete_team(
     try:
         await TeamService.delete_team(team_id, tenant_id)
         return ResponseModel.ok()
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
-
-
-@router.post(
-    "/{team_id}/members",
-    summary="添加组员",
-    description="为小组添加组员。权限要求：`team:update`",
-    response_model=ResponseModel[TeamRead],
-    dependencies=[Depends(require_permissions("team:update"))],
-)
-async def add_members(
-    team_id: PydanticObjectId = Path(..., description="小组ID"),
-    data: TeamMemberAction = Body(...),
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
-):
-    try:
-        team = await TeamService.add_members(team_id, data.member_emails, tenant_id)
-        return ResponseModel.ok(team)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
-
-
-@router.delete(
-    "/{team_id}/members",
-    summary="移除组员",
-    description="从小组移除组员。权限要求：`team:update`",
-    response_model=ResponseModel[TeamRead],
-    dependencies=[Depends(require_permissions("team:update"))],
-)
-async def remove_members(
-    team_id: PydanticObjectId = Path(..., description="小组ID"),
-    data: TeamMemberAction = Body(...),
-    tenant_id: PydanticObjectId = Depends(get_tenant_id),
-):
-    try:
-        team = await TeamService.remove_members(team_id, data.member_emails, tenant_id)
-        return ResponseModel.ok(team)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
     except Exception as e:
