@@ -80,6 +80,8 @@ class Task(Document):
         None, description="指派督导员邮箱列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+    is_overdue: bool = Field(default=False, description="是否曾逾期")
+    overdue_at: Optional[datetime] = Field(None, description="首次逾期时间")
     dispatch_status: str = Field(
         default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)"
     )

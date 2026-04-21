@@ -9,6 +9,7 @@ from fastapi import (
     File,
 )
 from typing import Optional
+from datetime import date
 from app.schemas.task_schema import (
     AssignTeamLeaderRequest,
     TaskCreate,
@@ -230,17 +231,64 @@ async def list_tasks(
     ),
     out_task_id: str = Query(None, description="任务id", example="20260202"),
     priority: int = Query(None, description="优先级", example=0),
+    priorities: Optional[list[int]] = Query(None, description="优先级(支持多值)"),
     complete: bool = Query(None, description="是否已完成", example=True),
     due_in_days: Optional[int] = Query(
         None, ge=0, description="距离到期天数，小于该值则命中", example=3
     ),
     task_type: str = Query(None, description="任务类型", example="PRO"),
+    device_types: Optional[list[str]] = Query(None, description="夹爪类型(支持多值)"),
+    arm_count: Optional[int] = Query(
+        None, description="手臂数量，1=单臂，2=双臂", example=2
+    ),
+    task_statuses: Optional[list[str]] = Query(
+        None,
+        description=(
+            "任务状态筛选(支持多值): "
+            "not_dispatched/unscheduled/scheduling/pending/in_progress/"
+            "complete/uncomplete/closed; "
+            "含义分别为 未下发/未排期/排期中/待执行/进行中/已完成/未完成/已关闭"
+        ),
+    ),
+    data_count_min: Optional[int] = Query(None, description="目标量最小值"),
+    data_count_max: Optional[int] = Query(None, description="目标量最大值"),
+    current_data_count_min: Optional[int] = Query(None, description="已采集最小值"),
+    current_data_count_max: Optional[int] = Query(None, description="已采集最大值"),
+    current_pass_data_count_min: Optional[int] = Query(
+        None, description="即时通过量最小值"
+    ),
+    current_pass_data_count_max: Optional[int] = Query(
+        None, description="即时通过量最大值"
+    ),
+    current_pass_rate_min: Optional[float] = Query(
+        None, ge=0, le=100, description="即时通过率最小值(0-100)"
+    ),
+    current_pass_rate_max: Optional[float] = Query(
+        None, ge=0, le=100, description="即时通过率最大值(0-100)"
+    ),
+    current_offline_pass_rate_min: Optional[float] = Query(
+        None, ge=0, le=100, description="离线通过率最小值(0-100)"
+    ),
+    current_offline_pass_rate_max: Optional[float] = Query(
+        None, ge=0, le=100, description="离线通过率最大值(0-100)"
+    ),
+    current_evaluate_pass_rate_min: Optional[float] = Query(
+        None, ge=0, le=100, description="最终通过率最小值(0-100)"
+    ),
+    current_evaluate_pass_rate_max: Optional[float] = Query(
+        None, ge=0, le=100, description="最终通过率最大值(0-100)"
+    ),
     assigned_supervisor_email: Optional[str] = Query(
         None, description="督导员邮箱，用于督导员查看分配给自己的任务"
+    ),
+    assigned_supervisor_emails: Optional[list[str]] = Query(
+        None, description="督导员邮箱列表(支持多值)"
     ),
     dispatch_status: Optional[str] = Query(
         None, description="下发状态(not_dispatched/dispatched)"
     ),
+    deadline_start: Optional[date] = Query(None, description="截止日期起始"),
+    deadline_end: Optional[date] = Query(None, description="截止日期结束"),
     tag_ids: Optional[list[PydanticObjectId]] = Query(
         None, description="标签ID(支持多值)"
     ),
@@ -266,10 +314,29 @@ async def list_tasks(
             due_in_days=due_in_days,
             out_task_id=out_task_id,
             task_type=task_type,
+            device_types=device_types,
+            arm_count=arm_count,
+            task_statuses=task_statuses,
+            priorities=priorities,
+            data_count_min=data_count_min,
+            data_count_max=data_count_max,
+            current_data_count_min=current_data_count_min,
+            current_data_count_max=current_data_count_max,
+            current_pass_data_count_min=current_pass_data_count_min,
+            current_pass_data_count_max=current_pass_data_count_max,
+            current_pass_rate_min=current_pass_rate_min,
+            current_pass_rate_max=current_pass_rate_max,
+            current_offline_pass_rate_min=current_offline_pass_rate_min,
+            current_offline_pass_rate_max=current_offline_pass_rate_max,
+            current_evaluate_pass_rate_min=current_evaluate_pass_rate_min,
+            current_evaluate_pass_rate_max=current_evaluate_pass_rate_max,
             tag_ids=tag_ids,
             include_tag_detail=include_tag_detail,
             team_leader=assigned_supervisor_email,
+            assigned_supervisor_emails=assigned_supervisor_emails,
             dispatch_status=dispatch_status,
+            deadline_start=deadline_start,
+            deadline_end=deadline_end,
         )
         return ResponseModel.ok(data)
     except Exception as e:

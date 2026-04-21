@@ -25,7 +25,7 @@ from app.schemas.task_schema import (
     TaskUpdate,
     TaskTinyOut,
 )
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, date, timedelta, timezone
 from app.core.logging_config import logger
 from app.core.config import settings
 import pandas as pd
@@ -40,6 +40,27 @@ from app.utils.utc_util import today_local_date
 class TaskService:
     TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE = 1024 * 1024 * 1024
     TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE = "video/mp4"
+    TASK_FILTER_STATUS_NOT_DISPATCHED = "not_dispatched"
+    TASK_FILTER_STATUS_UNSCHEDULED = "unscheduled"
+    TASK_FILTER_STATUS_SCHEDULING = "scheduling"
+    TASK_FILTER_STATUS_PENDING = "pending"
+    TASK_FILTER_STATUS_IN_PROGRESS = "in_progress"
+    TASK_FILTER_STATUS_COMPLETE = "complete"
+    TASK_FILTER_STATUS_UNCOMPLETE = "uncomplete"
+    TASK_FILTER_STATUS_CLOSED = "closed"
+    TASK_FILTER_STATUS_ALIASES = {
+        "not_dispatched": TASK_FILTER_STATUS_NOT_DISPATCHED,
+        "unscheduled": TASK_FILTER_STATUS_UNSCHEDULED,
+        "scheduling": TASK_FILTER_STATUS_SCHEDULING,
+        "pending": TASK_FILTER_STATUS_PENDING,
+        "in_progress": TASK_FILTER_STATUS_IN_PROGRESS,
+        "complete": TASK_FILTER_STATUS_COMPLETE,
+        "uncomplete": TASK_FILTER_STATUS_UNCOMPLETE,
+        "closed": TASK_FILTER_STATUS_CLOSED,
+        "COMPLETE": TASK_FILTER_STATUS_COMPLETE,
+        "UNCOMPLETE": TASK_FILTER_STATUS_UNCOMPLETE,
+        "CLOSE": TASK_FILTER_STATUS_CLOSED,
+    }
 
     @staticmethod
     async def _get_supervisor_map(emails: List[str]) -> dict[str, User]:
@@ -86,6 +107,95 @@ class TaskService:
         if base_status != "NORMAL":
             return base_status
         return "UNCOMPLETE" if pass_count < data_count else "COMPLETE"
+
+    @staticmethod
+    def _normalize_task_filter_statuses(
+        values: Optional[List[str]],
+    ) -> Optional[set[str]]:
+        if not values:
+            return None
+        normalized: set[str] = set()
+        for value in values:
+            if value is None:
+                continue
+            text = str(value).strip()
+            if not text:
+                continue
+            mapped = TaskService.TASK_FILTER_STATUS_ALIASES.get(text, text.lower())
+            if mapped in {
+                TaskService.TASK_FILTER_STATUS_NOT_DISPATCHED,
+                TaskService.TASK_FILTER_STATUS_UNSCHEDULED,
+                TaskService.TASK_FILTER_STATUS_SCHEDULING,
+                TaskService.TASK_FILTER_STATUS_PENDING,
+                TaskService.TASK_FILTER_STATUS_IN_PROGRESS,
+                TaskService.TASK_FILTER_STATUS_COMPLETE,
+                TaskService.TASK_FILTER_STATUS_UNCOMPLETE,
+                TaskService.TASK_FILTER_STATUS_CLOSED,
+            }:
+                normalized.add(mapped)
+        return normalized or None
+
+    @staticmethod
+    def _calc_rate_percent(pass_count: int, total_count: int) -> float:
+        if not total_count:
+            return 0.0
+        return (pass_count / total_count) * 100
+
+    @staticmethod
+    def _matches_range(
+        value: Optional[float],
+        min_value: Optional[float],
+        max_value: Optional[float],
+    ) -> bool:
+        if value is None:
+            return False
+        if min_value is not None and value < min_value:
+            return False
+        if max_value is not None and value > max_value:
+            return False
+        return True
+
+    @staticmethod
+    def _calc_display_status(
+        *,
+        base_status: str,
+        dispatch_status: Optional[str],
+        data_count: int,
+        current_data_count: int,
+        current_evaluate_pass_data_count: int,
+        scheduled_target_count: int,
+        earliest_subtask_start_date: Optional[date],
+        is_overdue: bool,
+        today: date,
+    ) -> str:
+        if base_status == "CLOSE":
+            return TaskService.TASK_FILTER_STATUS_CLOSED
+        if current_evaluate_pass_data_count >= data_count:
+            return TaskService.TASK_FILTER_STATUS_COMPLETE
+        if is_overdue:
+            return TaskService.TASK_FILTER_STATUS_UNCOMPLETE
+        if dispatch_status != "dispatched":
+            return TaskService.TASK_FILTER_STATUS_NOT_DISPATCHED
+        if scheduled_target_count <= 0:
+            return TaskService.TASK_FILTER_STATUS_UNSCHEDULED
+        if scheduled_target_count < data_count:
+            if earliest_subtask_start_date and earliest_subtask_start_date <= today:
+                return TaskService.TASK_FILTER_STATUS_IN_PROGRESS
+            return TaskService.TASK_FILTER_STATUS_SCHEDULING
+        if earliest_subtask_start_date and earliest_subtask_start_date > today:
+            return TaskService.TASK_FILTER_STATUS_PENDING
+        if current_data_count > 0:
+            return TaskService.TASK_FILTER_STATUS_IN_PROGRESS
+        return TaskService.TASK_FILTER_STATUS_PENDING
+
+    @staticmethod
+    def _matches_task_filter_statuses(
+        doc: dict[str, Any], statuses: Optional[set[str]]
+    ) -> bool:
+        if not statuses:
+            return True
+        display_status = doc.get("display_status")
+        return bool(display_status and display_status in statuses)
 
     @staticmethod
     def _build_video_url(
@@ -220,9 +330,9 @@ class TaskService:
         return True
 
     @staticmethod
-    async def _aggregate_subtask_target_sums(
+    async def _aggregate_subtask_meta(
         task_ids: List[PydanticObjectId],
-    ) -> dict[PydanticObjectId, int]:
+    ) -> dict[PydanticObjectId, dict[str, Any]]:
         if not task_ids:
             return {}
         pipeline = [
@@ -236,11 +346,18 @@ class TaskService:
                 "$group": {
                     "_id": "$task_id",
                     "scheduled_count": {"$sum": {"$ifNull": ["$data_count", 0]}},
+                    "earliest_start_date": {"$min": "$start_date"},
                 }
             },
         ]
         rows = await SubTask.aggregate(pipeline).to_list()
-        return {row["_id"]: row["scheduled_count"] for row in rows}
+        return {
+            row["_id"]: {
+                "scheduled_count": row.get("scheduled_count", 0) or 0,
+                "earliest_start_date": row.get("earliest_start_date"),
+            }
+            for row in rows
+        }
 
     @staticmethod
     async def out_task_id_is_exist(
@@ -263,6 +380,9 @@ class TaskService:
                     [task.id],
                 )
             ).get(task.id)
+        )
+        subtask_meta = (await TaskService._aggregate_subtask_meta([task.id])).get(
+            task.id, {}
         )
 
         project_name = None
@@ -293,15 +413,31 @@ class TaskService:
         emails = task_data.get("assigned_supervisor_emails") or []
         supervisor_map = await TaskService._get_supervisor_map(emails)
         assigned_supervisor_names, assigned_supervisors = (
-            TaskService._build_assigned_supervisor_payloads(
-                emails, supervisor_map
-            )
+            TaskService._build_assigned_supervisor_payloads(emails, supervisor_map)
         )
         task_data.update(task_stats)
+        scheduled_target_count = subtask_meta.get("scheduled_count", 0) or 0
+        task_data["scheduled_target_count"] = scheduled_target_count
+        task_data["unscheduled_count"] = max(
+            0, task.data_count - scheduled_target_count
+        )
         task_data["status"] = TaskService._task_status(
             task.status,
             task.data_count,
             task_stats["current_pass_data_count"],
+        )
+        task_data["display_status"] = TaskService._calc_display_status(
+            base_status=str(task_data["status"]).upper(),
+            dispatch_status=task.dispatch_status,
+            data_count=task.data_count,
+            current_data_count=task_stats["current_data_count"],
+            current_evaluate_pass_data_count=task_stats[
+                "current_evaluate_pass_data_count"
+            ],
+            scheduled_target_count=scheduled_target_count,
+            earliest_subtask_start_date=subtask_meta.get("earliest_start_date"),
+            is_overdue=bool(task.is_overdue),
+            today=today_local_date(),
         )
         task_data["video_url"] = TaskService._build_video_url(
             task.video_id,
@@ -353,6 +489,9 @@ class TaskService:
 
         project = await Project.get(task.project_id)
         sub_tasks = await SubTaskService.list_subtasks(task_id)
+        subtask_meta = (await TaskService._aggregate_subtask_meta([task.id])).get(
+            task.id, {}
+        )
         task_stats = DataStatsService.with_defaults(
             (
                 await DataStatsService.aggregate_task_stats(
@@ -409,12 +548,28 @@ class TaskService:
         task_data = task.model_dump(exclude_none=True)
         task_data["status"] = task_status
         task_data.update(task_stats)
+        scheduled_target_count = subtask_meta.get("scheduled_count", 0) or 0
+        task_data["scheduled_target_count"] = scheduled_target_count
+        task_data["unscheduled_count"] = max(
+            0, task.data_count - scheduled_target_count
+        )
+        task_data["display_status"] = TaskService._calc_display_status(
+            base_status=str(task_status).upper(),
+            dispatch_status=task.dispatch_status,
+            data_count=task.data_count,
+            current_data_count=task_stats["current_data_count"],
+            current_evaluate_pass_data_count=task_stats[
+                "current_evaluate_pass_data_count"
+            ],
+            scheduled_target_count=scheduled_target_count,
+            earliest_subtask_start_date=subtask_meta.get("earliest_start_date"),
+            is_overdue=bool(task.is_overdue),
+            today=today_local_date(),
+        )
         emails = task_data.get("assigned_supervisor_emails") or []
         supervisor_map = await TaskService._get_supervisor_map(emails)
         assigned_supervisor_names, assigned_supervisors = (
-            TaskService._build_assigned_supervisor_payloads(
-                emails, supervisor_map
-            )
+            TaskService._build_assigned_supervisor_payloads(emails, supervisor_map)
         )
         return TaskRead(
             **task_data,
@@ -455,6 +610,41 @@ class TaskService:
             return None
 
     @staticmethod
+    async def mark_overdue_tasks() -> int:
+        today = today_local_date()
+        candidates = await Task.find(
+            {
+                "status": {"$nin": ["CLOSE", "DELETE"]},
+                "is_overdue": {"$ne": True},
+                "deadline": {"$ne": None, "$lt": today},
+            }
+        ).to_list()
+        if not candidates:
+            return 0
+
+        # aggregate_task_stats requires tenant scope; process by tenant for correctness
+        by_tenant: dict[PydanticObjectId, list[Task]] = {}
+        for task in candidates:
+            by_tenant.setdefault(task.tenant_id, []).append(task)
+
+        marked = 0
+        now = datetime.now(timezone.utc)
+        for tenant_id, tenant_tasks in by_tenant.items():
+            tenant_stats = await DataStatsService.aggregate_task_stats(
+                tenant_id, [task.id for task in tenant_tasks]
+            )
+            for task in tenant_tasks:
+                stats = DataStatsService.with_defaults(tenant_stats.get(task.id))
+                if stats["current_evaluate_pass_data_count"] >= task.data_count:
+                    continue
+                await task.set({"is_overdue": True, "overdue_at": now})
+                marked += 1
+
+        if marked:
+            logger.info("任务逾期扫描完成: marked={} today={}", marked, today)
+        return marked
+
+    @staticmethod
     async def list_tasks(
         tenant_id: PydanticObjectId,
         size: int = 20,
@@ -462,23 +652,43 @@ class TaskService:
         kw: str = "",
         project_id: Optional[PydanticObjectId] = None,
         priority: Optional[int] = None,
+        priorities: Optional[List[int]] = None,
         complete: Optional[bool] = None,
         due_in_days: Optional[int] = None,
         out_task_id: Optional[str] = None,
         task_type: Optional[str] = None,
+        device_types: Optional[List[str]] = None,
+        arm_count: Optional[int] = None,
+        task_statuses: Optional[List[str]] = None,
+        data_count_min: Optional[int] = None,
+        data_count_max: Optional[int] = None,
+        current_data_count_min: Optional[int] = None,
+        current_data_count_max: Optional[int] = None,
+        current_pass_data_count_min: Optional[int] = None,
+        current_pass_data_count_max: Optional[int] = None,
+        current_pass_rate_min: Optional[float] = None,
+        current_pass_rate_max: Optional[float] = None,
+        current_offline_pass_rate_min: Optional[float] = None,
+        current_offline_pass_rate_max: Optional[float] = None,
+        current_evaluate_pass_rate_min: Optional[float] = None,
+        current_evaluate_pass_rate_max: Optional[float] = None,
+        deadline_start: Optional[date] = None,
+        deadline_end: Optional[date] = None,
         tag_ids: Optional[List[PydanticObjectId]] = None,
         include_tag_detail: bool = False,
         team_leader: Optional[str] = None,
+        assigned_supervisor_emails: Optional[List[str]] = None,
         dispatch_status: Optional[str] = None,
     ) -> PaginationModel[TaskRead]:
         match_conditions = {"tenant_id": tenant_id}
 
         if kw.strip():
+            keyword = kw.strip()
             match_conditions["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
-                {"en_name": {"$regex": kw.strip(), "$options": "i"}},
-                {"remark": {"$regex": kw.strip(), "$options": "i"}},
-                {"out_task_id": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"en_name": {"$regex": keyword, "$options": "i"}},
+                {"remark": {"$regex": keyword, "$options": "i"}},
+                {"out_task_id": {"$regex": keyword, "$options": "i"}},
             ]
         if project_id:
             match_conditions["project_id"] = project_id
@@ -486,21 +696,35 @@ class TaskService:
             match_conditions["out_task_id"] = out_task_id
         if task_type:
             match_conditions["task_type"] = task_type
+        if device_types:
+            match_conditions["device_type"] = {"$in": device_types}
         if tag_ids is not None:
             match_conditions["tag_ids"] = {"$in": tag_ids}
         if priority is not None:
             match_conditions["priority"] = priority
+        elif priorities:
+            match_conditions["priority"] = {"$in": priorities}
+        if arm_count is not None:
+            match_conditions["arm_count"] = arm_count
         if team_leader is not None:
             match_conditions["assigned_supervisor_emails"] = team_leader
+        elif assigned_supervisor_emails:
+            match_conditions["assigned_supervisor_emails"] = {
+                "$in": assigned_supervisor_emails
+            }
         if dispatch_status is not None:
             match_conditions["dispatch_status"] = dispatch_status
         if due_in_days is not None:
             today_shanghai = today_local_date()
             cutoff_date = today_shanghai + timedelta(days=due_in_days)
-            match_conditions["deadline"] = {
-                "$ne": None,
-                "$lt": datetime.combine(cutoff_date, time.min),
-            }
+            match_conditions["deadline"] = {"$ne": None, "$lte": cutoff_date}
+        elif deadline_start or deadline_end:
+            deadline_condition: dict[str, Any] = {"$ne": None}
+            if deadline_start:
+                deadline_condition["$gte"] = deadline_start
+            if deadline_end:
+                deadline_condition["$lte"] = deadline_end
+            match_conditions["deadline"] = deadline_condition
 
         match_conditions["status"] = {"$ne": "DELETE"}
 
@@ -600,7 +824,7 @@ class TaskService:
             {"$replaceRoot": {"newRoot": "$docs"}},
         ]
         docs = await Task.aggregate(pipeline).to_list()
-        subtask_target_sum_map = await TaskService._aggregate_subtask_target_sums(
+        subtask_meta_map = await TaskService._aggregate_subtask_meta(
             [doc["id"] for doc in docs]
         )
         try:
@@ -613,13 +837,33 @@ class TaskService:
             [doc["id"] for doc in docs],
         )
         enriched_docs = []
+        normalized_task_statuses = TaskService._normalize_task_filter_statuses(
+            task_statuses
+        )
+        today = today_local_date()
         for doc in docs:
             stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
             doc.update(stats)
-            scheduled_count = subtask_target_sum_map.get(doc["id"], 0)
+            subtask_meta = subtask_meta_map.get(doc["id"], {})
+            scheduled_count = subtask_meta.get("scheduled_count", 0) or 0
+            earliest_subtask_start_date = subtask_meta.get("earliest_start_date")
+            doc["scheduled_target_count"] = scheduled_count
             doc["unscheduled_count"] = max(0, doc["data_count"] - scheduled_count)
             doc["status"] = TaskService._task_status(
                 doc["status"], doc["data_count"], doc["current_pass_data_count"]
+            )
+            doc["display_status"] = TaskService._calc_display_status(
+                base_status=str(doc.get("status") or "").upper(),
+                dispatch_status=doc.get("dispatch_status"),
+                data_count=doc.get("data_count", 0) or 0,
+                current_data_count=doc.get("current_data_count", 0) or 0,
+                current_evaluate_pass_data_count=(
+                    doc.get("current_evaluate_pass_data_count", 0) or 0
+                ),
+                scheduled_target_count=scheduled_count,
+                earliest_subtask_start_date=earliest_subtask_start_date,
+                is_overdue=bool(doc.get("is_overdue")),
+                today=today,
             )
             doc["video_url"] = TaskService._build_video_url(
                 doc.get("video_id"),
@@ -630,6 +874,54 @@ class TaskService:
             if (
                 complete is False
                 and doc["current_pass_data_count"] >= doc["data_count"]
+            ):
+                continue
+            if not TaskService._matches_range(
+                doc.get("data_count"), data_count_min, data_count_max
+            ):
+                continue
+            if not TaskService._matches_range(
+                doc.get("current_data_count"),
+                current_data_count_min,
+                current_data_count_max,
+            ):
+                continue
+            if not TaskService._matches_range(
+                doc.get("current_pass_data_count"),
+                current_pass_data_count_min,
+                current_pass_data_count_max,
+            ):
+                continue
+            current_pass_rate = TaskService._calc_rate_percent(
+                doc.get("current_pass_data_count", 0) or 0,
+                doc.get("data_count", 0) or 0,
+            )
+            current_offline_pass_rate = TaskService._calc_rate_percent(
+                doc.get("current_offline_pass_data_count", 0) or 0,
+                doc.get("data_count", 0) or 0,
+            )
+            current_evaluate_pass_rate = TaskService._calc_rate_percent(
+                doc.get("current_evaluate_pass_data_count", 0) or 0,
+                doc.get("data_count", 0) or 0,
+            )
+            if not TaskService._matches_range(
+                current_pass_rate, current_pass_rate_min, current_pass_rate_max
+            ):
+                continue
+            if not TaskService._matches_range(
+                current_offline_pass_rate,
+                current_offline_pass_rate_min,
+                current_offline_pass_rate_max,
+            ):
+                continue
+            if not TaskService._matches_range(
+                current_evaluate_pass_rate,
+                current_evaluate_pass_rate_min,
+                current_evaluate_pass_rate_max,
+            ):
+                continue
+            if not TaskService._matches_task_filter_statuses(
+                doc, normalized_task_statuses
             ):
                 continue
             enriched_docs.append(doc)

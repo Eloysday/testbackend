@@ -168,6 +168,23 @@ class TaskRead(BaseModel):
         None, description="督导员信息列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+    scheduled_target_count: int = Field(default=0, description="已排期目标总量")
+    display_status: Optional[str] = Field(
+        None,
+        description=(
+            "任务展示状态枚举: "
+            "not_dispatched(未下发)/"
+            "unscheduled(未排期)/"
+            "scheduling(排期中)/"
+            "pending(待执行)/"
+            "in_progress(进行中)/"
+            "complete(已完成)/"
+            "uncomplete(未完成)/"
+            "closed(已关闭)"
+        ),
+    )
+    is_overdue: bool = Field(default=False, description="是否曾逾期(历史标记)")
+    overdue_at: Optional[datetime] = Field(None, description="首次逾期时间")
     dispatch_status: str = Field(
         default="not_dispatched", description="任务下发状态(not_dispatched/dispatched)"
     )
@@ -224,6 +241,23 @@ class TaskTinyOut(BaseModel):
     current_upload_tos_count: int = Field(
         default=0, description="已上传TOS的数据条数", example="1000"
     )
+    scheduled_target_count: int = Field(default=0, description="已排期目标总量")
+    display_status: Optional[str] = Field(
+        None,
+        description=(
+            "任务展示状态枚举: "
+            "not_dispatched(未下发)/"
+            "unscheduled(未排期)/"
+            "scheduling(排期中)/"
+            "pending(待执行)/"
+            "in_progress(进行中)/"
+            "complete(已完成)/"
+            "uncomplete(未完成)/"
+            "closed(已关闭)"
+        ),
+    )
+    is_overdue: bool = Field(default=False, description="是否曾逾期(历史标记)")
+    overdue_at: Optional[datetime] = Field(None, description="首次逾期时间")
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
