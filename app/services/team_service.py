@@ -185,12 +185,6 @@ class TeamService:
                 normalized_group_leader, tenant_id, team.id
             )
 
-        if normalized_group_leader and not normalized_team_leader:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="设置组长时必须同时设置督导员",
-            )
-
         if normalized_team_leader and normalized_group_leader:
             await TeamService._validate_team_leader_capacity(
                 tenant_id=tenant_id,
@@ -230,11 +224,6 @@ class TeamService:
             await TeamService._validate_team_leader(team_leader_email, data.tenant_id)
         if group_leader_email:
             await TeamService._validate_group_leader(group_leader_email, data.tenant_id)
-        if group_leader_email and not team_leader_email:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="设置组长时必须同时设置督导员",
-            )
         if team_leader_email and group_leader_email:
             await TeamService._validate_team_leader_capacity(
                 data.tenant_id, team_leader_email
@@ -534,8 +523,6 @@ class TeamService:
             id=team.id,
             name=team.name,
             tenant_id=team.tenant_id,
-            leader_id=team_leader_id,
-            leader_name=team_leader_name,
             team_leader_id=team_leader_id,
             team_leader_email=team.team_leader_email,
             team_leader_name=team_leader_name,

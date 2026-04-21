@@ -45,8 +45,6 @@ class TeamRead(BaseModel):
     id: PydanticObjectId = Field(..., description="小组ID")
     name: str = Field(..., description="小组名称")
     tenant_id: PydanticObjectId = Field(..., description="归属组织id")
-    leader_id: Optional[PydanticObjectId] = Field(None, description="督导员用户ID")
-    leader_name: Optional[str] = Field(None, description="督导员昵称")
     team_leader_id: Optional[PydanticObjectId] = Field(None, description="督导员用户ID")
     team_leader_email: Optional[str] = Field(None, description="督导员邮箱")
     team_leader_name: Optional[str] = Field(None, description="督导员昵称")
