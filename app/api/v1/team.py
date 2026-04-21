@@ -1,20 +1,28 @@
-from fastapi import APIRouter, Depends, Query, Path, Body, HTTPException
 from typing import Optional
+
 from beanie import PydanticObjectId
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
+
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.permissions import require_permissions
+from app.schemas.response import PaginationModel, ResponseModel
 from app.schemas.team_schema import (
-    TeamCreate,
-    TeamUpdate,
-    TeamRead,
-    TeamMemberAction,
     SetLeaderRequest,
+    TeamCreate,
+    TeamMemberAction,
+    TeamRead,
+    TeamUpdate,
 )
 from app.schemas.user_schema import UserCandidateRead
-from app.schemas.response import ResponseModel, PaginationModel
 from app.services.team_service import TeamService
-from app.core.permissions import require_permissions
-from app.core.dal import get_tenant_id, get_tenant_id_or_None
 
 router = APIRouter(prefix="/team", tags=["小组管理"])
+TEAM_LEADER_ROLE = "team_leader"
+
+
+def _is_team_leader_user(user) -> bool:
+    user_roles = set(getattr(user, "roles", []) or [])
+    return bool(getattr(user, "is_team_leader", False) or TEAM_LEADER_ROLE in user_roles)
 
 
 @router.post(
@@ -58,23 +66,16 @@ async def list_teams(
     user=Depends(require_permissions("team:list")),
 ):
     try:
-        # 督导员只能查看自己所在的小组
-        if getattr(user, "is_team_leader", False) and not user.is_superuser:
-            team_id = getattr(user, "team_id", None)
-            if team_id:
-                team = await TeamService.get_team(team_id, tenant_id)
-                if team and (not kw.strip() or kw.strip().lower() in team.name.lower()):
-                    items = [team]
-                else:
-                    items = []
-                return ResponseModel.ok(
-                    PaginationModel(
-                        total=len(items), current=current, size=size, items=items
-                    )
-                )
-            return ResponseModel.ok(
-                PaginationModel(total=0, current=current, size=size, items=[])
+        if _is_team_leader_user(user) and not user.is_superuser:
+            data = await TeamService.list_teams(
+                tenant_id=tenant_id,
+                size=size,
+                current=current,
+                kw=kw,
+                team_leader_email=user.email,
             )
+            return ResponseModel.ok(data)
+
         data = await TeamService.list_teams(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
@@ -86,7 +87,7 @@ async def list_teams(
 @router.get(
     "/candidate-members",
     summary="搜索可选组员",
-    description="按关键字搜索当前组织内可加入小组的用户（远程搜索）。权限要求：`team:update`",
+    description="按关键字搜索当前组织内可加入小组的用户。权限要求：`team:update`",
     response_model=ResponseModel[list[UserCandidateRead]],
     dependencies=[Depends(require_permissions("team:update"))],
 )
@@ -116,12 +117,13 @@ async def get_team(
     user=Depends(require_permissions("team:read")),
 ):
     try:
-        # 督导员只能查看自己所在的小组
-        if getattr(user, "is_team_leader", False) and not user.is_superuser:
-            user_team_id = getattr(user, "team_id", None)
-            if user_team_id != team_id:
-                return ResponseModel.err("无权查看该小组")
         team = await TeamService.get_team(team_id, tenant_id)
+        if (
+            _is_team_leader_user(user)
+            and not user.is_superuser
+            and team.team_leader_email != user.email
+        ):
+            return ResponseModel.err("无权查看该小组")
         return ResponseModel.ok(team)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -183,7 +185,7 @@ async def add_members(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
-        team = await TeamService.add_members(team_id, data.member_ids, tenant_id)
+        team = await TeamService.add_members(team_id, data.member_emails, tenant_id)
         return ResponseModel.ok(team)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -204,7 +206,7 @@ async def remove_members(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
-        team = await TeamService.remove_members(team_id, data.member_ids, tenant_id)
+        team = await TeamService.remove_members(team_id, data.member_emails, tenant_id)
         return ResponseModel.ok(team)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -225,7 +227,9 @@ async def set_leader(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
-        team = await TeamService.set_leader(team_id, data.leader_id, tenant_id)
+        team = await TeamService.set_leader(
+            team_id, data.team_leader_email, tenant_id
+        )
         return ResponseModel.ok(team)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

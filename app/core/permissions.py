@@ -37,8 +37,6 @@ def require_permissions(*required_perms: str):
             role = await Role.find_one(Role.code == role_code)
             if role:
                 permissions.update(role.permissions)
-        if getattr(user, "is_team_leader", False):
-            permissions.update(["team:list", "team:read", "user:list", "role:list"])
         for rp in required_perms:
             if rp in permissions:
                 return user
