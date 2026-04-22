@@ -12,6 +12,7 @@ from app.models.task import Task
 from app.models.sub_task import SubTask
 from app.models.user import User
 from app.models.project import Project
+from app.models.workstation import Workstation
 from app.schemas.response import PaginationModel
 from app.schemas.data_schema import (
     DataCreate,
@@ -50,6 +51,25 @@ class DataService:
     OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS = 6
     OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT = 3
     OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW = 2000
+
+    @staticmethod
+    async def _fill_computer_sn_from_workstation(
+        data: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        if (
+            data.get("computer_sn")
+            or not data.get("workstation")
+            or not data.get("tenant_id")
+        ):
+            return data
+
+        workstation = await Workstation.find_one(
+            Workstation.sn == data["workstation"],
+            Workstation.tenant_id == data["tenant_id"],
+        )
+        if workstation and workstation.computer_sn:
+            data["computer_sn"] = workstation.computer_sn
+        return data
 
     @staticmethod
     def _check_user_access(data_user: Optional[str], user_filter) -> None:
@@ -994,6 +1014,7 @@ class DataService:
             d["task_type"] = t.get("task_type")
             d["task_usage_type"] = t.get("task_usage_type") or "PROD"
             d["data_source"] = t.get("data_source") or "data_factory"
+        d = await DataService._fill_computer_sn_from_workstation(d)
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
         datadoc = Data(**d)
@@ -1070,6 +1091,7 @@ class DataService:
                     d["workstation"] = subtask.workstation
                 if "computer_sn" not in d:
                     d["computer_sn"] = subtask.computer_sn
+        d = await DataService._fill_computer_sn_from_workstation(d)
         # 缺少 collect_at 时，尽量从路径推断采集时间
         if "collect_at" not in d:
             dt_utc, _ = DataService._parse_datetime_from_path(session_path)
