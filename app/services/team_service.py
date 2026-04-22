@@ -458,10 +458,7 @@ class TeamService:
         if not team:
             return []
         members = await User.find({"team_id": team_id}).to_list()
-        member_emails = [m.email for m in members]
-        if team.team_leader_email and team.team_leader_email not in member_emails:
-            member_emails.insert(0, team.team_leader_email)
-        return member_emails
+        return [m.email for m in members]
 
     @staticmethod
     async def _to_read(team: Team, include_members: bool = False) -> TeamRead:
@@ -485,10 +482,6 @@ class TeamService:
                     {"tenant_id": team.tenant_id, "email": team.group_leader_email}
                 )
 
-        display_users = list(member_users)
-        if team_leader and all(u.email != team_leader.email for u in display_users):
-            display_users.insert(0, team_leader)
-
         members_list = None
         if include_members:
             members_list = [
@@ -502,7 +495,7 @@ class TeamService:
                     ),
                     roles=getattr(u, "roles", []),
                 )
-                for u in display_users
+                for u in member_users
             ]
 
         team_leader_id = team_leader.id if team_leader else None
@@ -514,10 +507,10 @@ class TeamService:
             (group_leader.nickname or group_leader.email) if group_leader else None
         )
 
-        member_emails = [u.email for u in display_users] if display_users else None
+        member_emails = [u.email for u in member_users] if member_users else None
         member_names = [
-            (u.nickname or u.email) for u in display_users
-        ] if display_users else None
+            (u.nickname or u.email) for u in member_users
+        ] if member_users else None
 
         return TeamRead(
             id=team.id,
@@ -529,7 +522,7 @@ class TeamService:
             group_leader_id=group_leader_id,
             group_leader_email=team.group_leader_email,
             group_leader_name=group_leader_name,
-            member_count=len(display_users),
+            member_count=len(member_users),
             members=members_list,
             member_emails=member_emails,
             member_names=member_names,

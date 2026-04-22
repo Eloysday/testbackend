@@ -6,13 +6,6 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# 运营端OPS权限
-# OPS_ROLES = {"ticket:list", "ticket:assign", "superuser"}
-# 定义三种广播方式
-# 1. 全量广播给租户内所有连接  broadcast
-# 2. 仅广播给具有指定角色的连接  broadcast_to_roles
-# 3. 仅推送给指定用户  broadcast_to_user
-
 class _Conn:
     __slots__ = ("ws", "user_id", "roles")
 
@@ -91,18 +84,31 @@ class ConnectionManager:
         targets = [c for c in self._rooms[key] if c.user_id == user_id]
         await self._send(targets, message, key)
 
-    def get_tenant_backend_user_ids(self, tenant_id: PydanticObjectId) -> List[str]:
+    def get_tenant_user_ids_by_permissions(
+        self,
+        tenant_id: PydanticObjectId,
+        required_permissions: Set[str],
+        exclude_permissions: Optional[Set[str]] = None,
+    ) -> List[str]:
         key = str(tenant_id)
-        backend_roles = {"ticket:backend", "superuser"}
         seen: set[str] = set()
         user_ids: List[str] = []
         for conn in self._rooms.get(key, []):
             if conn.user_id in seen:
                 continue
-            if conn.roles & backend_roles:
-                seen.add(conn.user_id)
-                user_ids.append(conn.user_id)
+            if not conn.roles & required_permissions:
+                continue
+            if exclude_permissions and conn.roles & exclude_permissions:
+                continue
+            seen.add(conn.user_id)
+            user_ids.append(conn.user_id)
         return user_ids
+
+    def get_tenant_backend_user_ids(self, tenant_id: PydanticObjectId) -> List[str]:
+        return self.get_tenant_user_ids_by_permissions(
+            tenant_id,
+            {"ticket:backend", "superuser"},
+        )
 
     def iter_connections(self) -> List[tuple[str, _Conn]]:
         items: List[tuple[str, _Conn]] = []
