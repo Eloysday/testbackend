@@ -117,7 +117,6 @@ async def list_users(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
-    is_team_leader: Optional[bool] = Query(None, description="是否督导员"),
     team_leader: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
     role_code: Optional[str] = Query(None, description="根据角色查询用户"),
     roles: Optional[str] = Query(None, description="根据角色列表查询用户，多个角色用逗号分隔，如: team_leader,group_leader"),
@@ -133,15 +132,13 @@ async def list_users(
             is_superuser=user.is_superuser,
             tenant_id=tenant_id,
             role_code=role_code,
-            is_team_leader=is_team_leader,
             team_leader=team_leader,
             roles=role_list,
         )
         if (
-            is_team_leader is True
+            role_code == "team_leader"
             and current == 1
             and not kw.strip()
-            and (not role_code or role_code.strip() in (getattr(user, "roles", []) or []))
             and (tenant_id is None or getattr(user, "tenant_id", None) == tenant_id)
         ):
             exists = any(item.id == user.id for item in data.items)

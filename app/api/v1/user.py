@@ -50,7 +50,6 @@ async def get_profile(user: User = Depends(current_active_user)):
             tenant_name=tenant.name if tenant else None,
             team_id=user.team_id,
             team_name=team.name if team else None,
-            is_team_leader=user.is_team_leader,
         )
         return ResponseModel.ok(profile)
     except Exception as e:

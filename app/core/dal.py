@@ -12,7 +12,7 @@ TEAM_LEADER_ROLE = "team_leader"
 
 def _is_team_leader_user(user: User) -> bool:
     user_roles = set(getattr(user, "roles", []) or [])
-    return bool(getattr(user, "is_team_leader", False) or TEAM_LEADER_ROLE in user_roles)
+    return TEAM_LEADER_ROLE in user_roles
 
 
 async def get_team_member_emails(team_id) -> list[str]:

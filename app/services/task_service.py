@@ -91,10 +91,7 @@ class TaskService:
         if not user:
             return False
         user_roles = set(getattr(user, "roles", []) or [])
-        return bool(
-            getattr(user, "is_team_leader", False)
-            or TEAM_LEADER_ROLE in user_roles
-        )
+        return TEAM_LEADER_ROLE in user_roles
 
     @staticmethod
     async def _resolve_supervisor_emails(
