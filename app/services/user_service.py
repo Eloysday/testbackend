@@ -97,6 +97,7 @@ class UserService:
         role_code: str = None,
         is_team_leader: bool = None,
         team_leader: str = None,
+        roles: List[str] = None,
     ) -> PaginationModel[UserRead]:
         normalized_role_code = role_code.strip() if role_code and role_code.strip() else None
         match_conditions: dict = {}
@@ -106,6 +107,8 @@ class UserService:
             match_conditions["tenant_id"] = tenant_id
         if normalized_role_code:
             match_conditions["roles"] = normalized_role_code
+        if roles:
+            match_conditions["roles"] = {"$in": roles}
         if is_team_leader is not None:
             match_conditions["is_team_leader"] = is_team_leader
         if team_leader and team_leader.strip():

@@ -120,10 +120,12 @@ async def list_users(
     is_team_leader: Optional[bool] = Query(None, description="是否督导员"),
     team_leader: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
     role_code: Optional[str] = Query(None, description="根据角色查询用户"),
+    roles: Optional[str] = Query(None, description="根据角色列表查询用户，多个角色用逗号分隔，如: team_leader,group_leader"),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("user:list")),
 ):
     try:
+        role_list = [r.strip() for r in roles.split(",")] if roles else None
         data = await UserService.list(
             size=size,
             current=current,
@@ -133,6 +135,7 @@ async def list_users(
             role_code=role_code,
             is_team_leader=is_team_leader,
             team_leader=team_leader,
+            roles=role_list,
         )
         if (
             is_team_leader is True
