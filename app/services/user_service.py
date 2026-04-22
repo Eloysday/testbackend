@@ -95,7 +95,6 @@ class UserService:
         is_superuser: bool = False,
         tenant_id: PydanticObjectId = None,
         role_code: str = None,
-        is_team_leader: bool = None,
         team_leader: str = None,
         roles: List[str] = None,
     ) -> PaginationModel[UserRead]:
@@ -109,8 +108,6 @@ class UserService:
             match_conditions["roles"] = normalized_role_code
         if roles:
             match_conditions["roles"] = {"$in": roles}
-        if is_team_leader is not None:
-            match_conditions["is_team_leader"] = is_team_leader
         if team_leader and team_leader.strip():
             team_filters: dict = {"team_leader_email": team_leader.strip()}
             if tenant_id:

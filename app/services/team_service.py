@@ -24,10 +24,7 @@ class TeamService:
     @staticmethod
     def _is_team_leader_user(user: User) -> bool:
         user_roles = set(getattr(user, "roles", []) or [])
-        return bool(
-            getattr(user, "is_team_leader", False)
-            or TeamService.TEAM_LEADER_ROLE in user_roles
-        )
+        return TeamService.TEAM_LEADER_ROLE in user_roles
 
     @staticmethod
     async def _get_users_by_emails(
@@ -489,7 +486,6 @@ class TeamService:
                     id=u.id,
                     email=u.email,
                     nickname=u.nickname,
-                    is_team_leader=TeamService._is_team_leader_user(u),
                     is_group_leader=bool(
                         team.group_leader_email and u.email == team.group_leader_email
                     ),
