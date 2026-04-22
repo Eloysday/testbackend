@@ -42,11 +42,15 @@ from app.schemas.ticket_schema import (
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
 from app.models.role import Role
+from app.models.team import Team
 from app.models.ticket_notify_state import TicketNotifyState
 from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
-BACKEND_PERMS = {"ticket:backend", "superuser"}
+TICKET_BACKEND_PERMISSION = "ticket:backend"
+TICKET_MANAGED_SCOPE_PERMISSION = "ticket:managed_scope"
+TICKET_NEW_NOTIFY_PERMISSION = "ticket:new_notify"
+BACKEND_PERMS = {TICKET_BACKEND_PERMISSION, "superuser"}
 PENDING_NOTIFY_INTERVAL_SECONDS = 3
 
 
@@ -112,6 +116,202 @@ async def _check_active_ticket(
 
 
 class TicketService:
+    @staticmethod
+    async def _resolve_user_filter_id(
+        user_filter: Optional[str],
+        tenant_id: Optional[PydanticObjectId],
+    ) -> Optional[PydanticObjectId]:
+        if not user_filter:
+            return None
+        value = str(user_filter).strip()
+        if not value:
+            return None
+        if "@" in value:
+            query: dict = {"email": value}
+            if tenant_id:
+                query["tenant_id"] = tenant_id
+            doc = await User.find_one(query)
+            return doc.id if doc else None
+        try:
+            return PydanticObjectId(value)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _empty_ticket_list_response(
+        current: int,
+        size: int,
+    ) -> TicketListResponse:
+        return TicketListResponse(
+            total=0,
+            current=current,
+            size=size,
+            items=[],
+            queue_count=0,
+            waiting_time=0,
+        )
+
+    @staticmethod
+    def has_managed_scope_permission(permissions: set[str]) -> bool:
+        return TICKET_MANAGED_SCOPE_PERMISSION in permissions
+
+    @staticmethod
+    def has_new_notify_permission(permissions: set[str]) -> bool:
+        return TICKET_NEW_NOTIFY_PERMISSION in permissions
+
+    @staticmethod
+    def can_receive_new_notify(permissions: set[str]) -> bool:
+        return TicketService.has_backend_permission(permissions) or (
+            TicketService.has_managed_scope_permission(permissions)
+            and TicketService.has_new_notify_permission(permissions)
+        )
+
+    @staticmethod
+    async def get_managed_member_user_ids(
+        tenant_id: PydanticObjectId,
+        team_leader_email: str,
+    ) -> List[PydanticObjectId]:
+        rows = await User.aggregate(
+            [
+                {
+                    "$match": {
+                        "tenant_id": tenant_id,
+                        "team_id": {"$ne": None},
+                    }
+                },
+                {
+                    "$lookup": {
+                        "from": Team.Settings.name,
+                        "localField": "team_id",
+                        "foreignField": "_id",
+                        "as": "team_info",
+                    }
+                },
+                {"$unwind": "$team_info"},
+                {
+                    "$match": {
+                        "team_info.tenant_id": tenant_id,
+                        "team_info.team_leader_email": team_leader_email,
+                    }
+                },
+                {
+                    "$group": {
+                        "_id": None,
+                        "user_ids": {"$addToSet": "$_id"},
+                    }
+                },
+            ]
+        ).to_list()
+        if not rows:
+            return []
+        return rows[0].get("user_ids", [])
+
+    @staticmethod
+    def _build_current_assignee_scope_filter(
+        user_ids: List[PydanticObjectId],
+    ) -> dict:
+        return {
+            "stages.assignee_id": {"$in": user_ids},
+            "$expr": {"$in": [TicketService._current_assignee_expr(), user_ids]},
+        }
+
+    @staticmethod
+    def build_managed_list_access_filter(
+        current_user_id: PydanticObjectId,
+        managed_user_ids: List[PydanticObjectId],
+    ) -> dict:
+        scope_filters: List[dict] = [
+            {"reporter_id": current_user_id},
+            TicketService._build_current_assignee_scope_filter([current_user_id]),
+        ]
+        if managed_user_ids:
+            scope_filters.append({"reporter_id": {"$in": managed_user_ids}})
+            scope_filters.append(
+                TicketService._build_current_assignee_scope_filter(managed_user_ids)
+            )
+        if len(scope_filters) == 1:
+            return scope_filters[0]
+        return {"$or": scope_filters}
+
+    @staticmethod
+    def _ticket_matches_current_user_scope(
+        ticket: Ticket,
+        user_id: PydanticObjectId,
+    ) -> bool:
+        if ticket.reporter_id == user_id:
+            return True
+        return TicketService._get_current_assignee(ticket) == user_id
+
+    @staticmethod
+    def _ticket_matches_managed_member_scope(
+        ticket: Ticket,
+        managed_user_ids: List[PydanticObjectId],
+    ) -> bool:
+        if not managed_user_ids:
+            return False
+        managed_user_id_set = {str(user_id) for user_id in managed_user_ids}
+        if str(ticket.reporter_id) in managed_user_id_set:
+            return True
+        assignee_id = TicketService._get_current_assignee(ticket)
+        return assignee_id is not None and str(assignee_id) in managed_user_id_set
+
+    @staticmethod
+    async def can_access_ticket(
+        ticket: Ticket,
+        user: User,
+        permissions: set[str],
+    ) -> bool:
+        if user.is_superuser or TicketService.has_backend_permission(permissions):
+            return True
+        if TicketService._ticket_matches_current_user_scope(ticket, user.id):
+            return True
+        if not TicketService.has_managed_scope_permission(permissions):
+            return False
+        managed_user_ids = await TicketService.get_managed_member_user_ids(
+            ticket.tenant_id, user.email
+        )
+        return TicketService._ticket_matches_managed_member_scope(
+            ticket, managed_user_ids
+        )
+
+    @staticmethod
+    async def _validate_managed_scope_assignment(
+        ticket: Ticket,
+        operator: User,
+        permissions: set[str],
+        assignee_email: str,
+    ) -> None:
+        if operator.is_superuser or TicketService.has_backend_permission(permissions):
+            return
+        if not TicketService.has_managed_scope_permission(permissions):
+            return
+
+        managed_user_ids = await TicketService.get_managed_member_user_ids(
+            ticket.tenant_id, operator.email
+        )
+        in_allowed_ticket_scope = ticket.reporter_id == operator.id or (
+            TicketService._ticket_matches_managed_member_scope(
+                ticket, managed_user_ids
+            )
+        )
+        if not in_allowed_ticket_scope:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="仅可分配本人管理范围内的工单",
+            )
+
+        managed_team = await Team.find_one(
+            {
+                "tenant_id": ticket.tenant_id,
+                "team_leader_email": operator.email,
+                "group_leader_email": assignee_email,
+            }
+        )
+        if not managed_team:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="仅可分配给本人管理小组的组长",
+            )
     # ── 创建 ──
 
     @staticmethod
@@ -171,14 +371,6 @@ class TicketService:
         return await Ticket.find_one(Ticket.ticket_no == ticket_no)
 
     @staticmethod
-    async def delete(
-        ticket_id: PydanticObjectId,
-        tenant_id: PydanticObjectId,
-    ) -> None:
-        ticket = await TicketService._get_or_404(ticket_id, tenant_id)
-        await ticket.delete()
-
-    @staticmethod
     async def get_active_by_reporter(
         reporter_id: PydanticObjectId,
         tenant_id: PydanticObjectId,
@@ -193,10 +385,127 @@ class TicketService:
         )
 
     @staticmethod
+    async def list_tickets_for_user(
+        user: User,
+        *,
+        current: int = 1,
+        size: int = 20,
+        kw: str = "",
+        status: Optional[str] = None,
+        start_time: Optional[date] = None,
+        end_time: Optional[date] = None,
+        reporter_id: Optional[str] = None,
+        assignee_id: Optional[str] = None,
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> TicketListResponse:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+        can_view_managed = TicketService.has_managed_scope_permission(permissions)
+        can_receive_new_notify = TicketService.can_receive_new_notify(permissions)
+
+        reporter_id_given = bool(reporter_id and str(reporter_id).strip())
+        assignee_id_given = bool(assignee_id and str(assignee_id).strip())
+        resolved_reporter_id = await TicketService._resolve_user_filter_id(
+            reporter_id, tid
+        )
+        resolved_assignee_id = await TicketService._resolve_user_filter_id(
+            assignee_id, tid
+        )
+
+        access_filter = None
+        filter_reporter_id = None
+        filter_assignee_id = None
+
+        if can_view_all:
+            if (reporter_id_given and not resolved_reporter_id) or (
+                assignee_id_given and not resolved_assignee_id
+            ):
+                return TicketService._empty_ticket_list_response(current, size)
+            filter_reporter_id = resolved_reporter_id if reporter_id_given else None
+            filter_assignee_id = resolved_assignee_id if assignee_id_given else None
+        elif can_view_managed:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(
+                tid, user.email
+            )
+            managed_user_id_set = {str(user_id) for user_id in managed_user_ids}
+            access_filter = TicketService.build_managed_list_access_filter(
+                user.id, managed_user_ids
+            )
+
+            if reporter_id_given:
+                if not resolved_reporter_id:
+                    return TicketService._empty_ticket_list_response(current, size)
+                reporter_id_str = str(resolved_reporter_id)
+                if (
+                    reporter_id_str != str(user.id)
+                    and reporter_id_str not in managed_user_id_set
+                ):
+                    return TicketService._empty_ticket_list_response(current, size)
+                filter_reporter_id = resolved_reporter_id
+
+            if assignee_id_given:
+                if not resolved_assignee_id:
+                    return TicketService._empty_ticket_list_response(current, size)
+                assignee_id_str = str(resolved_assignee_id)
+                if (
+                    assignee_id_str != str(user.id)
+                    and assignee_id_str not in managed_user_id_set
+                ):
+                    return TicketService._empty_ticket_list_response(current, size)
+                filter_assignee_id = resolved_assignee_id
+        else:
+            access_filter = {"reporter_id": user.id}
+            filter_reporter_id = user.id
+
+        result = await TicketService.list_tickets(
+            tenant_id=tid,
+            reporter_id=filter_reporter_id,
+            assignee_id=filter_assignee_id,
+            access_filter=access_filter,
+            exclude_self_handling=True,
+            status_filter=status,
+            start_time=start_time,
+            end_time=end_time,
+            kw=kw,
+            size=size,
+            current=current,
+        )
+        if can_receive_new_notify:
+            await TicketService.clear_unread_new_notify(tid, user.id)
+        return result
+
+    @staticmethod
+    async def get_ticket_for_user(
+        ticket_id: PydanticObjectId,
+        user: User,
+    ) -> TicketRead:
+        ticket = await TicketService.get(ticket_id)
+        if not ticket:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="工单未找到",
+            )
+        if not user.is_superuser and ticket.tenant_id != user.tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="工单未找到",
+            )
+        permissions = await TicketService.get_user_permissions(user)
+        if not await TicketService.can_access_ticket(ticket, user, permissions):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权查看此工单",
+            )
+        items = await TicketService._build_ticket_reads([ticket])
+        return items[0]
+
+    @staticmethod
     async def list_tickets(
         tenant_id: Optional[PydanticObjectId] = None,
         reporter_id: Optional[PydanticObjectId] = None,
         assignee_id: Optional[PydanticObjectId] = None,
+        access_filter: Optional[dict] = None,
         exclude_self_handling: bool = False,
         status_filter: Optional[str] = None,
         start_time: Optional[date] = None,
@@ -213,15 +522,26 @@ class TicketService:
             )
         if tenant_id:
             filt["tenant_id"] = tenant_id
-        if reporter_id:
-            filt["reporter_id"] = reporter_id
         if exclude_self_handling:
             filt["ticket_type"] = {"$ne": "self_handling"}
+        if status_filter:
+            filt["status"] = status_filter
+
+        and_filters: list[dict] = []
+        if access_filter:
+            and_filters.append(access_filter)
+        if reporter_id:
+            and_filters.append({"reporter_id": reporter_id})
         if assignee_id:
-            filt["stages.assignee_id"] = assignee_id
-            filt["$expr"] = {
-                "$eq": [TicketService._current_assignee_expr(), assignee_id]
-            }
+            and_filters.append(
+                {
+                    "stages.assignee_id": assignee_id,
+                    "$expr": {
+                        "$eq": [TicketService._current_assignee_expr(), assignee_id]
+                    },
+                }
+            )
+
         date_filter: dict = {}
         if start_time:
             start_local = datetime.combine(
@@ -236,32 +556,44 @@ class TicketService:
                 datetime.min.time(),
                 tzinfo=ZoneInfo("Asia/Shanghai"),
             )
-            date_filter["$lt"] = end_exclusive_local.astimezone(timezone.utc).replace(tzinfo=None)
-        
-        and_filters: list[dict] = []
+            date_filter["$lt"] = end_exclusive_local.astimezone(
+                timezone.utc
+            ).replace(tzinfo=None)
 
         if date_filter:
-            and_filters.append({
-                "$or": [
-                    {"created_at": date_filter},
-                    {"completed_at": date_filter},
-                    {
-                        "status": "cancelled",
-                        "stages": {"$elemMatch": {"action": "status_change", "to_status": "cancelled", "operated_at": date_filter}}
-                    }
-                ]
-            })
-        
-        if status_filter:
-            filt["status"] = status_filter
+            and_filters.append(
+                {
+                    "$or": [
+                        {"created_at": date_filter},
+                        {"completed_at": date_filter},
+                        {
+                            "status": "cancelled",
+                            "stages": {
+                                "$elemMatch": {
+                                    "action": "status_change",
+                                    "to_status": "cancelled",
+                                    "operated_at": date_filter,
+                                }
+                            },
+                        },
+                    ]
+                }
+            )
 
         if kw.strip():
-            and_filters.append({
-                "$or": [
-                    {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
-                    {"stages.description": {"$regex": kw.strip(), "$options": "i"}},
-                ]
-            })
+            and_filters.append(
+                {
+                    "$or": [
+                        {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
+                        {
+                            "stages.description": {
+                                "$regex": kw.strip(),
+                                "$options": "i",
+                            }
+                        },
+                    ]
+                }
+            )
 
         if and_filters:
             filt["$and"] = and_filters
@@ -279,6 +611,10 @@ class TicketService:
         queue_filt: dict = {"status": "pending"}
         if tenant_id:
             queue_filt["tenant_id"] = tenant_id
+        if exclude_self_handling:
+            queue_filt["ticket_type"] = {"$ne": "self_handling"}
+        if access_filter:
+            queue_filt["$and"] = [access_filter]
         queue_count = await Ticket.find(queue_filt).count()
         waiting_time = queue_count * 5
 
@@ -364,7 +700,7 @@ class TicketService:
     ) -> int:
         now = datetime.now(timezone.utc)
         await TicketService._set_notify_state(tenant_id, user_id, last_read_at=now)
-        return await TicketService._count_unread_new_notify(tenant_id, user_id)
+        return 0
 
     @staticmethod
     async def clear_pending_notify(
@@ -381,9 +717,12 @@ class TicketService:
     @staticmethod
     async def build_unread_new_notify_snapshot(
         tenant_id: PydanticObjectId,
-        user_id: PydanticObjectId,
+        user: User,
+        permissions: set[str],
     ) -> dict:
-        items = await TicketService._list_unread_new_notify_tickets(tenant_id, user_id)
+        items = await TicketService._list_unread_new_notify_tickets(
+            tenant_id, user, permissions
+        )
         if not items:
             return {
                 "event": "ticket_notify_snapshot",
@@ -395,6 +734,34 @@ class TicketService:
             "unread_count": len(items),
             "tickets": [item.model_dump(mode="json") for item in items],
         }
+
+    @staticmethod
+    async def _build_unread_new_notify_filter(
+        tenant_id: PydanticObjectId,
+        user: User,
+        permissions: set[str],
+        state: Optional[TicketNotifyState] = None,
+    ) -> Optional[dict]:
+        if not TicketService.can_receive_new_notify(permissions):
+            return None
+
+        filt: dict = {"tenant_id": tenant_id, "status": "pending"}
+        and_filters: list[dict] = []
+        if (
+            TicketService.has_managed_scope_permission(permissions)
+            and not TicketService.has_backend_permission(permissions)
+        ):
+            managed_user_ids = await TicketService.get_managed_member_user_ids(
+                tenant_id, user.email
+            )
+            if not managed_user_ids:
+                return None
+            and_filters.append({"reporter_id": {"$in": managed_user_ids}})
+        if state:
+            filt["created_at"] = {"$gt": state.last_read_at}
+        if and_filters:
+            filt["$and"] = and_filters
+        return filt
 
     @staticmethod
     async def build_pending_notify_snapshot(
@@ -427,14 +794,17 @@ class TicketService:
     @staticmethod
     async def _list_unread_new_notify_tickets(
         tenant_id: PydanticObjectId,
-        user_id: PydanticObjectId,
+        user: User,
+        permissions: set[str],
     ) -> List[TicketRead]:
         state = await TicketNotifyState.find_one(
-            {"tenant_id": tenant_id, "user_id": user_id}
+            {"tenant_id": tenant_id, "user_id": user.id}
         )
-        filt: dict = {"tenant_id": tenant_id, "status": "pending"}
-        if state:
-            filt["created_at"] = {"$gt": state.last_read_at}
+        filt = await TicketService._build_unread_new_notify_filter(
+            tenant_id, user, permissions, state
+        )
+        if not filt:
+            return []
         docs = await Ticket.find(filt).sort([("created_at", -1)]).to_list()
         return await TicketService._build_ticket_reads(docs)
 
@@ -458,14 +828,17 @@ class TicketService:
     @staticmethod
     async def _count_unread_new_notify(
         tenant_id: PydanticObjectId,
-        user_id: PydanticObjectId,
+        user: User,
+        permissions: set[str],
     ) -> int:
         state = await TicketNotifyState.find_one(
-            {"tenant_id": tenant_id, "user_id": user_id}
+            {"tenant_id": tenant_id, "user_id": user.id}
         )
-        filt: dict = {"tenant_id": tenant_id, "status": "pending"}
-        if state:
-            filt["created_at"] = {"$gt": state.last_read_at}
+        filt = await TicketService._build_unread_new_notify_filter(
+            tenant_id, user, permissions, state
+        )
+        if not filt:
+            return 0
         return await Ticket.find(filt).count()
 
     @staticmethod
@@ -507,7 +880,7 @@ class TicketService:
             now = datetime.now(timezone.utc)
             for room_key, conn in ticket_websocket_manager.iter_connections():
                 try:
-                    if TicketService.has_backend_permission(conn.roles):
+                    if TicketService.can_receive_new_notify(conn.roles):
                         continue
                     tenant_id = PydanticObjectId(room_key)
                     user_id = PydanticObjectId(conn.user_id)
@@ -542,26 +915,20 @@ class TicketService:
                     )
 
     @staticmethod
-    async def _get_new_notify_user_ids(
+    async def _list_new_notify_users(
         tenant_id: PydanticObjectId,
-    ) -> List[PydanticObjectId]:
-        roles = await Role.find({"permissions": "ticket:new_notify"}).to_list()
+    ) -> List[User]:
+        roles = await Role.find({"permissions": TICKET_NEW_NOTIFY_PERMISSION}).to_list()
         role_codes = [role.code for role in roles]
-        user_ids: set[PydanticObjectId] = set()
+        query: dict = {"is_active": True}
         if role_codes:
-            users = await User.find(
-                {
-                    "tenant_id": tenant_id,
-                    "is_active": True,
-                    "roles": {"$in": role_codes},
-                }
-            ).to_list()
-            user_ids.update(user.id for user in users)
-        superusers = await User.find(
-            {"is_superuser": True, "is_active": True}
-        ).to_list()
-        user_ids.update(user.id for user in superusers)
-        return list(user_ids)
+            query["$or"] = [
+                {"tenant_id": tenant_id, "roles": {"$in": role_codes}},
+                {"is_superuser": True},
+            ]
+        else:
+            query["is_superuser"] = True
+        return await User.find(query).to_list()
 
     # ── 今日统计 ──
 
@@ -1394,6 +1761,17 @@ class TicketService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"当前状态 {ticket.status} 不可分配",
             )
+        operator = await User.get(operator_id)
+        if not operator or operator.tenant_id != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权分配该工单",
+            )
+        operator_permissions = await TicketService.get_user_permissions(operator)
+        await TicketService._validate_managed_scope_assignment(
+            ticket, operator, operator_permissions, data.assignee_email
+        )
+
         assignee = await User.find_one(
             {"email": data.assignee_email, "tenant_id": tenant_id}
         )
@@ -1641,30 +2019,38 @@ class TicketService:
             "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
         }
         if action in ("create_online_help", "escalate", "cancel", "return"):
-            await TicketService._broadcast_related(
+            await TicketService._broadcast_scoped_related(
                 ticket, message, include_assignee=True
             )
             notify_msg = {**message, "event": "ticket_new_notify"}
-            notify_user_ids = await TicketService._get_new_notify_user_ids(
-                ticket.tenant_id
-            )
-            if notify_user_ids:
-                for user_id in notify_user_ids:
-                    user = await User.get(user_id)
-                    if user and user.is_active:
-                        permissions = await TicketService.get_user_permissions(user)
-                        if TicketService.has_backend_permission(permissions):
-                            unread_count = await TicketService._count_unread_new_notify(
-                                ticket.tenant_id, user_id
-                            )
-                            await ticket_websocket_manager.broadcast_to_user(
-                                ticket.tenant_id,
-                                {**notify_msg, "unread_count": unread_count},
-                                str(user_id),
-                            )
+            notify_users = await TicketService._list_new_notify_users(ticket.tenant_id)
+            for user in notify_users:
+                permissions = await TicketService.get_user_permissions(user)
+                should_send = TicketService.has_backend_permission(permissions)
+                if (
+                    not should_send
+                    and TicketService.has_managed_scope_permission(permissions)
+                    and TicketService.has_new_notify_permission(permissions)
+                ):
+                    managed_user_ids = await TicketService.get_managed_member_user_ids(
+                        ticket.tenant_id, user.email
+                    )
+                    should_send = TicketService._ticket_matches_managed_member_scope(
+                        ticket, managed_user_ids
+                    )
+                if not should_send:
+                    continue
+                unread_count = await TicketService._count_unread_new_notify(
+                    ticket.tenant_id, user, permissions
+                )
+                await ticket_websocket_manager.broadcast_to_user(
+                    ticket.tenant_id,
+                    {**notify_msg, "unread_count": unread_count},
+                    str(user.id),
+                )
         elif action == "assign":
             # 分配 → 后台同步 + 上报人 + 被分配人
-            await TicketService._broadcast_related(
+            await TicketService._broadcast_scoped_related(
                 ticket, message, include_assignee=True
             )
             assignee_id = TicketService._get_current_assignee(ticket)
@@ -1672,7 +2058,7 @@ class TicketService:
                 assignee = await User.get(assignee_id)
                 if assignee and assignee.is_active:
                     permissions = await TicketService.get_user_permissions(assignee)
-                    if not TicketService.has_backend_permission(permissions):
+                    if not TicketService.can_receive_new_notify(permissions):
                         pending_count = await TicketService._count_pending_notify(
                             ticket.tenant_id, assignee_id
                         )
@@ -1697,13 +2083,13 @@ class TicketService:
             "remark",
         ):
             # 状态/备注变更 → 后台同步 + 上报人 + 当前处理人
-            await TicketService._broadcast_related(
+            await TicketService._broadcast_scoped_related(
                 ticket, message, include_assignee=True
             )
         else:
             # 兜底仅通知相关人员
             include_assignee = action not in ("create", "create_online_help")
-            await TicketService._broadcast_related(
+            await TicketService._broadcast_scoped_related(
                 ticket, message, include_assignee=include_assignee
             )
 
@@ -1711,6 +2097,10 @@ class TicketService:
     async def _broadcast_related(
         ticket: Ticket, message: dict = None, include_assignee: bool = False
     ):
+        await TicketService._broadcast_scoped_related(
+            ticket, message, include_assignee=include_assignee
+        )
+        return
         if message is None:
             message = {
                 "event": "ticket_updated",
@@ -1738,6 +2128,75 @@ class TicketService:
                 )
 
     # ── 内部工具 ──
+
+    @staticmethod
+    async def _broadcast_scoped_related(
+        ticket: Ticket, message: dict = None, include_assignee: bool = False
+    ):
+        if message is None:
+            message = {
+                "event": "ticket_updated",
+                "action": "unknown",
+                "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+            }
+
+        notified_user_ids: set[str] = set()
+        backend_user_ids = ticket_websocket_manager.get_tenant_user_ids_by_permissions(
+            ticket.tenant_id,
+            BACKEND_PERMS,
+        )
+        for user_id in backend_user_ids:
+            if user_id == str(ticket.reporter_id):
+                continue
+            await ticket_websocket_manager.broadcast_to_user(
+                ticket.tenant_id, message, user_id
+            )
+            notified_user_ids.add(user_id)
+
+        managed_scope_user_ids = ticket_websocket_manager.get_tenant_user_ids_by_permissions(
+            ticket.tenant_id,
+            {TICKET_MANAGED_SCOPE_PERMISSION},
+            BACKEND_PERMS,
+        )
+        if managed_scope_user_ids:
+            managed_scope_users = await User.find(
+                {
+                    "_id": {
+                        "$in": [
+                            PydanticObjectId(user_id)
+                            for user_id in managed_scope_user_ids
+                        ]
+                    },
+                    "tenant_id": ticket.tenant_id,
+                    "is_active": True,
+                }
+            ).to_list()
+            for user in managed_scope_users:
+                user_id_str = str(user.id)
+                if user_id_str in notified_user_ids or user.id == ticket.reporter_id:
+                    continue
+                managed_user_ids = await TicketService.get_managed_member_user_ids(
+                    ticket.tenant_id, user.email
+                )
+                if not TicketService._ticket_matches_managed_member_scope(
+                    ticket, managed_user_ids
+                ):
+                    continue
+                await ticket_websocket_manager.broadcast_to_user(
+                    ticket.tenant_id, message, user_id_str
+                )
+                notified_user_ids.add(user_id_str)
+
+        await ticket_websocket_manager.broadcast_to_user(
+            ticket.tenant_id, message, str(ticket.reporter_id)
+        )
+        notified_user_ids.add(str(ticket.reporter_id))
+        if include_assignee:
+            assignee_id = TicketService._get_current_assignee(ticket)
+            if assignee_id and str(assignee_id) not in notified_user_ids:
+                await ticket_websocket_manager.broadcast_to_user(
+                    ticket.tenant_id, message, str(assignee_id)
+                )
 
     @staticmethod
     async def _populate_details(items: List[TicketRead]):

@@ -36,6 +36,8 @@ from app.core.translate import translate_text
 import numpy as np
 from app.utils.utc_util import today_local_date
 
+TEAM_LEADER_ROLE = "team_leader"
+
 
 class TaskService:
     TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE = 1024 * 1024 * 1024
@@ -64,16 +66,32 @@ class TaskService:
         return names, supervisors
 
     @staticmethod
-    async def _resolve_supervisor_emails(emails: List[str]) -> List[str]:
+    def _is_team_leader_user(user: Optional[User]) -> bool:
+        if not user:
+            return False
+        user_roles = set(getattr(user, "roles", []) or [])
+        return bool(
+            getattr(user, "is_team_leader", False)
+            or TEAM_LEADER_ROLE in user_roles
+        )
+
+    @staticmethod
+    async def _resolve_supervisor_emails(
+        emails: List[str],
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> List[str]:
         validated = []
         for email in emails:
-            user = await User.find_one({"email": email})
+            query: dict = {"email": email}
+            if tenant_id is not None:
+                query["tenant_id"] = tenant_id
+            user = await User.find_one(query)
             if not user:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"用户 {email} 不存在",
                 )
-            if not user.is_team_leader:
+            if not TaskService._is_team_leader_user(user):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"用户 {email} 不是督导员",
@@ -336,7 +354,8 @@ class TaskService:
             task_dict[
                 "assigned_supervisor_emails"
             ] = await TaskService._resolve_supervisor_emails(
-                task_dict["assigned_supervisor_emails"]
+                task_dict["assigned_supervisor_emails"],
+                task_data.tenant_id,
             )
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
@@ -757,7 +776,9 @@ class TaskService:
             if emails:
                 update_data[
                     "assigned_supervisor_emails"
-                ] = await TaskService._resolve_supervisor_emails(emails)
+                ] = await TaskService._resolve_supervisor_emails(
+                    emails, task.tenant_id
+                )
             else:
                 update_data["assigned_supervisor_emails"] = None
         if (
@@ -1014,7 +1035,8 @@ class TaskService:
                 detail="任务不存在",
             )
         emails = await TaskService._resolve_supervisor_emails(
-            assigned_supervisor_emails
+            assigned_supervisor_emails,
+            task.tenant_id,
         )
         await task.set(
             {"assigned_supervisor_emails": emails, "updated_at": datetime.utcnow()}

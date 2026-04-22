@@ -1,38 +1,49 @@
-from typing import Optional, List
+﻿from datetime import date
 import logging
-from datetime import date
-from fastapi import APIRouter, Depends, Query, Path, Body, WebSocket, WebSocketDisconnect, status as http_status
-from beanie import PydanticObjectId
-import jwt as pyjwt
-from app.core.config import settings
-from app.schemas.ticket_schema import (
-    TicketCreateSelfHandling,
-    TicketCreateOnlineHelp,
-    TicketAssignRequest,
-    TicketVerifyCodeRequest,
-    TicketResolveRequest,
-    TicketCompleteRequest,
-    TicketReturnRequest,
-    TicketRemarkRequest,
-    TicketEscalateRequest,
-    TicketCancelRequest,
-    TicketRead,
-    TicketListResponse,
-    TicketDashboardStats,
-    TicketTodayStats,
-    TopHelpersResponse,
-    CategoryDistributionResponse,
-    TicketTrendResponse,
-    DiagnosticUsageRequest,
-)
-from app.schemas.response import ResponseModel
-from app.services.ticket_service import TicketService
-from app.core.permissions import require_permissions
+from typing import List, Optional
 
-from app.core.websocket_manager import ticket_websocket_manager
+import jwt as pyjwt
+from beanie import PydanticObjectId
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+    status as http_status,
+)
+
 from app.api.v1.auth import current_active_user
-from app.models.user import User
+from app.core.config import settings
 from app.core.dal import get_tenant_id_or_None
+from app.core.permissions import require_permissions
+from app.core.websocket_manager import ticket_websocket_manager
+from app.models.user import User
+from app.schemas.response import ResponseModel
+from app.schemas.ticket_schema import (
+    CategoryDistributionResponse,
+    DiagnosticUsageRequest,
+    TicketAssignRequest,
+    TicketCancelRequest,
+    TicketCompleteRequest,
+    TicketCreateOnlineHelp,
+    TicketCreateSelfHandling,
+    TicketDashboardStats,
+    TicketEscalateRequest,
+    TicketListResponse,
+    TicketRead,
+    TicketRemarkRequest,
+    TicketResolveRequest,
+    TicketReturnRequest,
+    TicketTodayStats,
+    TicketTrendResponse,
+    TicketVerifyCodeRequest,
+    TopHelpersResponse,
+)
+from app.services.ticket_service import TicketService
 
 router = APIRouter(prefix="/ticket", tags=["工单管理"])
 logger = logging.getLogger(__name__)
@@ -96,58 +107,18 @@ async def list_tickets(
     user: User = Depends(current_active_user),
 ):
     try:
-        async def _resolve_user_id(user_filter: Optional[str], scope_tenant_id: Optional[PydanticObjectId]) -> Optional[PydanticObjectId]:
-            if not user_filter:
-                return None
-            value = user_filter.strip()
-            if not value:
-                return None
-            if "@" in value:
-                query: dict = {"email": value}
-                if scope_tenant_id:
-                    query["tenant_id"] = scope_tenant_id
-                doc = await User.find_one(query)
-                return doc.id if doc else None
-            try:
-                return PydanticObjectId(value)
-            except Exception:
-                return None
-
-        tid = tenant_id if user.is_superuser else user.tenant_id
-        can_view_all = await _has_permission(user, "ticket:backend")
-        reporter_id_given = bool(reporter_id and reporter_id.strip())
-        assignee_id_given = bool(assignee_id and assignee_id.strip())
-        resolved_reporter_id = await _resolve_user_id(reporter_id, tid)
-        resolved_assignee_id = await _resolve_user_id(assignee_id, tid)
-
-        if can_view_all and ((reporter_id_given and not resolved_reporter_id) or (assignee_id_given and not resolved_assignee_id)):
-            return ResponseModel.ok(
-                TicketListResponse(
-                    total=0,
-                    current=current,
-                    size=size,
-                    items=[],
-                    queue_count=0,
-                    waiting_time=0,
-                )
-            )
-
-        filter_reporter_id = resolved_reporter_id if can_view_all else user.id
-        filter_assignee_id = resolved_assignee_id if can_view_all else None
-        result = await TicketService.list_tickets(
-            tenant_id=tid,
-            reporter_id=filter_reporter_id,
-            assignee_id=filter_assignee_id,
-            exclude_self_handling=True,
-            status_filter=status,
+        result = await TicketService.list_tickets_for_user(
+            user,
+            current=current,
+            size=size,
+            kw=kw,
+            status=status,
             start_time=start_time,
             end_time=end_time,
-            kw=kw,
-            size=size,
-            current=current,
+            reporter_id=reporter_id,
+            assignee_id=assignee_id,
+            tenant_id=tenant_id,
         )
-        if can_view_all:
-            await TicketService.clear_unread_new_notify(tid, user.id)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -298,19 +269,10 @@ async def get_ticket(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.get(ticket_id)
-        if not ticket:
-            return ResponseModel.err("工单未找到")
-        if not user.is_superuser and ticket.tenant_id != user.tenant_id:
-            return ResponseModel.err("工单未找到")
-        can_view_all = await _has_permission(user, "ticket:backend")
-        if not can_view_all and ticket.reporter_id != user.id:
-            assignee = TicketService._get_current_assignee(ticket)
-            if assignee != user.id:
-                return ResponseModel.err("无权查看此工单", code=403)
-        read = TicketRead.model_validate(ticket)
-        await TicketService._populate_details([read])
+        read = await TicketService.get_ticket_for_user(ticket_id, user)
         return ResponseModel.ok(read)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -326,7 +288,9 @@ async def self_resolve(
     user: User = Depends(require_permissions("ticket:add")),
 ):
     try:
-        ticket = await TicketService.self_resolve(ticket_id, user.id, user.tenant_id, data)
+        ticket = await TicketService.self_resolve(
+            ticket_id, user.id, user.tenant_id, data
+        )
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -395,7 +359,9 @@ async def verify_code(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.verify_code(ticket_id, user.id, user.tenant_id, data.processing_code)
+        ticket = await TicketService.verify_code(
+            ticket_id, user.id, user.tenant_id, data.processing_code
+        )
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -429,7 +395,9 @@ async def return_ticket(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.return_ticket(ticket_id, user.id, user.tenant_id, data)
+        ticket = await TicketService.return_ticket(
+            ticket_id, user.id, user.tenant_id, data
+        )
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -455,7 +423,7 @@ async def cancel_ticket(
         data or TicketCancelRequest(),
     )
     await TicketService.clear_unread_new_notify(tenant_id, user.id)
-    return ResponseModel(data=ticket)
+    return ResponseModel.ok(TicketRead.model_validate(ticket))
 
 
 @router.post(
@@ -469,7 +437,9 @@ async def add_remark(
     user: User = Depends(current_active_user),
 ):
     try:
-        ticket = await TicketService.add_remark(ticket_id, user.id, user.tenant_id, data)
+        ticket = await TicketService.add_remark(
+            ticket_id, user.id, user.tenant_id, data
+        )
         return ResponseModel.ok(TicketRead.model_validate(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -491,25 +461,6 @@ async def record_diagnostic_used(
         return ResponseModel.err(str(e))
 
 
-@router.delete(
-    "/{ticket_id}",
-    summary="删除工单（仅超管）",
-    response_model=ResponseModel,
-)
-async def delete_ticket(
-    ticket_id: PydanticObjectId = Path(..., description="工单id"),
-    tenant_id: PydanticObjectId = Query(..., description="组织ID（必填）"),
-    user: User = Depends(current_active_user),
-):
-    if not user.is_superuser:
-        return ResponseModel.err("仅超管可删除工单", code=403)
-    try:
-        await TicketService.delete(ticket_id, tenant_id)
-        return ResponseModel.ok(None, msg="删除成功")
-    except Exception as e:
-        return ResponseModel.err(str(e))
-
-
 @router.websocket("/ws")
 @router.websocket("/ws/{tenant_id}")
 async def ticket_ws(
@@ -517,48 +468,44 @@ async def ticket_ws(
     tenant_id: Optional[PydanticObjectId] = None,
     token: str = Query(..., description="JWT access token"),
 ):
-    # 1) 验证 JWT
     try:
         payload = pyjwt.decode(
-            token, settings.jwt_secret, algorithms=[settings.jwt_algorithm],
+            token,
+            settings.jwt_secret,
+            algorithms=[settings.jwt_algorithm],
             audience=["fastapi-users:auth"],
         )
         user_id_str = payload.get("sub")
         if not user_id_str:
-            logger.warning("无效的 JWT: 无 sub 字段")
+            logger.warning("无效的 JWT：缺少 sub 字段")
             await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
             return
         user_id = PydanticObjectId(user_id_str)
     except Exception as e:
-        logger.warning(f"无效的 JWT: {e}")
+        logger.warning(f"无效的 JWT：{e}")
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
-    # 2) 验证用户
     user = await User.get(user_id)
     if not user or not user.is_active:
-        logger.warning(f"用户不存在或未激活: {user_id}")
+        logger.warning(f"用户不存在或未激活：{user_id}")
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
-    # 3) 设置 tenant_id，默认从用户解析
     if tenant_id is None:
         tenant_id = user.tenant_id
-    else:
-        # 超级用户可以指定任意 tenant_id，普通用户必须匹配自己的 tenant_id
-        if user.tenant_id != tenant_id and not user.is_superuser:
-            logger.warning(f"用户无权连接到该组织: {user.id} -> {tenant_id}")
-            await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
-            return
+    elif user.tenant_id != tenant_id and not user.is_superuser:
+        logger.warning(f"用户无权连接该组织：{user.id} -> {tenant_id}")
+        await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
+        return
 
-    # 4) 收集角色权限
     roles = await TicketService.get_user_permissions(user)
 
     await ticket_websocket_manager.connect(ws, tenant_id, str(user.id), roles)
     try:
-        if TicketService.has_backend_permission(roles):
+        if TicketService.can_receive_new_notify(roles):
             snapshot = await TicketService.build_unread_new_notify_snapshot(
-                tenant_id, user.id
+                tenant_id, user, roles
             )
             await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
         else:
@@ -566,6 +513,7 @@ async def ticket_ws(
                 tenant_id, user.id
             )
             await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
+        # 心跳检测 前端设置30秒cd-pong
         while True:
             payload = await ws.receive_text()
             if payload == "ping":
