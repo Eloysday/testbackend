@@ -39,6 +39,9 @@ class TaskCreate(BaseModel):
         None, description="督导员邮箱列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+    upload_config_ids: Optional[List[PydanticObjectId]] = Field(
+        None, description="上传配置ID列表；为空时使用租户默认配置"
+    )
 
     @field_validator("task_usage_type", mode="before")
     @classmethod
@@ -49,6 +52,17 @@ class TaskCreate(BaseModel):
 class AssignedSupervisorRead(BaseModel):
     email: str = Field(..., description="督导员邮箱")
     name: str = Field(..., description="督导员昵称")
+
+
+class UploadConfigTinyRead(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+
+    id: PydanticObjectId = Field(..., description="配置ID")
+    name: str = Field(..., description="配置名称")
+    storage_type: str = Field(..., description="存储类型(TOS/OSS)")
+    is_default: bool = Field(default=False, description="是否为默认配置")
 
 
 class TaskRead(BaseModel):
@@ -168,6 +182,15 @@ class TaskRead(BaseModel):
         None, description="督导员信息列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+    upload_config_ids: Optional[List[PydanticObjectId]] = Field(
+        None, description="上传配置ID列表；为空时使用租户默认配置"
+    )
+    upload_config_names: Optional[List[str]] = Field(
+        None, description="上传配置名称列表"
+    )
+    upload_configs: Optional[List[UploadConfigTinyRead]] = Field(
+        None, description="上传配置简要信息列表"
+    )
     scheduled_target_count: int = Field(default=0, description="已排期目标总量")
     display_status: Optional[str] = Field(
         None,
@@ -308,6 +331,9 @@ class TaskUpdate(BaseModel):
         None, description="督导员邮箱列表"
     )
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
+    upload_config_ids: Optional[List[PydanticObjectId]] = Field(
+        None, description="上传配置ID列表；为空时使用租户默认配置"
+    )
 
     @field_validator("task_usage_type", mode="before")
     @classmethod

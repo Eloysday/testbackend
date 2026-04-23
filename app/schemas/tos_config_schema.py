@@ -7,6 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class TOSConfigCreate(BaseModel):
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
+    name: Optional[str] = Field(None, description="配置名称(租户内唯一)")
+    is_default: Optional[bool] = Field(
+        None, description="是否设为默认配置；租户仅一套配置时自动为默认"
+    )
     storage_type: str = Field(default="TOS", description="存储类型(TOS/OSS)")
     tos_ak: Optional[str] = Field(None, description="TOS Access Key")
     tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
@@ -44,6 +48,10 @@ class TOSConfigCreate(BaseModel):
 
 
 class TOSConfigUpdate(BaseModel):
+    name: Optional[str] = Field(None, description="配置名称(租户内唯一)")
+    is_default: Optional[bool] = Field(
+        None, description="是否设为默认配置；租户仅一套配置时自动为默认"
+    )
     storage_type: Optional[str] = Field(None, description="存储类型(TOS/OSS)")
     tos_ak: Optional[str] = Field(None, description="TOS Access Key")
     tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
@@ -87,6 +95,8 @@ class TOSConfigRead(BaseModel):
 
     id: PydanticObjectId = Field(..., description="配置ID")
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
+    name: str = Field(..., description="配置名称(租户内唯一)")
+    is_default: bool = Field(..., description="是否为默认配置")
     storage_type: str = Field(..., description="存储类型(TOS/OSS)")
     tos_role_trn: Optional[str] = Field(None, description="用于申请临时凭证的角色TRN")
     tos_src_bucket_prefix: Optional[str] = Field(
@@ -127,7 +137,10 @@ class TOSConfigRead(BaseModel):
 
 
 class TOSConfigSecretResolved(BaseModel):
+    config_id: Optional[PydanticObjectId] = Field(None, description="配置ID")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
+    config_name: Optional[str] = Field(None, description="配置名称")
+    is_default: bool = Field(default=False, description="是否为默认配置")
     storage_type: str = Field(..., description="存储类型(TOS/OSS)")
     tos_ak: Optional[str] = Field(None, description="TOS Access Key")
     tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
@@ -173,7 +186,10 @@ class STSTemporaryCredential(BaseModel):
 
 
 class TOSCollectorUploadCredentialRead(BaseModel):
+    config_id: Optional[PydanticObjectId] = Field(None, description="配置ID")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
+    config_name: Optional[str] = Field(None, description="配置名称")
+    is_default: bool = Field(default=False, description="是否为默认配置")
     storage_type: str = Field(..., description="存储类型(TOS/OSS)")
     tos_src_bucket: str = Field(..., description="TOS 源桶")
     tos_src_bucket_prefix: str = Field(..., description="TOS 源桶统一目录前缀")

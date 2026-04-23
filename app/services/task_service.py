@@ -12,6 +12,7 @@ from app.models.scene import Scene
 from app.models.user import User
 from app.models.data import Data
 from app.models.sub_task import SubTask
+from app.models.tos_config import TOSConfig
 from app.schemas.response import PaginationModel
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
@@ -24,6 +25,7 @@ from app.schemas.task_schema import (
     TaskRead,
     TaskUpdate,
     TaskTinyOut,
+    UploadConfigTinyRead,
 )
 from datetime import datetime, date, timedelta, timezone
 from app.core.logging_config import logger
@@ -63,6 +65,65 @@ class TaskService:
         "UNCOMPLETE": TASK_FILTER_STATUS_UNCOMPLETE,
         "CLOSE": TASK_FILTER_STATUS_CLOSED,
     }
+
+    @staticmethod
+    async def _resolve_upload_configs(
+        tenant_id: PydanticObjectId,
+        upload_config_ids: Optional[List[PydanticObjectId]],
+    ) -> Optional[List[PydanticObjectId]]:
+        if upload_config_ids is None:
+            return None
+        normalized_ids = list(
+            dict.fromkeys(str(config_id) for config_id in upload_config_ids)
+        )
+        if not normalized_ids:
+            return None
+        object_ids = [PydanticObjectId(config_id) for config_id in normalized_ids]
+        configs = await TOSConfig.find(
+            {
+                "tenant_id": tenant_id,
+                "status": {"$ne": "DELETE"},
+                "_id": {"$in": object_ids},
+            }
+        ).to_list()
+        found_ids = {str(config.id) for config in configs}
+        missing_ids = [
+            config_id for config_id in normalized_ids if config_id not in found_ids
+        ]
+        if missing_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"上传配置不存在或不属于当前组织: {', '.join(missing_ids)}",
+            )
+        return object_ids
+
+    @staticmethod
+    async def _get_upload_config_payloads(
+        tenant_id: PydanticObjectId,
+        upload_config_ids: Optional[List[PydanticObjectId]],
+    ) -> tuple[Optional[List[str]], Optional[List[dict[str, Any]]]]:
+        if not upload_config_ids:
+            return None, None
+        configs = await TOSConfigService.get_active_configs_by_ids(
+            tenant_id, list(upload_config_ids)
+        )
+        if not configs:
+            return None, None
+        names = [
+            config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME
+            for config in configs
+        ]
+        items = [
+            UploadConfigTinyRead(
+                id=config.config_id,
+                name=config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME,
+                storage_type=config.storage_type,
+                is_default=bool(config.is_default),
+            ).model_dump()
+            for config in configs
+            if config.config_id is not None
+        ]
+        return names, items or None
 
     @staticmethod
     async def _get_supervisor_map(emails: List[str]) -> dict[str, User]:
@@ -471,6 +532,12 @@ class TaskService:
             task.video_id,
             public_base_url=public_base_url,
         )
+        (
+            upload_config_names,
+            upload_configs,
+        ) = await TaskService._get_upload_config_payloads(
+            task.tenant_id, task_data.get("upload_config_ids")
+        )
 
         return TaskRead(
             **task_data,
@@ -479,6 +546,8 @@ class TaskService:
             tag_names=tag_names,
             assigned_supervisor_names=assigned_supervisor_names or None,
             assigned_supervisors=assigned_supervisors,
+            upload_config_names=upload_config_names,
+            upload_configs=upload_configs,
         )
 
     @staticmethod
@@ -502,6 +571,10 @@ class TaskService:
             ] = await TaskService._resolve_supervisor_emails(
                 task_dict["assigned_supervisor_emails"],
                 task_data.tenant_id,
+            )
+        if "upload_config_ids" in task_dict:
+            task_dict["upload_config_ids"] = await TaskService._resolve_upload_configs(
+                task_data.tenant_id, task_dict["upload_config_ids"]
             )
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
@@ -964,7 +1037,21 @@ class TaskService:
                 for email in (doc.get("assigned_supervisor_emails") or [])
             }
         )
+        all_upload_config_ids = list(
+            {
+                str(config_id)
+                for doc in paginated_docs_data
+                for config_id in (doc.get("upload_config_ids") or [])
+            }
+        )
         supervisor_map = await TaskService._get_supervisor_map(all_supervisor_emails)
+        upload_config_map = {
+            str(config.config_id): config
+            for config in await TOSConfigService.get_active_configs_by_ids(
+                tenant_id,
+                [PydanticObjectId(config_id) for config_id in all_upload_config_ids],
+            )
+        }
         for doc in paginated_docs_data:
             assigned_supervisor_names, assigned_supervisors = (
                 TaskService._build_assigned_supervisor_payloads(
@@ -974,6 +1061,26 @@ class TaskService:
             )
             doc["assigned_supervisor_names"] = assigned_supervisor_names
             doc["assigned_supervisors"] = assigned_supervisors
+            selected_configs = [
+                upload_config_map.get(str(config_id))
+                for config_id in (doc.get("upload_config_ids") or [])
+                if upload_config_map.get(str(config_id))
+            ]
+            if selected_configs:
+                doc["upload_config_names"] = [
+                    config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME
+                    for config in selected_configs
+                ]
+                doc["upload_configs"] = [
+                    UploadConfigTinyRead(
+                        id=config.config_id,
+                        name=config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME,
+                        storage_type=config.storage_type,
+                        is_default=bool(config.is_default),
+                    ).model_dump()
+                    for config in selected_configs
+                    if config.config_id is not None
+                ]
 
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -1078,11 +1185,15 @@ class TaskService:
             if emails:
                 update_data[
                     "assigned_supervisor_emails"
-                ] = await TaskService._resolve_supervisor_emails(
-                    emails, task.tenant_id
-                )
+                ] = await TaskService._resolve_supervisor_emails(emails, task.tenant_id)
             else:
                 update_data["assigned_supervisor_emails"] = None
+        if "upload_config_ids" in update_data:
+            update_data[
+                "upload_config_ids"
+            ] = await TaskService._resolve_upload_configs(
+                task.tenant_id, update_data["upload_config_ids"]
+            )
         if (
             "out_task_id" in update_data
             and update_data["out_task_id"] != task.out_task_id
