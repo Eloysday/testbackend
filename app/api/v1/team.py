@@ -86,7 +86,7 @@ async def list_teams(
 @router.get(
     "/candidate-members",
     summary="搜索可选组员",
-    description="按关键字搜索当前组织内可加入小组的用户。权限要求：`team:update`",
+    description="搜索可选组员。权限要求：`team:update`",
     response_model=ResponseModel[list[UserCandidateRead]],
     dependencies=[Depends(require_permissions("team:update"))],
 )
