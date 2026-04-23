@@ -71,11 +71,6 @@ class TeamService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"用户 {email} 不是组长",
             )
-        if team_id is not None and user.team_id != team_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="组长必须先是当前小组成员",
-            )
         return user
 
     @staticmethod
