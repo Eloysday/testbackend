@@ -109,6 +109,25 @@ class TeamService:
                     detail=f"以下用户不存在或不属于当前组织：{', '.join(missing)}",
                 )
 
+            new_group_leaders = [
+                email for email, user in users_to_add.items()
+                if TeamService.GROUP_LEADER_ROLE in (user.roles or [])
+            ]
+            if new_group_leaders:
+                group_leader_count = await User.find(
+                    {
+                        "team_id": team.id,
+                        "roles": TeamService.GROUP_LEADER_ROLE,
+                        "email": {"$nin": list(emails_to_remove)},
+                    }
+                ).count()
+                total = group_leader_count + len(new_group_leaders)
+                if total > 1:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="一个小组只能有一个组长",
+                    )
+
             add_ids: List[PydanticObjectId] = []
             for email in emails_to_add:
                 user = users_to_add[email]
