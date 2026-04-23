@@ -241,7 +241,7 @@ async def list_tasks(
     arm_count: Optional[int] = Query(
         None, description="手臂数量，1=单臂，2=双臂", example=2
     ),
-    task_statuses: Optional[list[str]] = Query(
+    display_statuses: Optional[list[str]] = Query(
         None,
         description=(
             "任务状态筛选(支持多值): "
@@ -316,7 +316,7 @@ async def list_tasks(
             task_type=task_type,
             device_types=device_types,
             arm_count=arm_count,
-            task_statuses=task_statuses,
+            task_statuses=display_statuses,
             priorities=priorities,
             data_count_min=data_count_min,
             data_count_max=data_count_max,
