@@ -2,7 +2,7 @@ from typing import Optional
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
-from app.models.data import ArmData
+from app.models.data import ArmData, DataUploadResult
 from app.models.task import normalize_task_usage_type
 
 
@@ -154,6 +154,43 @@ class DataUpdate(BaseModel):
     )
     upload_tos: Optional[bool] = Field(
         None, description="是否已上传火山云tos", example=True
+    )
+    upload_size_bytes: Optional[int] = Field(
+        None, description="上传大小(字节)", example=10485760
+    )
+    upload_started_at: Optional[datetime] = Field(
+        None,
+        description="开始上传时间。必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00",
+        example="2026-03-19T09:21:40.000Z",
+    )
+    upload_finished_at: Optional[datetime] = Field(
+        None,
+        description="完成上传时间。必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:41.000Z 或 2026-03-19T17:21:41+08:00",
+        example="2026-03-19T09:21:41.000Z",
+    )
+    upload_duration_seconds: Optional[float] = Field(
+        None, description="上传总耗时(秒)", example=12.34
+    )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
+
+
+class DataUploadResultUpdate(BaseModel):
+    session_path: str = Field(
+        ...,
+        description="存储路径",
+        example="all_raw_data/20260303/task_xxx/background_01/session_010",
+    )
+    tenant_id: Optional[PydanticObjectId] = Field(
+        None, description="归属组织id；不传时按 session_path 查询"
+    )
+    config_id: Optional[PydanticObjectId] = Field(
+        None, description="上传配置ID；不传时按默认配置处理"
+    )
+    config_name: Optional[str] = Field(None, description="上传配置名称")
+    storage_type: Optional[str] = Field(None, description="存储类型(TOS/OSS)")
+    tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传对象存储", example=True
     )
     upload_size_bytes: Optional[int] = Field(
         None, description="上传大小(字节)", example=10485760
@@ -357,6 +394,10 @@ class DataRead(BaseModel):
         None, description="上传总耗时(秒)", example=12.34
     )
     upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
+    upload_results: list[DataUploadResult] = Field(
+        default_factory=list,
+        description="按上传配置维度记录的上传结果，包含默认配置",
+    )
     baseline1: Optional[str] = Field(
         None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
     )

@@ -97,7 +97,7 @@ class TOSConfigService:
             TOSConfig.tenant_id == tenant_id,
             TOSConfig.status != "DELETE",
             TOSConfig.id != current_config_id,
-            TOSConfig.is_default,
+            {"is_default": True},
         ).update_many({"$set": {"is_default": False, "updated_at": datetime.utcnow()}})
 
     @staticmethod

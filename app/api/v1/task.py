@@ -339,6 +339,8 @@ async def list_tasks(
             deadline_end=deadline_end,
         )
         return ResponseModel.ok(data)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
     except Exception as e:
         return ResponseModel.err(str(e))
 

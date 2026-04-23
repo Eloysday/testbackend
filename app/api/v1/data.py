@@ -12,6 +12,7 @@ from app.schemas.data_schema import (
     DataDirectCreate,
     DataRead,
     DataUpdate,
+    DataUploadResultUpdate,
     DataEvaluateUpdate,
     EvaluateDispatchPullRequest,
     EvaluateDispatchPullResponse,
@@ -298,6 +299,31 @@ async def upload_tos_callback_data(
     try:
         data = await DataService.update_data(data)
         return ResponseModel.ok(data)
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail))
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.put(
+    "/upload_result",
+    summary="数据多上传配置结果回传",
+    description=(
+        "采集端按上传配置回传上传结果。老字段仍只保存默认配置结果；"
+        "所有配置结果都会写入 upload_results。权限要求：`data:add`"
+    ),
+    response_model=ResponseModel[DataRead],
+    dependencies=[Depends(require_permissions("data:add"))],
+)
+async def upload_config_result_callback_data(
+    data: DataUploadResultUpdate = Body(
+        ...,
+        description="要回传的单个上传配置结果",
+    ),
+):
+    try:
+        result = await DataService.update_upload_result(data)
+        return ResponseModel.ok(result)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
     except Exception as e:

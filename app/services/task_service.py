@@ -65,6 +65,16 @@ class TaskService:
         "UNCOMPLETE": TASK_FILTER_STATUS_UNCOMPLETE,
         "CLOSE": TASK_FILTER_STATUS_CLOSED,
     }
+    TASK_FILTER_STATUS_VALUES = {
+        TASK_FILTER_STATUS_NOT_DISPATCHED,
+        TASK_FILTER_STATUS_UNSCHEDULED,
+        TASK_FILTER_STATUS_SCHEDULING,
+        TASK_FILTER_STATUS_PENDING,
+        TASK_FILTER_STATUS_IN_PROGRESS,
+        TASK_FILTER_STATUS_COMPLETE,
+        TASK_FILTER_STATUS_UNCOMPLETE,
+        TASK_FILTER_STATUS_CLOSED,
+    }
 
     @staticmethod
     async def _resolve_upload_configs(
@@ -191,6 +201,7 @@ class TaskService:
         if not values:
             return None
         normalized: set[str] = set()
+        invalid_values: List[str] = []
         for value in values:
             if value is None:
                 continue
@@ -198,17 +209,19 @@ class TaskService:
             if not text:
                 continue
             mapped = TaskService.TASK_FILTER_STATUS_ALIASES.get(text, text.lower())
-            if mapped in {
-                TaskService.TASK_FILTER_STATUS_NOT_DISPATCHED,
-                TaskService.TASK_FILTER_STATUS_UNSCHEDULED,
-                TaskService.TASK_FILTER_STATUS_SCHEDULING,
-                TaskService.TASK_FILTER_STATUS_PENDING,
-                TaskService.TASK_FILTER_STATUS_IN_PROGRESS,
-                TaskService.TASK_FILTER_STATUS_COMPLETE,
-                TaskService.TASK_FILTER_STATUS_UNCOMPLETE,
-                TaskService.TASK_FILTER_STATUS_CLOSED,
-            }:
+            if mapped in TaskService.TASK_FILTER_STATUS_VALUES:
                 normalized.add(mapped)
+            else:
+                invalid_values.append(text)
+        if invalid_values:
+            allowed = ", ".join(sorted(TaskService.TASK_FILTER_STATUS_VALUES))
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "task_statuses 包含非法值: "
+                    f"{', '.join(invalid_values)}; 可选值: {allowed}"
+                ),
+            )
         return normalized or None
 
     @staticmethod
@@ -971,11 +984,14 @@ class TaskService:
                 doc.get("video_id"),
                 public_base_url=public_base_url,
             )
-            if complete is True and doc["current_pass_data_count"] < doc["data_count"]:
+            if (
+                complete is True
+                and doc.get("current_evaluate_pass_data_count", 0) < doc["data_count"]
+            ):
                 continue
             if (
                 complete is False
-                and doc["current_pass_data_count"] >= doc["data_count"]
+                and doc.get("current_evaluate_pass_data_count", 0) >= doc["data_count"]
             ):
                 continue
             if not TaskService._matches_range(

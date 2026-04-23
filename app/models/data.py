@@ -41,6 +41,27 @@ class ArmData(BaseModel):
     )
 
 
+class DataUploadResult(BaseModel):
+    config_id: Optional[PydanticObjectId] = Field(None, description="上传配置ID")
+    config_name: Optional[str] = Field(None, description="上传配置名称")
+    is_default: bool = Field(default=False, description="是否默认上传配置")
+    storage_type: Optional[str] = Field(None, description="存储类型(TOS/OSS)")
+    tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传对象存储", example=True
+    )
+    upload_size_bytes: Optional[int] = Field(
+        None, description="上传大小(字节)", example=10485760
+    )
+    upload_started_at: Optional[datetime] = Field(None, description="开始上传时间")
+    upload_finished_at: Optional[datetime] = Field(None, description="完成上传时间")
+    upload_duration_seconds: Optional[float] = Field(
+        None, description="上传总耗时(秒)", example=12.34
+    )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
 class Data(Document):
     task_id: Optional[PydanticObjectId] = Field(None, description="归属任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
@@ -90,6 +111,10 @@ class Data(Document):
         None, description="上传总耗时(秒)", example=12.34
     )
     upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
+    upload_results: list[DataUploadResult] = Field(
+        default_factory=list,
+        description="按上传配置维度记录的上传结果，包含默认配置",
+    )
 
     evaluate_status: str = Field(
         default="UNKNOW",
