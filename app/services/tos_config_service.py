@@ -163,6 +163,61 @@ class TOSConfigService:
         return normalized
 
     @staticmethod
+    def _normalize_bucket_prefix(prefix: Optional[str]) -> Optional[str]:
+        normalized = (prefix or "").strip().strip("/")
+        return normalized or None
+
+    @staticmethod
+    def _get_source_prefix_from_payload(payload: dict) -> Optional[str]:
+        storage_type = TOSConfigService._normalize_storage_type(
+            payload.get("storage_type")
+        )
+        if storage_type == TOSConfigService.STORAGE_TYPE_OSS:
+            return TOSConfigService._normalize_bucket_prefix(
+                payload.get("oss_src_bucket_prefix")
+            )
+        return TOSConfigService._normalize_bucket_prefix(
+            payload.get("tos_src_bucket_prefix")
+        )
+
+    @staticmethod
+    def _get_source_prefix_from_config(config: TOSConfig) -> Optional[str]:
+        storage_type = TOSConfigService._normalize_storage_type(
+            getattr(config, "storage_type", None)
+        )
+        if storage_type == TOSConfigService.STORAGE_TYPE_OSS:
+            return TOSConfigService._normalize_bucket_prefix(
+                getattr(config, "oss_src_bucket_prefix", None)
+            )
+        return TOSConfigService._normalize_bucket_prefix(
+            getattr(config, "tos_src_bucket_prefix", None)
+        )
+
+    @staticmethod
+    async def _ensure_same_source_prefix(
+        tenant_id: PydanticObjectId,
+        source_prefix: Optional[str],
+        exclude_config_id: Optional[PydanticObjectId] = None,
+    ) -> None:
+        if not source_prefix:
+            return
+        configs = await TOSConfigService._list_active_configs(tenant_id)
+        for config in configs:
+            if exclude_config_id is not None and str(config.id) == str(
+                exclude_config_id
+            ):
+                continue
+            existing_prefix = TOSConfigService._get_source_prefix_from_config(config)
+            if existing_prefix and existing_prefix != source_prefix:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "同组织下所有上传配置的源桶前缀必须一致，"
+                        f"当前前缀={source_prefix}，已存在前缀={existing_prefix}"
+                    ),
+                )
+
+    @staticmethod
     def get_public_base_url(config: TOSConfigSecretResolved) -> str:
         if config.storage_type == TOSConfigService.STORAGE_TYPE_OSS:
             return (config.oss_cdn or "").rstrip("/")
@@ -173,6 +228,18 @@ class TOSConfigService:
         payload = dict(data)
         payload["storage_type"] = TOSConfigService._normalize_storage_type(
             payload.get("storage_type")
+        )
+        payload["tos_src_bucket_prefix"] = TOSConfigService._normalize_bucket_prefix(
+            payload.get("tos_src_bucket_prefix")
+        )
+        payload["tos_dis_bucket_prefix"] = TOSConfigService._normalize_bucket_prefix(
+            payload.get("tos_dis_bucket_prefix")
+        )
+        payload["oss_src_bucket_prefix"] = TOSConfigService._normalize_bucket_prefix(
+            payload.get("oss_src_bucket_prefix")
+        )
+        payload["oss_dis_bucket_prefix"] = TOSConfigService._normalize_bucket_prefix(
+            payload.get("oss_dis_bucket_prefix")
         )
 
         if payload["storage_type"] == TOSConfigService.STORAGE_TYPE_TOS:
@@ -323,6 +390,10 @@ class TOSConfigService:
             config_name = TOSConfigService.DEFAULT_CONFIG_NAME
         await TOSConfigService._ensure_unique_name(data.tenant_id, config_name)
         payload["name"] = config_name
+        await TOSConfigService._ensure_same_source_prefix(
+            data.tenant_id,
+            TOSConfigService._get_source_prefix_from_payload(payload),
+        )
         should_be_default = (
             True if not existing_configs else bool(payload.get("is_default", False))
         )
@@ -380,6 +451,11 @@ class TOSConfigService:
             **update_data,
         }
         merged = TOSConfigService._validate_storage_payload(merged)
+        await TOSConfigService._ensure_same_source_prefix(
+            config.tenant_id,
+            TOSConfigService._get_source_prefix_from_payload(merged),
+            exclude_config_id=config.id,
+        )
         update_data = {
             key: value
             for key, value in merged.items()
