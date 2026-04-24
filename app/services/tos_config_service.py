@@ -6,6 +6,7 @@ from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
 from app.core.config import settings
+from app.core.logging_config import logger
 from app.core.aliyun_sts import assume_role as assume_role_aliyun
 from app.core.secret_crypto import decrypt_secret, encrypt_secret
 from app.core.volc_sts import assume_role
@@ -128,6 +129,12 @@ class TOSConfigService:
             else sanitized
         )
         return session_name[:64]
+
+    @staticmethod
+    def _format_credential_error(exc: Exception) -> str:
+        if isinstance(exc, HTTPException):
+            return str(exc.detail)
+        return str(exc)
 
     @staticmethod
     def _encrypt_sensitive_fields(data: dict) -> dict:
@@ -590,9 +597,30 @@ class TOSConfigService:
         )
         if not configs:
             configs = [await TOSConfigService.resolve_secret_config(tenant_id)]
-        return [
-            await TOSConfigService._build_collector_upload_credential(
-                config, principal_name
-            )
-            for config in configs
-        ]
+        credentials: List[TOSCollectorUploadCredentialRead] = []
+        errors: List[str] = []
+        for config in configs:
+            try:
+                credentials.append(
+                    await TOSConfigService._build_collector_upload_credential(
+                        config, principal_name
+                    )
+                )
+            except Exception as exc:
+                config_label = getattr(config, "config_name", None) or str(
+                    getattr(config, "config_id", "unknown")
+                )
+                error_message = TOSConfigService._format_credential_error(exc)
+                errors.append(f"{config_label}: {error_message}")
+                logger.warning(
+                    "下发任务上传临时凭证失败，已跳过该配置 | "
+                    f"tenant_id={tenant_id} out_task_id={out_task_id} "
+                    f"config={config_label} error={error_message}"
+                )
+        if credentials:
+            return credentials
+        detail = "；".join(errors) if errors else "未找到可用上传配置"
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"所有上传配置临时凭证下发失败: {detail}",
+        )

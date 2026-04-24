@@ -179,26 +179,3 @@ async def get_task_collector_temporary_credentials(
         return ResponseModel.err(str(e.detail), code=e.status_code)
     except Exception as e:
         return ResponseModel.err(str(e))
-
-
-@router.get(
-    "/collector/task_temporary_credentials_public",
-    summary="按任务获取采集端上传临时凭证列表（公开）",
-    description="按任务 out_task_id 返回该任务绑定的上传配置凭证列表；未绑定时回退租户默认配置。无需登录，但必须显式传 tenant_id。",
-    response_model=ResponseModel[list[TOSCollectorUploadCredentialRead]],
-)
-async def get_task_collector_temporary_credentials_public(
-    tenant_id: PydanticObjectId = Query(..., description="组织ID"),
-    out_task_id: str = Query(..., description="任务外部ID"),
-):
-    try:
-        result = await TOSConfigService.issue_task_upload_credentials_by_out_task_id(
-            tenant_id=tenant_id,
-            out_task_id=out_task_id,
-            principal_name=None,
-        )
-        return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
