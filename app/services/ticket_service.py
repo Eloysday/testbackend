@@ -2382,7 +2382,7 @@ class TicketService:
             {
                 "$lookup": {
                     "from": "diagnosticcategory",
-                    "let": {"cat_ids": {"$setUnion": ["$stages.category_id_main", "$stages.category_id_sub"]}},
+                    "let": {"cat_ids": {"$filter": {"input": {"$setUnion": ["$stages.category_id_main", "$stages.category_id_sub"]}, "as": "cid", "cond": {"$ne": ["$$cid", None]}}}},
                     "pipeline": [
                         {"$match": {"$expr": {"$in": ["$_id", "$$cat_ids"]}}},
                         {"$project": {"name": 1}},
@@ -2443,7 +2443,7 @@ class TicketService:
             {
                 "$lookup": {
                     "from": "diagnosticproblem",
-                    "let": {"prob_ids": "$stages.problem_id"},
+                    "let": {"prob_ids": {"$filter": {"input": "$stages.problem_id", "as": "pid", "cond": {"$ne": ["$$pid", None]}}}},
                     "pipeline": [
                         {
                             "$match": {
@@ -2481,14 +2481,26 @@ class TicketService:
                                     {
                                         "problem_title": {
                                             "$let": {
-                                                "vars": {"prob": {"$getField": {"field": {"$toString": "$$stage.problem_id"}, "input": "$prob_map"}}},
-                                                "in": "$$prob.title",
+                                                "vars": {"prob_id": {"$ifNull": ["$$stage.problem_id", None]}},
+                                                "in": {
+                                                    "$cond": {
+                                                        "if": {"$eq": ["$$prob_id", None]},
+                                                        "then": None,
+                                                        "else": {"$getField": {"field": {"$toString": "$$prob_id"}, "input": "$prob_map"}},
+                                                    }
+                                                },
                                             }
                                         },
                                         "problem_error_code": {
                                             "$let": {
-                                                "vars": {"prob": {"$getField": {"field": {"$toString": "$$stage.problem_id"}, "input": "$prob_map"}}},
-                                                "in": "$$prob.error_code",
+                                                "vars": {"prob_id": {"$ifNull": ["$$stage.problem_id", None]}},
+                                                "in": {
+                                                    "$cond": {
+                                                        "if": {"$eq": ["$$prob_id", None]},
+                                                        "then": None,
+                                                        "else": {"$getField": {"field": {"$toString": "$$prob_id"}, "input": "$prob_map"}},
+                                                    }
+                                                },
                                             }
                                         },
                                     },
@@ -2501,7 +2513,7 @@ class TicketService:
             {
                 "$lookup": {
                     "from": "user",
-                    "let": {"op_ids": "$stages.operator_id"},
+                    "let": {"op_ids": {"$filter": {"input": "$stages.operator_id", "as": "oid", "cond": {"$ne": ["$$oid", None]}}}},
                     "pipeline": [
                         {
                             "$match": {
@@ -2539,8 +2551,14 @@ class TicketService:
                                     {
                                         "operator_nickname": {
                                             "$let": {
-                                                "vars": {"op": {"$getField": {"field": {"$toString": "$$stage.operator_id"}, "input": "$op_map"}}},
-                                                "in": "$$op",
+                                                "vars": {"op_id": {"$ifNull": ["$$stage.operator_id", None]}},
+                                                "in": {
+                                                    "$cond": {
+                                                        "if": {"$eq": ["$$op_id", None]},
+                                                        "then": None,
+                                                        "else": {"$getField": {"field": {"$toString": "$$op_id"}, "input": "$op_map"}},
+                                                    }
+                                                },
                                             }
                                         }
                                     },
