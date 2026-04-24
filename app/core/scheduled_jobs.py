@@ -8,7 +8,6 @@ scheduler = AsyncIOScheduler()
 
 
 def start_scheduler():
-    # 每90分钟执行一次
     scheduler.add_job(
         delivery_archive_job,
         trigger=IntervalTrigger(minutes=90),
@@ -30,18 +29,6 @@ def start_scheduler():
         max_instances=1,
         coalesce=True,
     )
-
-    # 现有离线评估定时推送任务已停用，改由评估端通过主动拉取接口领取数据。
-    # scheduler.add_job(
-    #     evaluate_dispatch_job,
-    #     trigger=CronTrigger(minute="0,30"),
-    #     id="evaluate_dispatch",
-    #     name="Evaluate任务",
-    #     replace_existing=True,
-    #     misfire_grace_time=3600,
-    #     max_instances=1,
-    #     coalesce=True,
-    # )
 
     scheduler.start()
     logger.info("定时任务调度器已启动，已注册Delivery归档和任务逾期标记任务")

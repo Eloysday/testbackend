@@ -21,7 +21,6 @@ from app.schemas.sub_task_schema import (
 )
 from datetime import datetime, date
 from app.core.logging_config import logger
-from app.core.config import settings
 import pandas as pd
 import io
 import numpy as np
@@ -41,7 +40,7 @@ class SubTaskService:
         if not video_id:
             return None
         if "/" in video_id:
-            cdn_base = (public_base_url or settings.tos_cdn or "").rstrip("/")
+            cdn_base = (public_base_url or "").rstrip("/")
             return f"{cdn_base}/{video_id.lstrip('/')}" if cdn_base else video_id
         return f"/videos/{video_id}"
 
@@ -459,7 +458,7 @@ class SubTaskService:
             config = await TOSConfigService.resolve_secret_config(tenant_id)
             public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            public_base_url = settings.tos_cdn
+            public_base_url = None
         task_stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id, [r["task_id"] for r in results]
         )
@@ -648,7 +647,7 @@ class SubTaskService:
             config = await TOSConfigService.resolve_secret_config(tenant_id)
             public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            public_base_url = settings.tos_cdn
+            public_base_url = None
         task_stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id, [r["task_id"] for r in results]
         )

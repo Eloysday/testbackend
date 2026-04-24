@@ -27,7 +27,6 @@ from app.schemas.task_schema import (
 )
 from datetime import datetime, date, timedelta, timezone
 from app.core.logging_config import logger
-from app.core.config import settings
 import pandas as pd
 import asyncio
 import io
@@ -232,7 +231,7 @@ class TaskService:
         if not video_id:
             return None
         if "/" in video_id:
-            cdn_base = (public_base_url or settings.tos_cdn or "").rstrip("/")
+            cdn_base = (public_base_url or "").rstrip("/")
             return f"{cdn_base}/{video_id.lstrip('/')}" if cdn_base else video_id
         return f"/videos/{video_id}"
 
@@ -422,7 +421,7 @@ class TaskService:
             config = await TOSConfigService.resolve_secret_config(task.tenant_id)
             public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            public_base_url = settings.tos_cdn
+            public_base_url = None
 
         tag_paths = []
         tag_names = []
@@ -860,7 +859,7 @@ class TaskService:
             config = await TOSConfigService.resolve_secret_config(tenant_id)
             public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            public_base_url = settings.tos_cdn
+            public_base_url = None
         stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id,
             [doc["id"] for doc in docs],
@@ -1078,9 +1077,7 @@ class TaskService:
             if emails:
                 update_data[
                     "assigned_supervisor_emails"
-                ] = await TaskService._resolve_supervisor_emails(
-                    emails, task.tenant_id
-                )
+                ] = await TaskService._resolve_supervisor_emails(emails, task.tenant_id)
             else:
                 update_data["assigned_supervisor_emails"] = None
         if (

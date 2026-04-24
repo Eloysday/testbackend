@@ -359,7 +359,7 @@ async def delete_data(
 @router.post(
     "/evaluate_dispatch_pull",
     summary="评估机主动拉取待离线评估数据",
-    description="按时间顺序主动领取待离线评估数据，单次最多返回500条。",
+    description="按时间顺序主动领取待离线评估数据，单次最多返回100条。",
     response_model=ResponseModel[EvaluateDispatchPullResponse],
 )
 async def evaluate_dispatch_pull(
