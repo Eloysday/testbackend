@@ -34,6 +34,8 @@ class TicketLogRead(BaseModel):
     operated_at: datetime
     remark: Optional[str] = None
     assignee_id: Optional[PydanticObjectId] = None
+    assignee_nickname: Optional[str] = None
+    assignee_email: Optional[str] = None
     processing_code: Optional[str] = None
     category_id_main: Optional[PydanticObjectId] = None
     category_id_sub: Optional[PydanticObjectId] = None

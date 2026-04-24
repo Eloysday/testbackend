@@ -135,18 +135,13 @@ async def list_users(
             team_leader=team_leader,
             roles=role_list,
         )
-        if (
-            role_code == "team_leader"
-            and current == 1
-            and not kw.strip()
-            and (tenant_id is None or getattr(user, "tenant_id", None) == tenant_id)
-        ):
+        if roles is not None and current == 1 and not kw.strip() and (tenant_id is None or getattr(user, "tenant_id", None) == tenant_id):
             exists = any(item.id == user.id for item in data.items)
             if not exists:
                 data.items.insert(0, UserRead.model_validate(user))
                 data.total += 1
                 if len(data.items) > data.size:
-                    del data.items[data.size :]
+                    del data.items[data.size:]
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))
