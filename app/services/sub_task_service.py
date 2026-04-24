@@ -477,6 +477,9 @@ class SubTaskService:
             result["task_current_pass_data_count"] = task_stats[
                 "current_pass_data_count"
             ]
+            result["task_current_unevaluated_data_count"] = task_stats[
+                "current_unevaluated_data_count"
+            ]
             result["task_current_offline_pass_data_count"] = task_stats[
                 "current_offline_pass_data_count"
             ]
@@ -665,6 +668,9 @@ class SubTaskService:
             result["task_current_data_count"] = task_stats["current_data_count"]
             result["task_current_pass_data_count"] = task_stats[
                 "current_pass_data_count"
+            ]
+            result["task_current_unevaluated_data_count"] = task_stats[
+                "current_unevaluated_data_count"
             ]
             result["task_current_offline_pass_data_count"] = task_stats[
                 "current_offline_pass_data_count"

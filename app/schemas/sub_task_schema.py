@@ -48,6 +48,9 @@ class SubTaskRead(BaseModel):
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
     )
+    current_unevaluated_data_count: int = Field(
+        default=0, description="未评估的数据条数（baseline1为空）", example="200"
+    )
     current_data_duration: int = Field(
         default=0, description="已采集的数据时长(秒)", example="1000"
     )
@@ -163,6 +166,9 @@ class TaskWithDetails(BaseModel):
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
     )
+    current_unevaluated_data_count: int = Field(
+        default=0, description="未评估的数据条数（baseline1为空）", example="200"
+    )
     current_data_duration: int = Field(
         default=0, description="已采集的数据时长(秒)", example="1000"
     )
@@ -212,6 +218,11 @@ class TaskWithDetails(BaseModel):
     task_current_pass_data_count: int = Field(
         ..., description="对应任务即时评估通过的数据条数", example="1000"
     )
+    task_current_unevaluated_data_count: int = Field(
+        default=0,
+        description="对应任务未评估的数据条数（baseline1为空）",
+        example="200",
+    )
     task_current_offline_pass_data_count: int = Field(
         default=0, description="对应任务离线评估通过的数据条数", example="1000"
     )
@@ -258,6 +269,9 @@ class SubTaskTinyOut(BaseModel):
     close_reason: Optional[str] = Field(None, description="关闭原因")
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
+    )
+    current_unevaluated_data_count: int = Field(
+        default=0, description="未评估的数据条数（baseline1为空）", example="200"
     )
     current_offline_pass_data_count: int = Field(
         default=0, description="离线评估通过的数据条数", example="1000"
