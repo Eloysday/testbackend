@@ -2416,7 +2416,7 @@ class TicketService:
                                                     "$cond": {
                                                         "if": {"$eq": ["$$cid", None]},
                                                         "then": None,
-                                                        "else": {"$getField": {"field": "$$cid", "input": "$cat_map"}},
+                                                        "else": {"$getField": {"field": {"$toString": "$$cid"}, "input": "$cat_map"}},
                                                     }
                                                 },
                                             }
@@ -2428,7 +2428,7 @@ class TicketService:
                                                     "$cond": {
                                                         "if": {"$eq": ["$$cid", None]},
                                                         "then": None,
-                                                        "else": {"$getField": {"field": "$$cid", "input": "$cat_map"}},
+                                                        "else": {"$getField": {"field": {"$toString": "$$cid"}, "input": "$cat_map"}},
                                                     }
                                                 },
                                             }
