@@ -7,12 +7,19 @@ import logging
 logger = logging.getLogger(__name__)
 
 class _Conn:
-    __slots__ = ("ws", "user_id", "roles")
+    __slots__ = ("ws", "user_id", "roles", "client_type")
 
-    def __init__(self, ws: WebSocket, user_id: str, roles: Set[str]):
+    def __init__(
+        self,
+        ws: WebSocket,
+        user_id: str,
+        roles: Set[str],
+        client_type: str = "backend",
+    ):
         self.ws = ws
         self.user_id = user_id
         self.roles = roles
+        self.client_type = client_type
 
 
 class ConnectionManager:
@@ -25,9 +32,12 @@ class ConnectionManager:
         tenant_id: PydanticObjectId,
         user_id: str,
         roles: Optional[Set[str]] = None,
+        client_type: str = "backend",
     ):
         await ws.accept()
-        self._rooms[str(tenant_id)].append(_Conn(ws, user_id, roles or set()))
+        self._rooms[str(tenant_id)].append(
+            _Conn(ws, user_id, roles or set(), client_type)
+        )
 
     def disconnect(self, ws: WebSocket, tenant_id: PydanticObjectId):
         room = self._rooms[str(tenant_id)]
@@ -84,6 +94,20 @@ class ConnectionManager:
         targets = [c for c in self._rooms[key] if c.user_id == user_id]
         await self._send(targets, message, key)
 
+    async def broadcast_to_user_backend_only(
+        self,
+        tenant_id: PydanticObjectId,
+        message: dict,
+        user_id: str,
+    ):
+        """仅推送给指定用户的管理端连接，排除采集端"""
+        key = str(tenant_id)
+        targets = [
+            c for c in self._rooms[key]
+            if c.user_id == user_id and c.client_type == "backend"
+        ]
+        await self._send(targets, message, key)
+        
     def get_tenant_user_ids_by_permissions(
         self,
         tenant_id: PydanticObjectId,

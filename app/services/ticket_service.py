@@ -234,6 +234,22 @@ class TicketService:
         return {"$or": scope_filters}
 
     @staticmethod
+    def build_managed_stats_reporter_filter(
+        current_user_id: PydanticObjectId,
+        managed_user_ids: List[PydanticObjectId],
+    ) -> Optional[dict]:
+        """构建统计接口的数据范围过滤条件"""
+        all_user_ids = [current_user_id] + managed_user_ids
+        scope_filters: List[dict] = [
+            {"reporter_id": {"$in": all_user_ids}},
+            {
+                "stages.assignee_id": {"$in": all_user_ids},
+                "$expr": {"$in": [TicketService._current_assignee_expr(), all_user_ids]},
+            },
+        ]
+        return {"$or": scope_filters}
+
+    @staticmethod
     def _ticket_matches_current_user_scope(
         ticket: Ticket,
         user_id: PydanticObjectId,
@@ -274,44 +290,46 @@ class TicketService:
             ticket, managed_user_ids
         )
 
-    @staticmethod
-    async def _validate_managed_scope_assignment(
-        ticket: Ticket,
-        operator: User,
-        permissions: set[str],
-        assignee_email: str,
-    ) -> None:
-        if operator.is_superuser or TicketService.has_backend_permission(permissions):
-            return
-        if not TicketService.has_managed_scope_permission(permissions):
-            return
+    # @staticmethod
+    # async def _validate_managed_scope_assignment(
+    #     ticket: Ticket,
+    #     operator: User,
+    #     permissions: set[str],
+    #     assignee_email: str,
+    # ) -> None:
+    #     if operator.is_superuser or TicketService.has_backend_permission(permissions):
+    #         return
+    #     if not TicketService.has_managed_scope_permission(permissions):
+    #         return
 
-        managed_user_ids = await TicketService.get_managed_member_user_ids(
-            ticket.tenant_id, operator.email
-        )
-        in_allowed_ticket_scope = ticket.reporter_id == operator.id or (
-            TicketService._ticket_matches_managed_member_scope(
-                ticket, managed_user_ids
-            )
-        )
-        if not in_allowed_ticket_scope:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="仅可分配本人管理范围内的工单",
-            )
+    #     managed_user_ids = await TicketService.get_managed_member_user_ids(
+    #         ticket.tenant_id, operator.email
+    #     )
+    #     in_allowed_ticket_scope = ticket.reporter_id == operator.id or (
+    #         TicketService._ticket_matches_managed_member_scope(
+    #             ticket, managed_user_ids
+    #         )
+    #     )
+    #     if not in_allowed_ticket_scope:
+    #         raise HTTPException(
+    #             status_code=status.HTTP_403_FORBIDDEN,
+    #             detail="仅可分配本人管理范围内的工单",
+    #         )
 
-        managed_team = await Team.find_one(
-            {
-                "tenant_id": ticket.tenant_id,
-                "team_leader_email": operator.email,
-                "group_leader_email": assignee_email,
-            }
-        )
-        if not managed_team:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="仅可分配给本人管理小组的组长",
-            )
+    #     managed_team = await Team.find_one(
+    #         {
+    #             "tenant_id": ticket.tenant_id,
+    #             "team_leader_email": operator.email,
+    #             "group_leader_email": assignee_email,
+    #         }
+    #     )
+    #     if not managed_team:
+    #         raise HTTPException(
+    #             status_code=status.HTTP_403_FORBIDDEN,
+    #             detail="仅可分配给本人管理小组的组长",
+    #         )
+
+
     # ── 创建 ──
 
     @staticmethod
@@ -1167,9 +1185,14 @@ class TicketService:
 
     @staticmethod
     async def dashboard_stats(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketDashboardStats:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_utc = datetime.utcnow()
         now_local = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
@@ -1178,9 +1201,14 @@ class TicketService:
             tzinfo=None
         )
 
-        base_filt: dict = {"ticket_type": {"$ne": "self_handling"}}
-        if tenant_id:
-            base_filt["tenant_id"] = tenant_id
+        base_filt: dict = {"ticket_type": {"$ne": "self_handling"}, "tenant_id": tid}
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            base_filt.update(reporter_filter)
         grouped_stats = {
             "_id": None,
             "total": {"$sum": 1},
@@ -1291,11 +1319,16 @@ class TicketService:
 
     @staticmethod
     async def top_helpers(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         days: int = 7,
         top_n: int = 5,
         tz_name: str = "Asia/Shanghai",
     ) -> TopHelpersResponse:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
         start_local = (now_local - timedelta(days=days - 1)).replace(
@@ -1306,9 +1339,15 @@ class TicketService:
         filt: dict = {
             "status": {"$in": list(TERMINAL_STATUSES)},
             "created_at": {"$gte": start_utc},
+            "tenant_id": tid,
         }
-        if tenant_id:
-            filt["tenant_id"] = tenant_id
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            filt.update(reporter_filter)
         pipeline = [
             {"$match": filt},
             {
@@ -1385,10 +1424,15 @@ class TicketService:
 
     @staticmethod
     async def category_distribution(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         days: int = 7,
         tz_name: str = "Asia/Shanghai",
     ) -> CategoryDistributionResponse:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
         start_local = (now_local - timedelta(days=days - 1)).replace(
@@ -1399,9 +1443,15 @@ class TicketService:
         filt: dict = {
             "status": {"$in": list(TERMINAL_STATUSES)},
             "created_at": {"$gte": start_utc},
+            "tenant_id": tid,
         }
-        if tenant_id:
-            filt["tenant_id"] = tenant_id
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            filt.update(reporter_filter)
         pipeline = [
             {"$match": filt},
             {
@@ -1503,10 +1553,15 @@ class TicketService:
 
     @staticmethod
     async def ticket_trend(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         days: int = 7,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketTrendResponse:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
         start_local = (now_local - timedelta(days=days - 1)).replace(
@@ -1514,9 +1569,9 @@ class TicketService:
         )
         start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        # 统计范围对齐 dashboard：排除自行处理，且包含创建、完成或取消在时间范围内的工单
         filt: dict = {
             "ticket_type": {"$ne": "self_handling"},
+            "tenant_id": tid,
             "$or": [
                 {"created_at": {"$gte": start_utc}},
                 {"completed_at": {"$gte": start_utc}},
@@ -1532,8 +1587,13 @@ class TicketService:
                 },
             ],
         }
-        if tenant_id:
-            filt["tenant_id"] = tenant_id
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            filt.update(reporter_filter)
 
         date_keys = []
         for i in range(days):
@@ -2043,7 +2103,7 @@ class TicketService:
                 unread_count = await TicketService._count_unread_new_notify(
                     ticket.tenant_id, user, permissions
                 )
-                await ticket_websocket_manager.broadcast_to_user(
+                await ticket_websocket_manager.broadcast_to_user_backend_only(
                     ticket.tenant_id,
                     {**notify_msg, "unread_count": unread_count},
                     str(user.id),
@@ -2200,45 +2260,316 @@ class TicketService:
 
     @staticmethod
     async def _populate_details(items: List[TicketRead]):
-        # 1) 收集所有需要查询的 ID
-        user_ids: set = set()
-        category_ids: set = set()
-        problem_ids: set = set()
-        for item in items:
-            user_ids.add(item.reporter_id)
-            for log in item.stages:
-                user_ids.add(log.operator_id)
-                category_ids.discard(None)
-                category_ids.update(
-                    filter(None, [log.category_id_main, log.category_id_sub])
-                )
-                if log.problem_id:
-                    problem_ids.add(log.problem_id)
-        if not user_ids:
+        if not items:
             return
 
-        # 2) 并行批量查询
-        users, cats, probs = await asyncio.gather(
-            User.find({"_id": {"$in": list(user_ids)}}).to_list(),
-            DiagnosticCategory.find({"_id": {"$in": list(category_ids)}}).to_list(),
-            DiagnosticProblem.find({"_id": {"$in": list(problem_ids)}}).to_list(),
-        )
+        ticket_ids = [item.id for item in items]
 
-        nick_map = {u.id: u.nickname or u.email for u in users}
-        cat_map = {c.id: c.name for c in cats}
-        prob_map = {p.id: p for p in probs}
+        pipeline = [
+            {"$match": {"_id": {"$in": ticket_ids}}},
+            {
+                "$lookup": {
+                    "from": "user",
+                    "let": {"ticket_id": "$_id"},
+                    "pipeline": [
+                        {"$match": {"$expr": {"$eq": ["$_id", "$$ticket_id"]}}},
+                        {"$project": {"nickname": 1, "email": 1}},
+                    ],
+                    "as": "reporter_info",
+                }
+            },
+            {"$unwind": {"path": "$reporter_info", "preserveNullAndEmptyArrays": True}},
+            {
+                "$addFields": {
+                    "reporter_nickname": {
+                        "$ifNull": [
+                            "$reporter_info.nickname",
+                            "$reporter_info.email",
+                        ]
+                    }
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "user",
+                    "let": {"assignee_ids": "$stages.assignee_id"},
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$ne": ["$_id", None]},
+                                        {"$in": ["$_id", "$$assignee_ids"]},
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"nickname": 1, "email": 1}},
+                    ],
+                    "as": "assignee_users",
+                }
+            },
+            {
+                "$addFields": {
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "assignee_nickname": {
+                                            "$let": {
+                                                "vars": {
+                                                    "assignee": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$assignee_users",
+                                                                    "as": "u",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            "$$u._id",
+                                                                            "$$stage.assignee_id",
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "$ifNull": [
+                                                        "$$assignee.nickname",
+                                                        "$$assignee.email",
+                                                    ]
+                                                },
+                                            }
+                                        },
+                                        "assignee_email": {
+                                            "$let": {
+                                                "vars": {
+                                                    "assignee": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$assignee_users",
+                                                                    "as": "u",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            "$$u._id",
+                                                                            "$$stage.assignee_id",
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": "$$assignee.email",
+                                            }
+                                        },
+                                    },
+                                ]
+                            },
+                        }
+                    }
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "diagnosticcategory",
+                    "let": {"cat_ids": {"$setUnion": ["$stages.category_id_main", "$stages.category_id_sub"]}},
+                    "pipeline": [
+                        {"$match": {"$expr": {"$in": ["$_id", "$$cat_ids"]}}},
+                        {"$project": {"name": 1}},
+                    ],
+                    "as": "categories",
+                }
+            },
+            {
+                "$addFields": {
+                    "cat_map": {
+                        "$arrayToObject": {
+                            "$map": {
+                                "input": "$categories",
+                                "as": "c",
+                                "in": {"k": {"$toString": "$$c._id"}, "v": "$$c.name"},
+                            }
+                        }
+                    },
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "category_name_main": {
+                                            "$let": {
+                                                "vars": {"cid": {"$ifNull": ["$$stage.category_id_main", None]}},
+                                                "in": {
+                                                    "$cond": {
+                                                        "if": {"$eq": ["$$cid", None]},
+                                                        "then": None,
+                                                        "else": {"$getField": {"field": "$$cid", "input": "$cat_map"}},
+                                                    }
+                                                },
+                                            }
+                                        },
+                                        "category_name_sub": {
+                                            "$let": {
+                                                "vars": {"cid": {"$ifNull": ["$$stage.category_id_sub", None]}},
+                                                "in": {
+                                                    "$cond": {
+                                                        "if": {"$eq": ["$$cid", None]},
+                                                        "then": None,
+                                                        "else": {"$getField": {"field": "$$cid", "input": "$cat_map"}},
+                                                    }
+                                                },
+                                            }
+                                        },
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "diagnosticproblem",
+                    "let": {"prob_ids": "$stages.problem_id"},
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$ne": ["$_id", None]},
+                                        {"$in": ["$_id", "$$prob_ids"]},
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"title": 1, "error_code": 1}},
+                    ],
+                    "as": "problems",
+                }
+            },
+            {
+                "$addFields": {
+                    "prob_map": {
+                        "$arrayToObject": {
+                            "$map": {
+                                "input": "$problems",
+                                "as": "p",
+                                "in": {"k": {"$toString": "$$p._id"}, "v": "$$p"},
+                            }
+                        }
+                    },
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "problem_title": {
+                                            "$let": {
+                                                "vars": {"prob": {"$getField": {"field": {"$toString": "$$stage.problem_id"}, "input": "$prob_map"}}},
+                                                "in": "$$prob.title",
+                                            }
+                                        },
+                                        "problem_error_code": {
+                                            "$let": {
+                                                "vars": {"prob": {"$getField": {"field": {"$toString": "$$stage.problem_id"}, "input": "$prob_map"}}},
+                                                "in": "$$prob.error_code",
+                                            }
+                                        },
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "user",
+                    "let": {"op_ids": "$stages.operator_id"},
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$ne": ["$_id", None]},
+                                        {"$in": ["$_id", "$$op_ids"]},
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"nickname": 1, "email": 1}},
+                    ],
+                    "as": "operators",
+                }
+            },
+            {
+                "$addFields": {
+                    "op_map": {
+                        "$arrayToObject": {
+                            "$map": {
+                                "input": "$operators",
+                                "as": "op",
+                                "in": {"k": {"$toString": "$$op._id"}, "v": {"$ifNull": ["$$op.nickname", "$$op.email"]}},
+                            }
+                        }
+                    },
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "operator_nickname": {
+                                            "$let": {
+                                                "vars": {"op": {"$getField": {"field": {"$toString": "$$stage.operator_id"}, "input": "$op_map"}}},
+                                                "in": "$$op",
+                                            }
+                                        }
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+            {"$project": {"reporter_info": 0, "assignee_users": 0, "categories": 0, "problems": 0, "operators": 0, "cat_map": 0, "prob_map": 0, "op_map": 0}},
+        ]
 
-        # 3) 回填
+        results = await Ticket.aggregate(pipeline).to_list()
+        result_map = {r["_id"]: r for r in results}
+
         for item in items:
-            item.reporter_nickname = nick_map.get(item.reporter_id)
-            for log in item.stages:
-                log.operator_nickname = nick_map.get(log.operator_id)
-                log.category_name_main = cat_map.get(log.category_id_main)
-                log.category_name_sub = cat_map.get(log.category_id_sub)
-                prob = prob_map.get(log.problem_id)
-                if prob:
-                    log.problem_title = prob.title
-                    log.problem_error_code = prob.error_code
+            if item.id in result_map:
+                result = result_map[item.id]
+                item.reporter_nickname = result.get("reporter_nickname")
+                for i, log in enumerate(item.stages):
+                    if i < len(result["stages"]):
+                        result_stage = result["stages"][i]
+                        log.assignee_nickname = result_stage.get("assignee_nickname")
+                        log.assignee_email = result_stage.get("assignee_email")
+                        log.operator_nickname = result_stage.get("operator_nickname")
+                        log.category_name_main = result_stage.get("category_name_main")
+                        log.category_name_sub = result_stage.get("category_name_sub")
+                        log.problem_title = result_stage.get("problem_title")
+                        log.problem_error_code = result_stage.get("problem_error_code")
 
     @staticmethod
     async def _get_or_404(
