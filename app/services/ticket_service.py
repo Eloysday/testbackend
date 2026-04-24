@@ -1827,10 +1827,10 @@ class TicketService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="无权分配该工单",
             )
-        operator_permissions = await TicketService.get_user_permissions(operator)
-        await TicketService._validate_managed_scope_assignment(
-            ticket, operator, operator_permissions, data.assignee_email
-        )
+        # operator_permissions = await TicketService.get_user_permissions(operator)
+        # await TicketService._validate_managed_scope_assignment(
+        #     ticket, operator, operator_permissions, data.assignee_email
+        # )
 
         assignee = await User.find_one(
             {"email": data.assignee_email, "tenant_id": tenant_id}
