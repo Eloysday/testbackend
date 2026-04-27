@@ -1841,15 +1841,19 @@ class TicketService:
                 detail="被分配人邮箱未找到",
             )
         code = _generate_processing_code()
+        from_status = ticket.status
         log = _make_log(
             "status_change",
             operator_id,
-            from_status=ticket.status,
+            from_status=from_status,
             to_status="assigned",
             remark=data.remark,
             assignee_id=assignee.id,
             processing_code=code,
         )
+        # 标记退回后再分配，便于通知判断
+        if from_status == "returned":
+            log["is_return_reassign"] = True
         await ticket.set(
             {
                 "status": "assigned",
@@ -2117,22 +2121,37 @@ class TicketService:
             if assignee_id:
                 assignee = await User.get(assignee_id)
                 if assignee and assignee.is_active:
-                    permissions = await TicketService.get_user_permissions(assignee)
-                    if not TicketService.can_receive_new_notify(permissions):
-                        pending_count = await TicketService._count_pending_notify(
-                            ticket.tenant_id, assignee_id
-                        )
-                        await TicketService._update_pending_notify_state(
-                            ticket.tenant_id, assignee_id, pending_count
-                        )
-                        pending_msg = {
-                            "event": "ticket_pending_notify",
-                            "action": action,
-                            "ticket": message["ticket"],
-                            "pending_count": pending_count,
-                        }
+                    # 退回后再分配时，标记退回状态-发送通知给被分配人
+                    stages = ticket.stages
+                    is_return_reassign = (
+                        stages and stages[-1].get("from_status") == "returned"
+                    )
+                    if is_return_reassign:
+                        permissions = await TicketService.get_user_permissions(assignee)
+                        if TicketService.can_receive_new_notify(permissions):
+                            unread_count = await TicketService._count_unread_new_notify(
+                                ticket.tenant_id, assignee, permissions
+                            )
+                            notify_msg = {
+                                **message,
+                                "event": "ticket_new_notify",
+                                "unread_count": unread_count,
+                            }
+                        else:
+                            pending_count = await TicketService._count_pending_notify(
+                                ticket.tenant_id, assignee_id
+                            )
+                            await TicketService._update_pending_notify_state(
+                                ticket.tenant_id, assignee_id, pending_count
+                            )
+                            notify_msg = {
+                                "event": "ticket_pending_notify",
+                                "action": action,
+                                "ticket": message["ticket"],
+                                "pending_count": pending_count,
+                            }
                         await ticket_websocket_manager.broadcast_to_user(
-                            ticket.tenant_id, pending_msg, str(assignee_id)
+                            ticket.tenant_id, notify_msg, str(assignee_id)
                         )
         elif action in (
             "cancel",
@@ -2161,31 +2180,31 @@ class TicketService:
             ticket, message, include_assignee=include_assignee
         )
         return
-        if message is None:
-            message = {
-                "event": "ticket_updated",
-                "action": "unknown",
-                "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
-            }
-        # 通知当前租户的后台用户
-        backend_user_ids = ticket_websocket_manager.get_tenant_backend_user_ids(
-            ticket.tenant_id
-        )
-        for user_id in backend_user_ids:
-            if user_id != str(ticket.reporter_id):  # 避免重复通知
-                await ticket_websocket_manager.broadcast_to_user(
-                    ticket.tenant_id, message, user_id
-                )
-        # 通知上报人
-        await ticket_websocket_manager.broadcast_to_user(
-            ticket.tenant_id, message, str(ticket.reporter_id)
-        )
-        if include_assignee:
-            assignee_id = TicketService._get_current_assignee(ticket)
-            if assignee_id:
-                await ticket_websocket_manager.broadcast_to_user(
-                    ticket.tenant_id, message, str(assignee_id)
-                )
+        # if message is None:
+        #     message = {
+        #         "event": "ticket_updated",
+        #         "action": "unknown",
+        #         "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+        #     }
+        # # 通知当前租户的后台用户
+        # backend_user_ids = ticket_websocket_manager.get_tenant_backend_user_ids(
+        #     ticket.tenant_id
+        # )
+        # for user_id in backend_user_ids:
+        #     if user_id != str(ticket.reporter_id):  # 避免重复通知
+        #         await ticket_websocket_manager.broadcast_to_user(
+        #             ticket.tenant_id, message, user_id
+        #         )
+        # # 通知上报人
+        # await ticket_websocket_manager.broadcast_to_user(
+        #     ticket.tenant_id, message, str(ticket.reporter_id)
+        # )
+        # if include_assignee:
+        #     assignee_id = TicketService._get_current_assignee(ticket)
+        #     if assignee_id:
+        #         await ticket_websocket_manager.broadcast_to_user(
+        #             ticket.tenant_id, message, str(assignee_id)
+        #         )
 
     # ── 内部工具 ──
 
