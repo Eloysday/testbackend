@@ -1266,7 +1266,6 @@ class DataService:
     def _build_offline_dispatch_available_query(now: datetime) -> Dict[str, Any]:
         return {
             "status": {"$ne": "DELETE"},
-            "session_path": {"$regex": r"^all_raw_data/"},
             "upload_tos": True,
             "$and": [
                 {
@@ -1293,7 +1292,6 @@ class DataService:
                     ]
                 },
             ],
-            "created_at": {"$gte": datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)},
             "$or": [
                 {"baseline1": {"$exists": False}},
                 {"baseline1": None},
