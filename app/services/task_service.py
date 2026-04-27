@@ -25,7 +25,7 @@ from app.schemas.task_schema import (
     TaskUpdate,
     TaskTinyOut,
 )
-from datetime import datetime, date, timedelta, timezone
+from datetime import datetime, date, time, timedelta, timezone
 from app.core.logging_config import logger
 import pandas as pd
 import asyncio
@@ -745,13 +745,20 @@ class TaskService:
         if due_in_days is not None:
             today_shanghai = today_local_date()
             cutoff_date = today_shanghai + timedelta(days=due_in_days)
-            match_conditions["deadline"] = {"$ne": None, "$lte": cutoff_date}
+            match_conditions["deadline"] = {
+                "$ne": None,
+                "$lte": datetime.combine(cutoff_date, time.max, tzinfo=timezone.utc),
+            }
         elif deadline_start or deadline_end:
             deadline_condition: dict[str, Any] = {"$ne": None}
             if deadline_start:
-                deadline_condition["$gte"] = deadline_start
+                deadline_condition["$gte"] = datetime.combine(
+                    deadline_start, time.min, tzinfo=timezone.utc
+                )
             if deadline_end:
-                deadline_condition["$lte"] = deadline_end
+                deadline_condition["$lte"] = datetime.combine(
+                    deadline_end, time.max, tzinfo=timezone.utc
+                )
             match_conditions["deadline"] = deadline_condition
 
         match_conditions["status"] = {"$ne": "DELETE"}
