@@ -1852,8 +1852,6 @@ class TicketService:
             processing_code=code,
         )
         # 标记退回后再分配，便于通知判断
-        if from_status == "returned":
-            log["is_return_reassign"] = True
         await ticket.set(
             {
                 "status": "assigned",
@@ -2123,8 +2121,9 @@ class TicketService:
                 if assignee and assignee.is_active:
                     # 退回后再分配时，标记退回状态-发送通知给被分配人
                     stages = ticket.stages
+                    last_stage = stages[-1] if stages else None
                     is_return_reassign = (
-                        stages and stages[-1].get("from_status") == "returned"
+                        getattr(last_stage, "from_status", None) == "returned"
                     )
                     if is_return_reassign:
                         permissions = await TicketService.get_user_permissions(assignee)
