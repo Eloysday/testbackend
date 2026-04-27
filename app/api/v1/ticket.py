@@ -66,7 +66,7 @@ async def create_self_handling(
         ticket = await TicketService.create_self_handling(
             data, reporter_id=user.id, tenant_id=user.tenant_id
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -84,7 +84,7 @@ async def create_online_help(
         ticket = await TicketService.create_online_help(
             data, reporter_id=user.id, tenant_id=user.tenant_id
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -289,7 +289,7 @@ async def self_resolve(
         ticket = await TicketService.self_resolve(
             ticket_id, user.id, user.tenant_id, data
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -306,7 +306,7 @@ async def escalate(
 ):
     try:
         ticket = await TicketService.escalate(ticket_id, user.id, user.tenant_id, data)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -324,7 +324,7 @@ async def assign_ticket(
 ):
     try:
         ticket = await TicketService.assign(ticket_id, user.id, user.tenant_id, data)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -341,7 +341,7 @@ async def accept_ticket(
 ):
     try:
         ticket = await TicketService.accept(ticket_id, user.id, user.tenant_id)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -360,7 +360,7 @@ async def verify_code(
         ticket = await TicketService.verify_code(
             ticket_id, user.id, user.tenant_id, data.processing_code
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -377,7 +377,7 @@ async def complete_ticket(
 ):
     try:
         ticket = await TicketService.complete(ticket_id, user.id, user.tenant_id, data)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -396,7 +396,7 @@ async def return_ticket(
         ticket = await TicketService.return_ticket(
             ticket_id, user.id, user.tenant_id, data
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -421,7 +421,7 @@ async def cancel_ticket(
         data or TicketCancelRequest(),
     )
     await TicketService.clear_unread_new_notify(tenant_id, user.id)
-    return ResponseModel.ok(TicketRead.model_validate(ticket))
+    return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
 
 
 @router.post(
@@ -438,7 +438,7 @@ async def add_remark(
         ticket = await TicketService.add_remark(
             ticket_id, user.id, user.tenant_id, data
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 

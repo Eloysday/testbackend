@@ -692,6 +692,11 @@ class TicketService:
         return items
 
     @staticmethod
+    async def build_ticket_read(ticket: Ticket) -> TicketRead:
+        items = await TicketService._build_ticket_reads([ticket])
+        return items[0]
+
+    @staticmethod
     async def _set_notify_state(
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
@@ -2075,10 +2080,11 @@ class TicketService:
 
     @staticmethod
     async def _broadcast(ticket: Ticket, action: str):
+        ticket_read = await TicketService.build_ticket_read(ticket)
         message = {
             "event": "ticket_updated",
             "action": action,
-            "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+            "ticket": ticket_read.model_dump(mode="json"),
         }
         if action in ("create_online_help", "escalate", "cancel", "return"):
             await TicketService._broadcast_scoped_related(
@@ -2213,10 +2219,11 @@ class TicketService:
         ticket: Ticket, message: dict = None, include_assignee: bool = False
     ):
         if message is None:
+            ticket_read = await TicketService.build_ticket_read(ticket)
             message = {
                 "event": "ticket_updated",
                 "action": "unknown",
-                "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+                "ticket": ticket_read.model_dump(mode="json"),
             }
 
         notified_user_ids: set[str] = set()
@@ -2288,10 +2295,10 @@ class TicketService:
             {"$match": {"_id": {"$in": ticket_ids}}},
             {
                 "$lookup": {
-                    "from": "user",
-                    "let": {"ticket_id": "$_id"},
+                    "from": User.Settings.name,
+                    "let": {"reporter_id": "$reporter_id"},
                     "pipeline": [
-                        {"$match": {"$expr": {"$eq": ["$_id", "$$ticket_id"]}}},
+                        {"$match": {"$expr": {"$eq": ["$_id", "$$reporter_id"]}}},
                         {"$project": {"nickname": 1, "email": 1}},
                     ],
                     "as": "reporter_info",
@@ -2310,7 +2317,7 @@ class TicketService:
             },
             {
                 "$lookup": {
-                    "from": "user",
+                    "from": User.Settings.name,
                     "let": {"assignee_ids": "$stages.assignee_id"},
                     "pipeline": [
                         {
@@ -2400,7 +2407,7 @@ class TicketService:
             },
             {
                 "$lookup": {
-                    "from": "diagnosticcategory",
+                    "from": DiagnosticCategory.Settings.name,
                     "let": {"cat_ids": {"$filter": {"input": {"$setUnion": ["$stages.category_id_main", "$stages.category_id_sub"]}, "as": "cid", "cond": {"$ne": ["$$cid", None]}}}},
                     "pipeline": [
                         {"$match": {"$expr": {"$in": ["$_id", "$$cat_ids"]}}},
@@ -2461,7 +2468,7 @@ class TicketService:
             },
             {
                 "$lookup": {
-                    "from": "diagnosticproblem",
+                    "from": DiagnosticProblem.Settings.name,
                     "let": {"prob_ids": {"$filter": {"input": "$stages.problem_id", "as": "pid", "cond": {"$ne": ["$$pid", None]}}}},
                     "pipeline": [
                         {
@@ -2531,7 +2538,7 @@ class TicketService:
             },
             {
                 "$lookup": {
-                    "from": "user",
+                    "from": User.Settings.name,
                     "let": {"op_ids": {"$filter": {"input": "$stages.operator_id", "as": "oid", "cond": {"$ne": ["$$oid", None]}}}},
                     "pipeline": [
                         {
