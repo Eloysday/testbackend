@@ -982,18 +982,10 @@ class DataService:
     @staticmethod
     async def create_data(data: DataCreate, email: str) -> DataRead:
         d = data.model_dump(exclude_none=True)
-        d["baseline0"] = DataService.check_evaluate_status(d["arms"])
+        if "baseline0" not in d:
+            d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
         session_path = d["session_path"]
-        if not session_path.startswith("all_raw_data"):
-            pattern = r"multi_session_(\d{8})"
-            match = re.search(pattern, session_path)
-            if match:
-                datestr = match.group(1)
-                session_path = "all_raw_data/" + datestr + "/" + session_path
-            else:
-                logger.error(f"Date not found in the expected format. {session_path}")
-        d["session_path"] = session_path
         if "collect_at" not in d:
             dt_utc, _ = DataService._parse_datetime_from_path(session_path)
             if dt_utc:
