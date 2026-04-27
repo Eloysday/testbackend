@@ -984,18 +984,18 @@ class DataService:
         d = data.model_dump(exclude_none=True)
         d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
-        if not d["session_path"].startswith("all_raw_data"):
+        session_path = d["session_path"]
+        if not session_path.startswith("all_raw_data"):
             pattern = r"multi_session_(\d{8})"
-            match = re.search(pattern, d["session_path"])
+            match = re.search(pattern, session_path)
             if match:
                 datestr = match.group(1)
-                d["session_path"] = "all_raw_data/" + datestr + "/" + d["session_path"]
+                session_path = "all_raw_data/" + datestr + "/" + session_path
             else:
-                logger.error(
-                    f"Date not found in the expected format. {d['session_path']}"
-                )
+                logger.error(f"Date not found in the expected format. {session_path}")
+        d["session_path"] = session_path
         if "collect_at" not in d:
-            dt_utc, _ = DataService._parse_datetime_from_path(d["session_path"])
+            dt_utc, _ = DataService._parse_datetime_from_path(session_path)
             if dt_utc:
                 d["collect_at"] = dt_utc
 
@@ -1020,6 +1020,18 @@ class DataService:
         d = await DataService._fill_computer_sn_from_workstation(d)
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
+        existing = await Data.find_one(
+            Data.tenant_id == d["tenant_id"], Data.session_path == session_path
+        )
+        if existing:
+            for key, value in d.items():
+                setattr(existing, key, value)
+            await existing.save()
+            logger.info(
+                "create_data idempotent upsert merged into existing, "
+                f"tenant_id={d['tenant_id']} session_path={session_path}"
+            )
+            return DataRead.model_validate(existing)
         datadoc = Data(**d)
         try:
             await datadoc.insert()
@@ -1027,13 +1039,16 @@ class DataService:
         except DuplicateKeyError:
             existing = await Data.find_one(
                 Data.tenant_id == d["tenant_id"],
-                Data.session_path == d["session_path"],
+                Data.session_path == session_path,
                 Data.status == "NORMAL",
             )
             if existing:
+                for key, value in d.items():
+                    setattr(existing, key, value)
+                await existing.save()
                 logger.warning(
-                    f"create_data duplicate session_path detected, "
-                    f"tenant_id={d['tenant_id']} session_path={d['session_path']}"
+                    "create_data duplicate session_path detected, merged into existing, "
+                    f"tenant_id={d['tenant_id']} session_path={session_path}"
                 )
                 return DataRead.model_validate(existing)
             raise
