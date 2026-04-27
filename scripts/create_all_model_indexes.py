@@ -1,0 +1,246 @@
+import os
+
+from pymongo import MongoClient
+
+
+MONGO_URL = os.environ.get("MONGO_URL", "mongodb://mongo:27017/lumos_fastumi_manager")
+DB_NAME = os.environ.get("MONGO_DB", "lumos_fastumi_manager")
+
+
+INDEX_SPECS = {
+    "audit_log": [
+        {"key": {"created_at": 1}, "name": "created_at_1"},
+        {"key": {"operator_id": 1}, "name": "operator_id_1"},
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"path": 1, "created_at": -1}, "name": "path_1_created_at_-1"},
+    ],
+    "permission": [
+        {"key": {"code": 1}, "name": "code_1", "unique": True},
+    ],
+    "role": [
+        {"key": {"code": 1}, "name": "code_1", "unique": True},
+    ],
+    "task": [
+        {"key": {"project_id": 1}, "name": "project_id_1"},
+        {"key": {"created_at": 1}, "name": "created_at_1"},
+        {"key": {"priority": 1}, "name": "priority_1"},
+        {"key": {"tag_ids": 1}, "name": "tag_ids_1"},
+    ],
+    "sub_task": [
+        {"key": {"task_id": 1}, "name": "task_id_1"},
+        {"key": {"tag_ids": 1}, "name": "tag_ids_1"},
+    ],
+    "data": [
+        {"key": {"task_id": 1}, "name": "task_id_1"},
+        {"key": {"sub_task_id": 1}, "name": "sub_task_id_1"},
+        {"key": {"user": 1}, "name": "user_1"},
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"created_at": 1}, "name": "created_at_1"},
+        {"key": {"out_task_id": 1}, "name": "out_task_id_1"},
+        {"key": {"task_type": 1}, "name": "task_type_1"},
+        {"key": {"task_usage_type": 1}, "name": "task_usage_type_1"},
+        {
+            "key": {"tenant_id": 1, "created_at": -1},
+            "name": "tenant_id_1_created_at_-1",
+        },
+        {
+            "key": {"tenant_id": 1, "collect_at": -1},
+            "name": "tenant_id_1_collect_at_-1",
+        },
+        {
+            "key": {"out_task_id": 1, "tenant_id": 1},
+            "name": "out_task_id_1_tenant_id_1",
+        },
+        {"key": {"task_id": 1, "tenant_id": 1}, "name": "task_id_1_tenant_id_1"},
+        {
+            "key": {"sub_task_id": 1, "tenant_id": 1},
+            "name": "sub_task_id_1_tenant_id_1",
+        },
+        {
+            "key": {"evaluate_status": 1, "created_at": -1},
+            "name": "evaluate_status_1_created_at_-1",
+        },
+        {
+            "key": {"urdf_acone": 1, "created_at": -1},
+            "name": "urdf_acone_1_created_at_-1",
+        },
+        {
+            "key": {
+                "upload_tos": 1,
+                "offline_dispatch_status": 1,
+                "offline_dispatch_retry_count": 1,
+                "offline_dispatch_lease_expire_at": 1,
+                "created_at": 1,
+            },
+            "name": "upload_tos_1_offline_dispatch_status_1_offline_dispatch_retry_count_1_offline_dispatch_lease_expire_at_1_created_at_1",
+        },
+        {
+            "key": {"tenant_id": 1, "session_path": 1},
+            "name": "uniq_normal_tenant_session_path",
+            "unique": True,
+            "partialFilterExpression": {"status": "NORMAL"},
+        },
+        {
+            "key": {"tenant_id": 1, "collect_at": -1, "created_at": -1},
+            "name": "idx_normal_tenant_collect_created_at",
+            "partialFilterExpression": {"status": "NORMAL"},
+        },
+    ],
+    "public_query_export_record": [
+        {
+            "key": {"tenant_id": 1, "created_at": -1},
+            "name": "tenant_id_1_created_at_-1",
+        },
+        {"key": {"status": 1, "created_at": -1}, "name": "status_1_created_at_-1"},
+    ],
+    "delivery": [
+        {"key": {"company": 1, "tenant_id": 1}, "name": "company_1_tenant_id_1"},
+        {"key": {"mobile": 1, "tenant_id": 1}, "name": "mobile_1_tenant_id_1"},
+        {"key": {"email": 1, "tenant_id": 1}, "name": "email_1_tenant_id_1"},
+        {"key": {"status": 1, "create_time": 1}, "name": "status_1_create_time_1"},
+    ],
+    "delivery_record": [
+        {"key": {"session_path": 1}, "name": "session_path_1"},
+        {
+            "key": {"tenant_id": 1, "company": 1, "session_path": 1},
+            "name": "tenant_id_1_company_1_session_path_1",
+        },
+        {
+            "key": {"tenant_id": 1, "mobile": 1, "session_path": 1},
+            "name": "tenant_id_1_mobile_1_session_path_1",
+        },
+        {
+            "key": {"tenant_id": 1, "email": 1, "session_path": 1},
+            "name": "tenant_id_1_email_1_session_path_1",
+        },
+        {
+            "key": {"delivery_id": 1, "out_task_id": 1},
+            "name": "delivery_id_1_out_task_id_1",
+        },
+        {
+            "key": {"delivery_id": 1, "session_path": 1},
+            "name": "delivery_id_1_session_path_1",
+        },
+    ],
+    "diagnostic_category": [
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"parent_id": 1}, "name": "parent_id_1"},
+    ],
+    "diagnostic_problem": [
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"category_id": 1}, "name": "category_id_1"},
+    ],
+    "diagnostic_usage_record": [
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"user_id": 1}, "name": "user_id_1"},
+        {"key": {"tenant_id": 1, "used_at": -1}, "name": "tenant_id_1_used_at_-1"},
+        {
+            "key": {"tenant_id": 1, "user_id": 1, "used_at": -1},
+            "name": "tenant_id_1_user_id_1_used_at_-1",
+        },
+    ],
+    "tag": [
+        {"key": {"tenant_id": 1, "path": 1}, "name": "tenant_id_1_path_1"},
+        {"key": {"tenant_id": 1, "parent_id": 1}, "name": "tenant_id_1_parent_id_1"},
+        {"key": {"tenant_id": 1, "code": 1}, "name": "tenant_id_1_code_1"},
+    ],
+    "team": [
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"team_leader_email": 1}, "name": "team_leader_email_1"},
+        {"key": {"group_leader_email": 1}, "name": "group_leader_email_1"},
+    ],
+    "task_dispatch_binding": [
+        {"key": {"machine_id": 1}, "name": "machine_id_1"},
+        {"key": {"lease_expire_at": 1}, "name": "lease_expire_at_1"},
+        {"key": {"task_id": 1}, "name": "uniq_task_dispatch_binding", "unique": True},
+    ],
+    "ticket": [
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"ticket_no": 1}, "name": "ticket_no_1", "unique": True},
+        {"key": {"reporter_id": 1}, "name": "reporter_id_1"},
+        {"key": {"status": 1}, "name": "status_1"},
+        {"key": {"stages.assignee_id": 1}, "name": "stages.assignee_id_1"},
+        {
+            "key": {"tenant_id": 1, "status": 1, "created_at": -1},
+            "name": "tenant_id_1_status_1_created_at_-1",
+        },
+    ],
+    "ticket_notify_state": [
+        {
+            "key": {"tenant_id": 1, "user_id": 1},
+            "name": "tenant_id_1_user_id_1",
+            "unique": True,
+        },
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"user_id": 1}, "name": "user_id_1"},
+    ],
+    "tos_config": [
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"tenant_id": 1, "status": 1}, "name": "tenant_id_1_status_1"},
+    ],
+}
+
+
+def resolve_database_name(client):
+    default_db = client.get_default_database()
+    if default_db is not None:
+        return default_db.name
+    return DB_NAME
+
+
+def ensure_indexes(collection, index_specs):
+    existing_names = set()
+    for idx in collection.list_indexes():
+        existing_names.add(idx["name"])
+
+    created = 0
+    skipped = 0
+
+    for spec in index_specs:
+        spec = dict(spec)
+        index_name = spec.pop("name")
+        index_keys = list(spec.pop("key").items())
+
+        if index_name in existing_names:
+            print("  skip:", index_name)
+            skipped += 1
+            continue
+
+        print("  create:", index_name)
+        collection.create_index(index_keys, name=index_name, **spec)
+        created += 1
+
+    return created, skipped
+
+
+def main():
+    client = MongoClient(MONGO_URL)
+    try:
+        db_name = resolve_database_name(client)
+        database = client[db_name]
+
+        print("MONGO_URL={}".format(MONGO_URL))
+        print("DB_NAME={}".format(db_name))
+
+        total_created = 0
+        total_skipped = 0
+        total_collections = 0
+
+        for collection_name in sorted(INDEX_SPECS.keys()):
+            print("\n== {} ==".format(collection_name))
+            collection = database[collection_name]
+            created, skipped = ensure_indexes(collection, INDEX_SPECS[collection_name])
+            total_created += created
+            total_skipped += skipped
+            total_collections += 1
+
+        print("\n处理完成")
+        print("集合数: {}".format(total_collections))
+        print("新建索引数: {}".format(total_created))
+        print("已存在跳过数: {}".format(total_skipped))
+    finally:
+        client.close()
+
+
+if __name__ == "__main__":
+    main()
