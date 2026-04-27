@@ -2122,10 +2122,11 @@ class TicketService:
                     # 退回后再分配时，标记退回状态-发送通知给被分配人
                     stages = ticket.stages
                     last_stage = stages[-1] if stages else None
-                    is_return_reassign = (
-                        getattr(last_stage, "from_status", None) == "returned"
+                    should_notify_assignee = (
+                        getattr(last_stage, "from_status", None)
+                        in {"pending", "returned"}
                     )
-                    if is_return_reassign:
+                    if should_notify_assignee:
                         permissions = await TicketService.get_user_permissions(assignee)
                         if TicketService.can_receive_new_notify(permissions):
                             unread_count = await TicketService._count_unread_new_notify(
