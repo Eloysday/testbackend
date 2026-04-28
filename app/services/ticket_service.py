@@ -708,10 +708,15 @@ class TicketService:
         )
         payload = {**changes, "updated_at": now}
         if not state:
+            create_payload = dict(payload)
+            if "last_read_at" not in create_payload:
+                create_payload["last_read_at"] = datetime.fromtimestamp(
+                    0, timezone.utc
+                )
             await TicketNotifyState(
                 tenant_id=tenant_id,
                 user_id=user_id,
-                **({"last_read_at": now} | payload),
+                **create_payload,
             ).insert()
             return
         await state.set(payload)
@@ -815,6 +820,58 @@ class TicketService:
         }
 
     @staticmethod
+    async def build_pending_notify_replay_messages(
+        tenant_id: PydanticObjectId,
+        user: User,
+        permissions: set[str],
+    ) -> List[dict]:
+        docs = await TicketService._list_pending_notify_ticket_docs(
+            tenant_id, user.id
+        )
+        state = await TicketNotifyState.find_one(
+            {"tenant_id": tenant_id, "user_id": user.id}
+        )
+        if not docs:
+            if state and state.pending_notify_count != 0:
+                await TicketService.clear_pending_notify(tenant_id, user.id)
+            return []
+
+        latest_assigned_at = TicketService._latest_assignment_operated_at(
+            docs, user.id
+        )
+        if (
+            state
+            and state.pending_notify_count == 0
+            and latest_assigned_at
+            and TicketService._ensure_aware_utc(state.updated_at) >= latest_assigned_at
+        ):
+            return []
+
+        items = await TicketService._build_ticket_reads(docs)
+        pending_count = len(items)
+        await TicketService._update_pending_notify_state(
+            tenant_id, user.id, pending_count
+        )
+        unread_count = None
+        if TicketService.can_receive_new_notify(permissions):
+            unread_count = await TicketService._count_unread_new_notify(
+                tenant_id, user, permissions
+            )
+
+        messages: List[dict] = []
+        for item in items:
+            payload = {
+                "event": "ticket_new_notify",
+                "action": "assign",
+                "ticket": item.model_dump(mode="json"),
+                "pending_count": pending_count,
+            }
+            if unread_count is not None:
+                payload["unread_count"] = unread_count
+            messages.append(payload)
+        return messages
+
+    @staticmethod
     async def _list_unread_new_notify_tickets(
         tenant_id: PydanticObjectId,
         user: User,
@@ -836,16 +893,9 @@ class TicketService:
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
     ) -> List[TicketRead]:
-        docs = await Ticket.find(
-            {
-                "tenant_id": tenant_id,
-                "status": "assigned",
-                "stages.assignee_id": user_id,
-                "$expr": {
-                    "$eq": [TicketService._current_assignee_expr(), user_id]
-                },
-            }
-        ).sort([("created_at", -1)]).to_list()
+        docs = await TicketService._list_pending_notify_ticket_docs(
+            tenant_id, user_id
+        )
         return await TicketService._build_ticket_reads(docs)
 
     @staticmethod
@@ -870,15 +920,52 @@ class TicketService:
         user_id: PydanticObjectId,
     ) -> int:
         return await Ticket.find(
-            {
-                "tenant_id": tenant_id,
-                "status": "assigned",
-                "stages.assignee_id": user_id,
-                "$expr": {
-                    "$eq": [TicketService._current_assignee_expr(), user_id]
-                },
-            }
+            TicketService._pending_notify_filter(tenant_id, user_id)
         ).count()
+
+    @staticmethod
+    def _pending_notify_filter(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ) -> dict:
+        return {
+            "tenant_id": tenant_id,
+            "status": "assigned",
+            "stages.assignee_id": user_id,
+            "$expr": {
+                "$eq": [TicketService._current_assignee_expr(), user_id]
+            },
+        }
+
+    @staticmethod
+    async def _list_pending_notify_ticket_docs(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ) -> List[Ticket]:
+        return await Ticket.find(
+            TicketService._pending_notify_filter(tenant_id, user_id)
+        ).sort([("created_at", -1)]).to_list()
+
+    @staticmethod
+    def _latest_assignment_operated_at(
+        tickets: List[Ticket],
+        user_id: PydanticObjectId,
+    ) -> Optional[datetime]:
+        latest: Optional[datetime] = None
+        for ticket in tickets:
+            for log in ticket.stages:
+                if log.to_status != "assigned" or log.assignee_id != user_id:
+                    continue
+                operated_at = TicketService._ensure_aware_utc(log.operated_at)
+                if latest is None or operated_at > latest:
+                    latest = operated_at
+        return latest
+
+    @staticmethod
+    def _ensure_aware_utc(value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
     @staticmethod
     async def _update_pending_notify_state(

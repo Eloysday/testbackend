@@ -504,6 +504,9 @@ async def ticket_ws(
         ws, tenant_id, str(user.id), roles, client_type
     )
     try:
+        replay_messages = await TicketService.build_pending_notify_replay_messages(
+            tenant_id, user, roles
+        )
         if TicketService.can_receive_new_notify(roles):
             snapshot = await TicketService.build_unread_new_notify_snapshot(
                 tenant_id, user, roles
@@ -514,6 +517,8 @@ async def ticket_ws(
                 tenant_id, user.id
             )
             await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
+        for message in replay_messages:
+            await ticket_websocket_manager.send_to_ws(ws, tenant_id, message)
         # 心跳检测 前端设置30秒cd-pong
         while True:
             payload = await ws.receive_text()
