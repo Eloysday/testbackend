@@ -1,4 +1,5 @@
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from app.core.delivery_archive import delivery_archive_job
 from app.core.logging_config import logger
@@ -21,7 +22,7 @@ def start_scheduler():
 
     scheduler.add_job(
         TaskService.mark_overdue_tasks,
-        trigger=IntervalTrigger(minutes=60),
+        trigger=CronTrigger(minute=0, timezone="Asia/Shanghai"),
         id="task_overdue_mark",
         name="任务逾期标记任务",
         replace_existing=True,
