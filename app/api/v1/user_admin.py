@@ -119,12 +119,12 @@ async def list_users(
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
     team_leader: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
     role_code: Optional[str] = Query(None, description="根据角色查询用户"),
-    roles: Optional[str] = Query(None, description="根据角色列表查询用户，多个角色用逗号分隔，如: team_leader,group_leader"),
+    roles: Optional[List[str]] = Query(None, description="根据角色列表查询用户，支持重复传参，如: roles=collector&roles=group_leader"),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("user:list")),
 ):
     try:
-        role_list = [r.strip() for r in roles.split(",")] if roles else None
+        role_list = [role.strip() for role in roles if role and role.strip()] if roles else None
         data = await UserService.list(
             size=size,
             current=current,
@@ -135,7 +135,7 @@ async def list_users(
             team_leader=team_leader,
             roles=role_list,
         )
-        if roles is not None and current == 1 and not kw.strip() and (tenant_id is None or getattr(user, "tenant_id", None) == tenant_id):
+        if role_list is not None and current == 1 and not kw.strip() and (tenant_id is None or getattr(user, "tenant_id", None) == tenant_id):
             exists = any(item.id == user.id for item in data.items)
             if not exists:
                 data.items.insert(0, UserRead.model_validate(user))
