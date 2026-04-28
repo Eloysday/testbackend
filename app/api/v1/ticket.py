@@ -498,6 +498,7 @@ async def ticket_ws(
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
+    client_type = TicketService.normalize_client_type(client_type)
     roles = await TicketService.get_user_permissions(user)
 
     await ticket_websocket_manager.connect(
@@ -505,9 +506,9 @@ async def ticket_ws(
     )
     try:
         replay_messages = await TicketService.build_pending_notify_replay_messages(
-            tenant_id, user, roles
+            tenant_id, user, roles, client_type
         )
-        if TicketService.can_receive_new_notify(roles):
+        if TicketService.can_receive_ws_new_notify(roles, client_type):
             snapshot = await TicketService.build_unread_new_notify_snapshot(
                 tenant_id, user, roles
             )
