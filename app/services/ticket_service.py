@@ -2482,15 +2482,6 @@ class TicketService:
             },
             {
                 "$addFields": {
-                    "cat_map": {
-                        "$arrayToObject": {
-                            "$map": {
-                                "input": "$categories",
-                                "as": "c",
-                                "in": {"k": {"$toString": "$$c._id"}, "v": "$$c.name"},
-                            }
-                        }
-                    },
                     "stages": {
                         "$map": {
                             "input": "$stages",
@@ -2501,25 +2492,61 @@ class TicketService:
                                     {
                                         "category_name_main": {
                                             "$let": {
-                                                "vars": {"cid": {"$ifNull": ["$$stage.category_id_main", None]}},
-                                                "in": {
-                                                    "$cond": {
-                                                        "if": {"$eq": ["$$cid", None]},
-                                                        "then": None,
-                                                        "else": {"$getField": {"field": {"$toString": "$$cid"}, "input": "$cat_map"}},
+                                                "vars": {
+                                                    "category": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$categories",
+                                                                    "as": "c",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$c._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.category_id_main"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
                                                     }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$category.name", None]
                                                 },
                                             }
                                         },
                                         "category_name_sub": {
                                             "$let": {
-                                                "vars": {"cid": {"$ifNull": ["$$stage.category_id_sub", None]}},
-                                                "in": {
-                                                    "$cond": {
-                                                        "if": {"$eq": ["$$cid", None]},
-                                                        "then": None,
-                                                        "else": {"$getField": {"field": {"$toString": "$$cid"}, "input": "$cat_map"}},
+                                                "vars": {
+                                                    "category": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$categories",
+                                                                    "as": "c",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$c._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.category_id_sub"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
                                                     }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$category.name", None]
                                                 },
                                             }
                                         },
@@ -2571,15 +2598,6 @@ class TicketService:
             },
             {
                 "$addFields": {
-                    "prob_map": {
-                        "$arrayToObject": {
-                            "$map": {
-                                "input": "$problems",
-                                "as": "p",
-                                "in": {"k": {"$toString": "$$p._id"}, "v": "$$p"},
-                            }
-                        }
-                    },
                     "stages": {
                         "$map": {
                             "input": "$stages",
@@ -2590,45 +2608,61 @@ class TicketService:
                                     {
                                         "problem_title": {
                                             "$let": {
-                                                "vars": {"prob_id": {"$ifNull": ["$$stage.problem_id", None]}},
-                                                "in": {
-                                                    "$cond": {
-                                                        "if": {"$eq": ["$$prob_id", None]},
-                                                        "then": None,
-                                                        "else": {
-                                                            "$getField": {
-                                                                "field": "title",
-                                                                "input": {
-                                                                    "$getField": {
-                                                                        "field": {"$toString": "$$prob_id"},
-                                                                        "input": "$prob_map",
-                                                                    }
-                                                                },
-                                                            }
-                                                        },
+                                                "vars": {
+                                                    "problem": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$problems",
+                                                                    "as": "p",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$p._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.problem_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
                                                     }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$problem.title", None]
                                                 },
                                             }
                                         },
                                         "problem_error_code": {
                                             "$let": {
-                                                "vars": {"prob_id": {"$ifNull": ["$$stage.problem_id", None]}},
-                                                "in": {
-                                                    "$cond": {
-                                                        "if": {"$eq": ["$$prob_id", None]},
-                                                        "then": None,
-                                                        "else": {
-                                                            "$getField": {
-                                                                "field": "error_code",
-                                                                "input": {
-                                                                    "$getField": {
-                                                                        "field": {"$toString": "$$prob_id"},
-                                                                        "input": "$prob_map",
-                                                                    }
-                                                                },
-                                                            }
-                                                        },
+                                                "vars": {
+                                                    "problem": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$problems",
+                                                                    "as": "p",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$p._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.problem_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
                                                     }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$problem.error_code", None]
                                                 },
                                             }
                                         },
@@ -2680,15 +2714,6 @@ class TicketService:
             },
             {
                 "$addFields": {
-                    "op_map": {
-                        "$arrayToObject": {
-                            "$map": {
-                                "input": "$operators",
-                                "as": "op",
-                                "in": {"k": {"$toString": "$$op._id"}, "v": {"$ifNull": ["$$op.nickname", "$$op.email"]}},
-                            }
-                        }
-                    },
                     "stages": {
                         "$map": {
                             "input": "$stages",
@@ -2699,13 +2724,34 @@ class TicketService:
                                     {
                                         "operator_nickname": {
                                             "$let": {
-                                                "vars": {"op_id": {"$ifNull": ["$$stage.operator_id", None]}},
-                                                "in": {
-                                                    "$cond": {
-                                                        "if": {"$eq": ["$$op_id", None]},
-                                                        "then": None,
-                                                        "else": {"$getField": {"field": {"$toString": "$$op_id"}, "input": "$op_map"}},
+                                                "vars": {
+                                                    "operator": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$operators",
+                                                                    "as": "op",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$op._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.operator_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
                                                     }
+                                                },
+                                                "in": {
+                                                    "$ifNull": [
+                                                        "$$operator.nickname",
+                                                        "$$operator.email",
+                                                    ]
                                                 },
                                             }
                                         }
@@ -2716,7 +2762,15 @@ class TicketService:
                     },
                 }
             },
-            {"$project": {"reporter_info": 0, "assignee_users": 0, "categories": 0, "problems": 0, "operators": 0, "cat_map": 0, "prob_map": 0, "op_map": 0}},
+            {
+                "$project": {
+                    "reporter_info": 0,
+                    "assignee_users": 0,
+                    "categories": 0,
+                    "problems": 0,
+                    "operators": 0,
+                }
+            },
         ]
 
         results = await Ticket.aggregate(pipeline).to_list()
