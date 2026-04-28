@@ -2298,7 +2298,16 @@ class TicketService:
                     "from": User.Settings.name,
                     "let": {"reporter_id": "$reporter_id"},
                     "pipeline": [
-                        {"$match": {"$expr": {"$eq": ["$_id", "$$reporter_id"]}}},
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$eq": [
+                                        {"$toString": "$_id"},
+                                        {"$toString": "$$reporter_id"},
+                                    ]
+                                }
+                            }
+                        },
                         {"$project": {"nickname": 1, "email": 1}},
                     ],
                     "as": "reporter_info",
@@ -2318,14 +2327,33 @@ class TicketService:
             {
                 "$lookup": {
                     "from": User.Settings.name,
-                    "let": {"assignee_ids": "$stages.assignee_id"},
+                    "let": {
+                        "assignee_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": "$stages.assignee_id",
+                                        "as": "aid",
+                                        "cond": {"$ne": ["$$aid", None]},
+                                    }
+                                },
+                                "as": "aid",
+                                "in": {"$toString": "$$aid"},
+                            }
+                        }
+                    },
                     "pipeline": [
                         {
                             "$match": {
                                 "$expr": {
                                     "$and": [
                                         {"$ne": ["$_id", None]},
-                                        {"$in": ["$_id", "$$assignee_ids"]},
+                                        {
+                                            "$in": [
+                                                {"$toString": "$_id"},
+                                                "$$assignee_ids",
+                                            ]
+                                        },
                                     ]
                                 }
                             }
@@ -2356,8 +2384,12 @@ class TicketService:
                                                                     "as": "u",
                                                                     "cond": {
                                                                         "$eq": [
-                                                                            "$$u._id",
-                                                                            "$$stage.assignee_id",
+                                                                            {
+                                                                                "$toString": "$$u._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.assignee_id"
+                                                                            },
                                                                         ]
                                                                     },
                                                                 }
@@ -2385,8 +2417,12 @@ class TicketService:
                                                                     "as": "u",
                                                                     "cond": {
                                                                         "$eq": [
-                                                                            "$$u._id",
-                                                                            "$$stage.assignee_id",
+                                                                            {
+                                                                                "$toString": "$$u._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.assignee_id"
+                                                                            },
                                                                         ]
                                                                     },
                                                                 }
@@ -2408,9 +2444,37 @@ class TicketService:
             {
                 "$lookup": {
                     "from": DiagnosticCategory.Settings.name,
-                    "let": {"cat_ids": {"$filter": {"input": {"$setUnion": ["$stages.category_id_main", "$stages.category_id_sub"]}, "as": "cid", "cond": {"$ne": ["$$cid", None]}}}},
+                    "let": {
+                        "cat_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": {
+                                            "$setUnion": [
+                                                "$stages.category_id_main",
+                                                "$stages.category_id_sub",
+                                            ]
+                                        },
+                                        "as": "cid",
+                                        "cond": {"$ne": ["$$cid", None]},
+                                    }
+                                },
+                                "as": "cid",
+                                "in": {"$toString": "$$cid"},
+                            }
+                        }
+                    },
                     "pipeline": [
-                        {"$match": {"$expr": {"$in": ["$_id", "$$cat_ids"]}}},
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$in": [
+                                        {"$toString": "$_id"},
+                                        "$$cat_ids",
+                                    ]
+                                }
+                            }
+                        },
                         {"$project": {"name": 1}},
                     ],
                     "as": "categories",
@@ -2469,14 +2533,33 @@ class TicketService:
             {
                 "$lookup": {
                     "from": DiagnosticProblem.Settings.name,
-                    "let": {"prob_ids": {"$filter": {"input": "$stages.problem_id", "as": "pid", "cond": {"$ne": ["$$pid", None]}}}},
+                    "let": {
+                        "prob_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": "$stages.problem_id",
+                                        "as": "pid",
+                                        "cond": {"$ne": ["$$pid", None]},
+                                    }
+                                },
+                                "as": "pid",
+                                "in": {"$toString": "$$pid"},
+                            }
+                        }
+                    },
                     "pipeline": [
                         {
                             "$match": {
                                 "$expr": {
                                     "$and": [
                                         {"$ne": ["$_id", None]},
-                                        {"$in": ["$_id", "$$prob_ids"]},
+                                        {
+                                            "$in": [
+                                                {"$toString": "$_id"},
+                                                "$$prob_ids",
+                                            ]
+                                        },
                                     ]
                                 }
                             }
@@ -2512,7 +2595,17 @@ class TicketService:
                                                     "$cond": {
                                                         "if": {"$eq": ["$$prob_id", None]},
                                                         "then": None,
-                                                        "else": {"$getField": {"field": {"$toString": "$$prob_id"}, "input": "$prob_map"}},
+                                                        "else": {
+                                                            "$getField": {
+                                                                "field": "title",
+                                                                "input": {
+                                                                    "$getField": {
+                                                                        "field": {"$toString": "$$prob_id"},
+                                                                        "input": "$prob_map",
+                                                                    }
+                                                                },
+                                                            }
+                                                        },
                                                     }
                                                 },
                                             }
@@ -2524,7 +2617,17 @@ class TicketService:
                                                     "$cond": {
                                                         "if": {"$eq": ["$$prob_id", None]},
                                                         "then": None,
-                                                        "else": {"$getField": {"field": {"$toString": "$$prob_id"}, "input": "$prob_map"}},
+                                                        "else": {
+                                                            "$getField": {
+                                                                "field": "error_code",
+                                                                "input": {
+                                                                    "$getField": {
+                                                                        "field": {"$toString": "$$prob_id"},
+                                                                        "input": "$prob_map",
+                                                                    }
+                                                                },
+                                                            }
+                                                        },
                                                     }
                                                 },
                                             }
@@ -2539,14 +2642,33 @@ class TicketService:
             {
                 "$lookup": {
                     "from": User.Settings.name,
-                    "let": {"op_ids": {"$filter": {"input": "$stages.operator_id", "as": "oid", "cond": {"$ne": ["$$oid", None]}}}},
+                    "let": {
+                        "op_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": "$stages.operator_id",
+                                        "as": "oid",
+                                        "cond": {"$ne": ["$$oid", None]},
+                                    }
+                                },
+                                "as": "oid",
+                                "in": {"$toString": "$$oid"},
+                            }
+                        }
+                    },
                     "pipeline": [
                         {
                             "$match": {
                                 "$expr": {
                                     "$and": [
                                         {"$ne": ["$_id", None]},
-                                        {"$in": ["$_id", "$$op_ids"]},
+                                        {
+                                            "$in": [
+                                                {"$toString": "$_id"},
+                                                "$$op_ids",
+                                            ]
+                                        },
                                     ]
                                 }
                             }
