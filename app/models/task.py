@@ -11,6 +11,7 @@ class DeviceType(str, Enum):
     NON_TRANSLATION_FULL_FUNCTION = "FullFunction"
     TRANSLATION_PORTABLE = "PortableTranslation"
     TRANSLATION_FULL_FUNCTION = "FullFunctionTranslation"
+    ONLY_EGO = "OnlyEgo"
 
     @classmethod
     def __get_pydantic_json_schema__(
@@ -24,6 +25,7 @@ class DeviceType(str, Enum):
                 "FullFunction(非平动全功能版)",
                 "PortableTranslation(平动便携版)",
                 "FullFunctionTranslation(平动全功能版)",
+                "OnlyEgo(仅Ego)",
             ],
         )
         return json_schema

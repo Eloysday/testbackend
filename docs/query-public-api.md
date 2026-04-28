@@ -54,7 +54,7 @@
 | `time_range_query` | `string[]` | 否 | 时间范围 `[start, end)`，包前不包后。支持带时区的 ISO 8601 字符串，也支持 `YYYY-MM-DD`。过滤口径为：优先 `collect_at`，若 `collect_at` 为空则回退 `created_at`。例如传 `["2026-03-30", "2026-04-01"]` 表示包含 2026-03-30 和 2026-03-31 两整天；传 `["2026-03-30", "2026-03-31"]` 只包含 2026-03-30 这一天 |
 | `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选。外层数组之间是 OR，单个对象内部的 `urdf_type_query` 之间是 AND。适合表达“同时满足多个 URDF 结果”的条件 |
 | `arm_type_query` | `string[]` | 否 | 臂类型筛选。底层匹配 `data.layout`，常见值如 `single`、`dual` |
-| `gripper_query` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation` |
+| `gripper_query` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation`、`OnlyEgo` |
 | `project_query` | `string[]` | 否 | 项目筛选。传项目名称列表，服务端会先按 `project.name` 找项目，再过滤该项目下的数据 |
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
