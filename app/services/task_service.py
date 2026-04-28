@@ -929,15 +929,15 @@ class TaskService:
                 continue
             current_pass_rate = TaskService._calc_rate_percent(
                 doc.get("current_pass_data_count", 0) or 0,
-                doc.get("data_count", 0) or 0,
+                doc.get("current_data_count", 0) or 0,
             )
             current_offline_pass_rate = TaskService._calc_rate_percent(
                 doc.get("current_offline_pass_data_count", 0) or 0,
-                doc.get("data_count", 0) or 0,
+                doc.get("current_data_count", 0) or 0,
             )
             current_evaluate_pass_rate = TaskService._calc_rate_percent(
                 doc.get("current_evaluate_pass_data_count", 0) or 0,
-                doc.get("data_count", 0) or 0,
+                doc.get("current_data_count", 0) or 0,
             )
             if not TaskService._matches_range(
                 current_pass_rate, current_pass_rate_min, current_pass_rate_max
