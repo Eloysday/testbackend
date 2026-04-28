@@ -120,6 +120,10 @@ async def list_users(
     team_leader: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
     role_code: Optional[str] = Query(None, description="根据角色查询用户"),
     roles: Optional[List[str]] = Query(None, description="根据角色列表查询用户，支持重复传参，如: roles=collector&roles=group_leader"),
+    used_for_assign: bool = Query(
+        False,
+        description="是否用于分配场景筛选",
+    ),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("user:list")),
 ):
@@ -134,14 +138,9 @@ async def list_users(
             role_code=role_code,
             team_leader=team_leader,
             roles=role_list,
+            current_user=user,
+            used_for_assign=used_for_assign,
         )
-        if role_list is not None and current == 1 and not kw.strip() and (tenant_id is None or getattr(user, "tenant_id", None) == tenant_id):
-            exists = any(item.id == user.id for item in data.items)
-            if not exists:
-                data.items.insert(0, UserRead.model_validate(user))
-                data.total += 1
-                if len(data.items) > data.size:
-                    del data.items[data.size:]
         return ResponseModel.ok(data)
     except Exception as e:
         return ResponseModel.err(str(e))

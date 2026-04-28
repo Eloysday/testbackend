@@ -167,6 +167,20 @@ class TicketService:
         )
 
     @staticmethod
+    def normalize_client_type(client_type: Optional[str]) -> str:
+        return "collector" if str(client_type).lower() == "collector" else "backend"
+
+    @staticmethod
+    def can_receive_ws_new_notify(
+        permissions: set[str],
+        client_type: Optional[str] = "backend",
+    ) -> bool:
+        return (
+            TicketService.normalize_client_type(client_type) == "backend"
+            and TicketService.can_receive_new_notify(permissions)
+        )
+
+    @staticmethod
     async def get_managed_member_user_ids(
         tenant_id: PydanticObjectId,
         team_leader_email: str,
@@ -743,6 +757,36 @@ class TicketService:
         )
 
     @staticmethod
+    async def _clear_assignee_collector_pending_notify(
+        tenant_id: PydanticObjectId,
+        assignee_id: Optional[PydanticObjectId],
+        ticket: Optional[Ticket] = None,
+    ) -> None:
+        if not assignee_id:
+            return
+        await TicketService.clear_pending_notify(tenant_id, assignee_id)
+        snapshot = await TicketService.build_pending_notify_snapshot(
+            tenant_id, assignee_id
+        )
+        await ticket_websocket_manager.broadcast_to_user_collector_only(
+            tenant_id,
+            snapshot,
+            str(assignee_id),
+        )
+        if ticket is not None:
+            ticket_read = await TicketService.build_ticket_read(ticket)
+            await ticket_websocket_manager.broadcast_to_user_collector_only(
+                tenant_id,
+                {
+                    "event": "ticket_new_notify",
+                    "action": "cancel",
+                    "ticket": ticket_read.model_dump(mode="json"),
+                    "pending_count": snapshot.get("pending_count", 0),
+                },
+                str(assignee_id),
+            )
+
+    @staticmethod
     async def build_unread_new_notify_snapshot(
         tenant_id: PydanticObjectId,
         user: User,
@@ -824,6 +868,7 @@ class TicketService:
         tenant_id: PydanticObjectId,
         user: User,
         permissions: set[str],
+        client_type: Optional[str] = "backend",
     ) -> List[dict]:
         docs = await TicketService._list_pending_notify_ticket_docs(
             tenant_id, user.id
@@ -853,7 +898,7 @@ class TicketService:
             tenant_id, user.id, pending_count
         )
         unread_count = None
-        if TicketService.can_receive_new_notify(permissions):
+        if TicketService.can_receive_ws_new_notify(permissions, client_type):
             unread_count = await TicketService._count_unread_new_notify(
                 tenant_id, user, permissions
             )
@@ -990,7 +1035,9 @@ class TicketService:
             now = datetime.now(timezone.utc)
             for room_key, conn in ticket_websocket_manager.iter_connections():
                 try:
-                    if TicketService.can_receive_new_notify(conn.roles):
+                    if TicketService.can_receive_ws_new_notify(
+                        conn.roles, conn.client_type
+                    ):
                         continue
                     tenant_id = PydanticObjectId(room_key)
                     user_id = PydanticObjectId(conn.user_id)
@@ -2085,6 +2132,7 @@ class TicketService:
         data: TicketCancelRequest,
     ) -> Ticket:
         ticket = await TicketService._get_or_404(ticket_id, tenant_id)
+        assignee_id = TicketService._get_current_assignee(ticket)
         if is_admin:
             if ticket.status in TERMINAL_STATUSES:
                 raise HTTPException(
@@ -2110,6 +2158,9 @@ class TicketService:
                 "status": "cancelled",
                 "stages": ticket.stages + [log],
             }
+        )
+        await TicketService._clear_assignee_collector_pending_notify(
+            ticket.tenant_id, assignee_id, ticket
         )
         await TicketService._broadcast(ticket, "cancel")
         return ticket
@@ -2221,31 +2272,46 @@ class TicketService:
                     )
                     if should_notify_assignee:
                         permissions = await TicketService.get_user_permissions(assignee)
+                        pending_count = await TicketService._count_pending_notify(
+                            ticket.tenant_id, assignee_id
+                        )
+                        await TicketService._update_pending_notify_state(
+                            ticket.tenant_id, assignee_id, pending_count
+                        )
                         if TicketService.can_receive_new_notify(permissions):
                             unread_count = await TicketService._count_unread_new_notify(
                                 ticket.tenant_id, assignee, permissions
                             )
-                            notify_msg = {
+                            backend_notify_msg = {
                                 **message,
                                 "event": "ticket_new_notify",
                                 "unread_count": unread_count,
                             }
+                            collector_notify_msg = {
+                                **message,
+                                "event": "ticket_new_notify",
+                                "pending_count": pending_count,
+                            }
+                            await ticket_websocket_manager.broadcast_to_user_backend_only(
+                                ticket.tenant_id,
+                                backend_notify_msg,
+                                str(assignee_id),
+                            )
+                            await ticket_websocket_manager.broadcast_to_user_collector_only(
+                                ticket.tenant_id,
+                                collector_notify_msg,
+                                str(assignee_id),
+                            )
                         else:
-                            pending_count = await TicketService._count_pending_notify(
-                                ticket.tenant_id, assignee_id
-                            )
-                            await TicketService._update_pending_notify_state(
-                                ticket.tenant_id, assignee_id, pending_count
-                            )
                             notify_msg = {
                                 "event": "ticket_pending_notify",
                                 "action": action,
                                 "ticket": message["ticket"],
                                 "pending_count": pending_count,
                             }
-                        await ticket_websocket_manager.broadcast_to_user(
-                            ticket.tenant_id, notify_msg, str(assignee_id)
-                        )
+                            await ticket_websocket_manager.broadcast_to_user(
+                                ticket.tenant_id, notify_msg, str(assignee_id)
+                            )
         elif action in (
             "cancel",
             "return",

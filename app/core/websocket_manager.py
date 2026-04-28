@@ -26,6 +26,17 @@ class ConnectionManager:
     def __init__(self):
         self._rooms: dict[str, list[_Conn]] = defaultdict(list)
 
+    def _get_user_targets(
+        self,
+        room_key: str,
+        user_id: str,
+        client_type: Optional[str] = None,
+    ) -> List[_Conn]:
+        targets = [c for c in self._rooms[room_key] if c.user_id == user_id]
+        if client_type is not None:
+            targets = [c for c in targets if c.client_type == client_type]
+        return targets
+
     async def connect(
         self,
         ws: WebSocket,
@@ -91,7 +102,7 @@ class ConnectionManager:
     ):
         """仅推送给指定用户"""
         key = str(tenant_id)
-        targets = [c for c in self._rooms[key] if c.user_id == user_id]
+        targets = self._get_user_targets(key, user_id)
         await self._send(targets, message, key)
 
     async def broadcast_to_user_backend_only(
@@ -102,10 +113,17 @@ class ConnectionManager:
     ):
         """仅推送给指定用户的管理端连接，排除采集端"""
         key = str(tenant_id)
-        targets = [
-            c for c in self._rooms[key]
-            if c.user_id == user_id and c.client_type == "backend"
-        ]
+        targets = self._get_user_targets(key, user_id, "backend")
+        await self._send(targets, message, key)
+
+    async def broadcast_to_user_collector_only(
+        self,
+        tenant_id: PydanticObjectId,
+        message: dict,
+        user_id: str,
+    ):
+        key = str(tenant_id)
+        targets = self._get_user_targets(key, user_id, "collector")
         await self._send(targets, message, key)
         
     def get_tenant_user_ids_by_permissions(
