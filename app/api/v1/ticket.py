@@ -467,7 +467,7 @@ async def ticket_ws(
     token: str = Query(..., description="JWT access token"),
     client_type: str = Query("backend", description="客户端类型: backend(管理端) / collector(采集端)"),
 ):
-    logger.warning(f"WebSocket 连接请求 - token: {token[:50] if token else 'None'}...")
+    logger.warning(f"WebSocket 连接请求 - token: {token}")
     try:
         payload = pyjwt.decode(
             token,
