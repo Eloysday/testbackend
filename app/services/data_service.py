@@ -1352,78 +1352,104 @@ class DataService:
                         }
                     },
                     {"$sort": {"sort_time": 1, "created_at": 1}},
-                    {"$limit": 1},
+                    {
+                        "$group": {
+                            "_id": "$task_id",
+                            "task_id": {"$first": "$task_id"},
+                            "out_task_id": {"$first": "$out_task_id"},
+                            "sort_time": {"$first": "$sort_time"},
+                            "created_at": {"$first": "$created_at"},
+                        }
+                    },
+                    {"$sort": {"sort_time": 1, "created_at": 1}},
+                    {"$limit": 10},
                     {"$project": {"task_id": 1, "out_task_id": 1, "sort_time": 1}},
                 ]
             ).to_list()
             if not earliest_task_docs:
                 break
-            selected_task = earliest_task_docs[0]
-            selected_task_id = selected_task.get("task_id")
-            selected_out_task_id = selected_task.get("out_task_id")
-            if not selected_task_id:
-                logger.warning(
-                    "evaluate_dispatch_pull 找到待评估数据但缺少 task_id，已跳过 | "
-                    f"machine_id={machine_id}"
-                )
-                break
+            selected_any_task = False
+            for selected_task in earliest_task_docs:
+                selected_task_id = selected_task.get("task_id")
+                selected_out_task_id = selected_task.get("out_task_id")
+                if not selected_task_id:
+                    logger.warning(
+                        "evaluate_dispatch_pull 找到待评估数据但缺少 task_id，已跳过 | "
+                        f"machine_id={machine_id}"
+                    )
+                    continue
+                selected_any_task = True
 
-            candidate_docs = await Data.aggregate(
-                [
-                    {
-                        "$match": {
-                            **available_query,
-                            "task_id": selected_task_id,
-                        }
-                    },
-                    {
-                        "$addFields": {
-                            "sort_time": {"$ifNull": ["$collect_at", "$created_at"]}
-                        }
-                    },
-                    {"$sort": {"sort_time": 1, "created_at": 1}},
-                    {"$limit": target_limit},
-                    {"$project": {"_id": 1}},
+                candidate_docs = await Data.aggregate(
+                    [
+                        {
+                            "$match": {
+                                **available_query,
+                                "task_id": selected_task_id,
+                            }
+                        },
+                        {
+                            "$addFields": {
+                                "sort_time": {"$ifNull": ["$collect_at", "$created_at"]}
+                            }
+                        },
+                        {"$sort": {"sort_time": 1, "created_at": 1}},
+                        {"$limit": target_limit},
+                        {"$project": {"_id": 1}},
+                    ]
+                ).to_list()
+                candidate_ids = [
+                    item["_id"] for item in candidate_docs if item.get("_id")
                 ]
-            ).to_list()
-            candidate_ids = [item["_id"] for item in candidate_docs if item.get("_id")]
-            if not candidate_ids:
-                break
-            claim_filter = {
-                "_id": {"$in": candidate_ids},
-                **DataService._build_offline_dispatch_available_query(now),
-            }
-            await Data.find(claim_filter).update_many(
-                {
-                    "$set": {
-                        "offline_dispatch_status": "CLAIMED",
-                        "offline_dispatch_machine_id": machine_id,
-                        "offline_dispatch_claimed_at": now,
-                        "offline_dispatch_lease_expire_at": lease_expire_at,
-                        "updated_at": datetime.utcnow(),
-                    },
-                    "$inc": {"offline_dispatch_retry_count": 1},
+                if not candidate_ids:
+                    continue
+                claim_filter = {
+                    "_id": {"$in": candidate_ids},
+                    **DataService._build_offline_dispatch_available_query(now),
                 }
-            )
-
-            claimed_batch = (
-                await Data.find(
+                await Data.find(claim_filter).update_many(
                     {
-                        "_id": {"$in": candidate_ids},
-                        "offline_dispatch_machine_id": machine_id,
-                        "offline_dispatch_status": "CLAIMED",
+                        "$set": {
+                            "offline_dispatch_status": "CLAIMED",
+                            "offline_dispatch_machine_id": machine_id,
+                            "offline_dispatch_claimed_at": now,
+                            "offline_dispatch_lease_expire_at": lease_expire_at,
+                            "updated_at": datetime.utcnow(),
+                        },
+                        "$inc": {"offline_dispatch_retry_count": 1},
                     }
                 )
-                .sort([("collect_at", 1), ("created_at", 1)])
-                .to_list()
-            )
-            if claimed_batch:
-                claimed_docs.extend(claimed_batch)
+
+                claimed_batch = (
+                    await Data.find(
+                        {
+                            "_id": {"$in": candidate_ids},
+                            "offline_dispatch_machine_id": machine_id,
+                            "offline_dispatch_status": "CLAIMED",
+                        }
+                    )
+                    .sort([("collect_at", 1), ("created_at", 1)])
+                    .to_list()
+                )
+                if claimed_batch:
+                    claimed_docs.extend(claimed_batch)
+                    logger.info(
+                        "evaluate_dispatch_pull 本次选择单任务分发: "
+                        f"machine_id={machine_id} task_id={selected_task_id} "
+                        f"out_task_id={selected_out_task_id or '-'} "
+                        f"requested_limit={target_limit} claimed_count={len(claimed_batch)}"
+                    )
+                    break
                 logger.info(
-                    "evaluate_dispatch_pull 本次选择单任务分发: "
+                    "evaluate_dispatch_pull 当前任务未成功领取，继续尝试下一个任务: "
                     f"machine_id={machine_id} task_id={selected_task_id} "
-                    f"out_task_id={selected_out_task_id or '-'} "
-                    f"requested_limit={target_limit} claimed_count={len(claimed_batch)}"
+                    f"out_task_id={selected_out_task_id or '-'}"
+                )
+
+            if selected_any_task and not claimed_docs:
+                logger.info(
+                    "evaluate_dispatch_pull 本轮候选任务均未成功领取: "
+                    f"machine_id={machine_id} candidate_task_count={len(earliest_task_docs)}"
                 )
 
         items = [
