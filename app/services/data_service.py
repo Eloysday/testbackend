@@ -982,8 +982,9 @@ class DataService:
                 detail="tenant_id 不能为空，无法确定上传桶",
             )
         config = await TOSConfigService.resolve_secret_config(tenant_id)
-        if config.tos_src_bucket:
-            return config.tos_src_bucket
+        bucket = DataService._get_upload_bucket_from_config(config)
+        if bucket:
+            return bucket
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="当前组织默认上传配置缺少源桶",
