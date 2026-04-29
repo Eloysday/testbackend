@@ -199,9 +199,9 @@ curl -X GET 'http://localhost:8001/api/v1/statistics/overview?start_date=2026-04
 | `total_instant_passed_data_count` | `int` | 即时评估通过总量，统计口径为 `baseline0 = PASS` |
 | `instant_pass_rate` | `float` | 即时评估通过率，值域 `0-1`，计算公式为 `即时通过数 / 总数据量` |
 | `total_offline_passed_data_count` | `int` | 离线评估通过总量，统计口径为 `baseline1 = PASS` |
-| `offline_pass_rate` | `float` | 离线评估通过率，值域 `0-1`，计算公式为 `离线通过数 / 总数据量` |
+| `offline_pass_rate` | `float` | 离线评估通过率，值域 `0-1`，计算公式为 `离线通过数 / 已评估数`，其中 `已评估数 = 总数据量 - 未评估总量` |
 | `total_evaluate_passed_data_count` | `int` | 最终评估通过总量，统计口径为 `baseline1 = PASS` 且 `evaluate_status = PASS` |
-| `evaluate_pass_rate` | `float` | 最终评估通过率，值域 `0-1`，计算公式为 `最终通过数 / 总数据量` |
+| `evaluate_pass_rate` | `float` | 最终评估通过率，值域 `0-1`，计算公式为 `最终通过数 / 已评估数`，其中 `已评估数 = 总数据量 - 未评估总量` |
 | `total_data_duration` | `int` | 总时长，单位秒 |
 | `total_instant_passed_data_duration` | `int` | 即时评估通过数据的总时长，单位秒 |
 | `total_offline_passed_data_duration` | `int` | 离线评估通过数据的总时长，单位秒 |
@@ -211,5 +211,6 @@ curl -X GET 'http://localhost:8001/api/v1/statistics/overview?start_date=2026-04
 
 - 通过率字段都是小数，不是百分比。例如 `0.75` 表示 `75%`。
 - 时长字段单位统一为秒。
-- 如果总数据量为 `0`，三个通过率都会返回 `0.0`。
+- 如果总数据量为 `0`，即时评估通过率返回 `0.0`。
+- 如果已评估数为 `0`，离线评估通过率和最终评估通过率都会返回 `0.0`。
 - 该接口只统计当前权限和当前租户范围内可见的数据。

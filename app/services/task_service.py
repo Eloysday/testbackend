@@ -27,9 +27,8 @@ from app.schemas.task_schema import (
     TaskTinyOut,
     UploadConfigTinyRead,
 )
-from datetime import datetime, date, timedelta, timezone
+from datetime import datetime, date, time, timedelta, timezone
 from app.core.logging_config import logger
-from app.core.config import settings
 import pandas as pd
 import asyncio
 import io
@@ -327,7 +326,7 @@ class TaskService:
         if not video_id:
             return None
         if "/" in video_id:
-            cdn_base = (public_base_url or settings.tos_cdn or "").rstrip("/")
+            cdn_base = (public_base_url or "").rstrip("/")
             return f"{cdn_base}/{video_id.lstrip('/')}" if cdn_base else video_id
         return f"/videos/{video_id}"
 
@@ -517,7 +516,7 @@ class TaskService:
             config = await TOSConfigService.resolve_secret_config(task.tenant_id)
             public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            public_base_url = settings.tos_cdn
+            public_base_url = None
 
         tag_paths = []
         tag_names = []
@@ -853,13 +852,20 @@ class TaskService:
         if due_in_days is not None:
             today_shanghai = today_local_date()
             cutoff_date = today_shanghai + timedelta(days=due_in_days)
-            match_conditions["deadline"] = {"$ne": None, "$lte": cutoff_date}
+            match_conditions["deadline"] = {
+                "$ne": None,
+                "$lte": datetime.combine(cutoff_date, time.max, tzinfo=timezone.utc),
+            }
         elif deadline_start or deadline_end:
             deadline_condition: dict[str, Any] = {"$ne": None}
             if deadline_start:
-                deadline_condition["$gte"] = deadline_start
+                deadline_condition["$gte"] = datetime.combine(
+                    deadline_start, time.min, tzinfo=timezone.utc
+                )
             if deadline_end:
-                deadline_condition["$lte"] = deadline_end
+                deadline_condition["$lte"] = datetime.combine(
+                    deadline_end, time.max, tzinfo=timezone.utc
+                )
             match_conditions["deadline"] = deadline_condition
 
         match_conditions["status"] = {"$ne": "DELETE"}
@@ -967,7 +973,7 @@ class TaskService:
             config = await TOSConfigService.resolve_secret_config(tenant_id)
             public_base_url = TOSConfigService.get_public_base_url(config)
         except Exception:
-            public_base_url = settings.tos_cdn
+            public_base_url = None
         stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id,
             [doc["id"] for doc in docs],
@@ -1033,15 +1039,15 @@ class TaskService:
                 continue
             current_pass_rate = TaskService._calc_rate_percent(
                 doc.get("current_pass_data_count", 0) or 0,
-                doc.get("data_count", 0) or 0,
+                doc.get("current_data_count", 0) or 0,
             )
             current_offline_pass_rate = TaskService._calc_rate_percent(
                 doc.get("current_offline_pass_data_count", 0) or 0,
-                doc.get("data_count", 0) or 0,
+                doc.get("current_data_count", 0) or 0,
             )
             current_evaluate_pass_rate = TaskService._calc_rate_percent(
                 doc.get("current_evaluate_pass_data_count", 0) or 0,
-                doc.get("data_count", 0) or 0,
+                doc.get("current_data_count", 0) or 0,
             )
             if not TaskService._matches_range(
                 current_pass_rate, current_pass_rate_min, current_pass_rate_max

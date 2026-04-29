@@ -19,7 +19,7 @@ from fastapi import (
 from app.api.v1.auth import current_active_user
 from app.core.config import settings
 from app.core.dal import get_tenant_id_or_None
-from app.core.permissions import require_permissions
+from app.core.permissions import require_permissions, require_any_permissions
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
 from app.schemas.response import ResponseModel
@@ -66,7 +66,7 @@ async def create_self_handling(
         ticket = await TicketService.create_self_handling(
             data, reporter_id=user.id, tenant_id=user.tenant_id
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -84,7 +84,7 @@ async def create_online_help(
         ticket = await TicketService.create_online_help(
             data, reporter_id=user.id, tenant_id=user.tenant_id
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -185,15 +185,14 @@ async def today_stats(
     "/dashboard-stats",
     summary="工单系统仪表盘-总处理时长",
     response_model=ResponseModel[TicketDashboardStats],
-    dependencies=[Depends(require_permissions("ticket:backend"))],
+    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
 )
 async def dashboard_stats(
     tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
     user: User = Depends(current_active_user),
 ):
     try:
-        tid = tenant_id if user.is_superuser else user.tenant_id
-        result = await TicketService.dashboard_stats(tenant_id=tid)
+        result = await TicketService.dashboard_stats(user, tenant_id=tenant_id)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -203,7 +202,7 @@ async def dashboard_stats(
     "/top-helpers",
     summary="近一周/近一月求助人员排行Top-5",
     response_model=ResponseModel[TopHelpersResponse],
-    dependencies=[Depends(require_permissions("ticket:backend"))],
+    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
 )
 async def top_helpers(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -211,9 +210,8 @@ async def top_helpers(
     user: User = Depends(current_active_user),
 ):
     try:
-        tid = tenant_id if user.is_superuser else user.tenant_id
         days = 30 if period == "month" else 7
-        result = await TicketService.top_helpers(tenant_id=tid, days=days)
+        result = await TicketService.top_helpers(user, tenant_id=tenant_id, days=days)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -223,7 +221,7 @@ async def top_helpers(
     "/category-distribution",
     summary="问题类型占比统计",
     response_model=ResponseModel[CategoryDistributionResponse],
-    dependencies=[Depends(require_permissions("ticket:backend"))],
+    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
 )
 async def category_distribution(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -231,9 +229,10 @@ async def category_distribution(
     user: User = Depends(current_active_user),
 ):
     try:
-        tid = tenant_id if user.is_superuser else user.tenant_id
         days = 30 if period == "month" else 7
-        result = await TicketService.category_distribution(tenant_id=tid, days=days)
+        result = await TicketService.category_distribution(
+            user, tenant_id=tenant_id, days=days
+        )
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -243,7 +242,7 @@ async def category_distribution(
     "/trend",
     summary="工单趋势分析",
     response_model=ResponseModel[TicketTrendResponse],
-    dependencies=[Depends(require_permissions("ticket:backend"))],
+    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
 )
 async def ticket_trend(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -251,9 +250,8 @@ async def ticket_trend(
     user: User = Depends(current_active_user),
 ):
     try:
-        tid = tenant_id if user.is_superuser else user.tenant_id
         days = 30 if period == "month" else 7
-        result = await TicketService.ticket_trend(tenant_id=tid, days=days)
+        result = await TicketService.ticket_trend(user, tenant_id=tenant_id, days=days)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -291,7 +289,7 @@ async def self_resolve(
         ticket = await TicketService.self_resolve(
             ticket_id, user.id, user.tenant_id, data
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -308,7 +306,7 @@ async def escalate(
 ):
     try:
         ticket = await TicketService.escalate(ticket_id, user.id, user.tenant_id, data)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -326,7 +324,7 @@ async def assign_ticket(
 ):
     try:
         ticket = await TicketService.assign(ticket_id, user.id, user.tenant_id, data)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -343,7 +341,7 @@ async def accept_ticket(
 ):
     try:
         ticket = await TicketService.accept(ticket_id, user.id, user.tenant_id)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -362,7 +360,7 @@ async def verify_code(
         ticket = await TicketService.verify_code(
             ticket_id, user.id, user.tenant_id, data.processing_code
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -379,7 +377,7 @@ async def complete_ticket(
 ):
     try:
         ticket = await TicketService.complete(ticket_id, user.id, user.tenant_id, data)
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -398,7 +396,7 @@ async def return_ticket(
         ticket = await TicketService.return_ticket(
             ticket_id, user.id, user.tenant_id, data
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -423,7 +421,7 @@ async def cancel_ticket(
         data or TicketCancelRequest(),
     )
     await TicketService.clear_unread_new_notify(tenant_id, user.id)
-    return ResponseModel.ok(TicketRead.model_validate(ticket))
+    return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
 
 
 @router.post(
@@ -440,7 +438,7 @@ async def add_remark(
         ticket = await TicketService.add_remark(
             ticket_id, user.id, user.tenant_id, data
         )
-        return ResponseModel.ok(TicketRead.model_validate(ticket))
+        return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -467,7 +465,9 @@ async def ticket_ws(
     ws: WebSocket,
     tenant_id: Optional[PydanticObjectId] = None,
     token: str = Query(..., description="JWT access token"),
+    client_type: str = Query("backend", description="客户端类型: backend(管理端) / collector(采集端)"),
 ):
+    logger.warning(f"WebSocket 连接请求 - token: {token}")
     try:
         payload = pyjwt.decode(
             token,
@@ -499,11 +499,17 @@ async def ticket_ws(
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
+    client_type = TicketService.normalize_client_type(client_type)
     roles = await TicketService.get_user_permissions(user)
 
-    await ticket_websocket_manager.connect(ws, tenant_id, str(user.id), roles)
+    await ticket_websocket_manager.connect(
+        ws, tenant_id, str(user.id), roles, client_type
+    )
     try:
-        if TicketService.can_receive_new_notify(roles):
+        replay_messages = await TicketService.build_pending_notify_replay_messages(
+            tenant_id, user, roles, client_type
+        )
+        if TicketService.can_receive_ws_new_notify(roles, client_type):
             snapshot = await TicketService.build_unread_new_notify_snapshot(
                 tenant_id, user, roles
             )
@@ -513,6 +519,8 @@ async def ticket_ws(
                 tenant_id, user.id
             )
             await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
+        for message in replay_messages:
+            await ticket_websocket_manager.send_to_ws(ws, tenant_id, message)
         # 心跳检测 前端设置30秒cd-pong
         while True:
             payload = await ws.receive_text()

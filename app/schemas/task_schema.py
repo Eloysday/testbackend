@@ -116,6 +116,9 @@ class TaskRead(BaseModel):
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
     )
+    current_unevaluated_data_count: int = Field(
+        default=0, description="未评估的数据条数（baseline1为空）", example="200"
+    )
     current_data_duration: int = Field(
         default=0, description="已采集的数据时长(秒)", example="1000"
     )
@@ -242,6 +245,9 @@ class TaskTinyOut(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     current_pass_data_count: int = Field(
         ..., description="即时评估通过的数据条数", example="1000"
+    )
+    current_unevaluated_data_count: int = Field(
+        default=0, description="未评估的数据条数（baseline1为空）", example="200"
     )
     current_offline_pass_data_count: int = Field(
         default=0, description="离线评估通过的数据条数", example="1000"

@@ -43,3 +43,24 @@ def require_permissions(*required_perms: str):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
 
     return perm_dependency
+
+
+def require_any_permissions(*required_perms: str):
+    """任意一个权限通过即可"""
+    async def perm_dependency(user: User = Depends(current_active_user)):
+        if user.is_superuser:
+            return user
+        # 查询所有角色的权限
+        permissions = set()
+        for role_code in user.roles:
+            role = await Role.find_one(Role.code == role_code)
+            if role:
+                permissions.update(role.permissions)
+        for rp in required_perms:
+            if rp in permissions:
+                return user
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
+
+    return perm_dependency
+
+

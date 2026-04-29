@@ -33,7 +33,6 @@ from app.services.task_service import TaskService
 from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
 from app.models.public_query_export_record import PublicQueryExportRecord
-from app.models.task_dispatch_binding import TaskDispatchBinding
 from datetime import datetime, date, timezone, timedelta
 from app.core.config import settings
 from app.core.logging_config import logger
@@ -49,7 +48,7 @@ from pymongo.errors import DuplicateKeyError
 
 
 class DataService:
-    OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT = 500
+    OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT = 100
     OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS = 2
     OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS = 6
     OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT = 3
@@ -99,8 +98,12 @@ class DataService:
         if len(parts) < 2:
             return None
         session_date = parts[1].strip()
-        if re.fullmatch(r"\d{8}", session_date):
+        exact_match = re.fullmatch(r"\d{8}", session_date)
+        if exact_match:
             return session_date
+        prefix_match = re.match(r"(\d{8})($|[_-])", session_date)
+        if prefix_match:
+            return prefix_match.group(1)
         return None
 
     @staticmethod
@@ -331,7 +334,10 @@ class DataService:
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
-        query: Dict[str, Any] = {"status": {"$ne": "DELETE"}}
+        query: Dict[str, Any] = {
+            "status": {"$ne": "DELETE"},
+            "task_usage_type": {"$ne": "TEST"},
+        }
         if tenant_id:
             query["tenant_id"] = tenant_id
 
@@ -970,32 +976,28 @@ class DataService:
 
     @staticmethod
     async def _resolve_tos_bucket(tenant_id: Optional[PydanticObjectId]) -> str:
-        if tenant_id:
-            try:
-                config = await TOSConfigService.resolve_secret_config(tenant_id)
-                if config.tos_src_bucket:
-                    return config.tos_src_bucket
-            except Exception as exc:
-                logger.warning(f"Resolve tos bucket failed: {exc}")
-        return settings.tos_src_bucket
+        if not tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="tenant_id 不能为空，无法确定上传桶",
+            )
+        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        if config.tos_src_bucket:
+            return config.tos_src_bucket
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="当前组织默认上传配置缺少源桶",
+        )
 
     @staticmethod
     async def create_data(data: DataCreate, email: str) -> DataRead:
         d = data.model_dump(exclude_none=True)
-        d["baseline0"] = DataService.check_evaluate_status(d["arms"])
+        if "baseline0" not in d:
+            d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
-        if not d["session_path"].startswith("all_raw_data"):
-            pattern = r"multi_session_(\d{8})"
-            match = re.search(pattern, d["session_path"])
-            if match:
-                datestr = match.group(1)
-                d["session_path"] = "all_raw_data/" + datestr + "/" + d["session_path"]
-            else:
-                logger.error(
-                    f"Date not found in the expected format. {d['session_path']}"
-                )
+        session_path = d["session_path"]
         if "collect_at" not in d:
-            dt_utc, _ = DataService._parse_datetime_from_path(d["session_path"])
+            dt_utc, _ = DataService._parse_datetime_from_path(session_path)
             if dt_utc:
                 d["collect_at"] = dt_utc
 
@@ -1020,6 +1022,18 @@ class DataService:
         d = await DataService._fill_computer_sn_from_workstation(d)
         if "tos_bucket" not in d:
             d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
+        existing = await Data.find_one(
+            Data.tenant_id == d["tenant_id"], Data.session_path == session_path
+        )
+        if existing:
+            for key, value in d.items():
+                setattr(existing, key, value)
+            await existing.save()
+            logger.info(
+                "create_data idempotent upsert merged into existing, "
+                f"tenant_id={d['tenant_id']} session_path={session_path}"
+            )
+            return DataRead.model_validate(existing)
         datadoc = Data(**d)
         try:
             await datadoc.insert()
@@ -1027,13 +1041,16 @@ class DataService:
         except DuplicateKeyError:
             existing = await Data.find_one(
                 Data.tenant_id == d["tenant_id"],
-                Data.session_path == d["session_path"],
+                Data.session_path == session_path,
                 Data.status == "NORMAL",
             )
             if existing:
+                for key, value in d.items():
+                    setattr(existing, key, value)
+                await existing.save()
                 logger.warning(
-                    f"create_data duplicate session_path detected, "
-                    f"tenant_id={d['tenant_id']} session_path={d['session_path']}"
+                    "create_data duplicate session_path detected, merged into existing, "
+                    f"tenant_id={d['tenant_id']} session_path={session_path}"
                 )
                 return DataRead.model_validate(existing)
             raise
@@ -1408,7 +1425,6 @@ class DataService:
     def _build_offline_dispatch_available_query(now: datetime) -> Dict[str, Any]:
         return {
             "status": {"$ne": "DELETE"},
-            "session_path": {"$regex": r"^all_raw_data/"},
             "upload_tos": True,
             "$and": [
                 {
@@ -1435,7 +1451,6 @@ class DataService:
                     ]
                 },
             ],
-            "created_at": {"$gte": datetime(2026, 3, 20, 0, 0, 0, tzinfo=timezone.utc)},
             "$or": [
                 {"baseline1": {"$exists": False}},
                 {"baseline1": None},
@@ -1458,8 +1473,6 @@ class DataService:
         )
         claimed_docs: list[Data] = []
         lease_expire_at: Optional[datetime] = None
-        binding_lease_expire_at: Optional[datetime] = None
-        claimed_task_ids: set[PydanticObjectId] = set()
         selected_session_date: Optional[str] = None
 
         logger.info(
@@ -1476,9 +1489,6 @@ class DataService:
             lease_expire_at = now + timedelta(
                 hours=DataService.OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS
             )
-            binding_lease_expire_at = now + timedelta(
-                hours=DataService.OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS
-            )
             available_query = DataService._build_offline_dispatch_available_query(now)
             selected_candidates: list[Data] = []
             scan_offset = 0
@@ -1493,32 +1503,26 @@ class DataService:
                 if not candidates:
                     break
 
-                affinity_candidates = (
-                    await DataService._select_candidates_with_task_affinity(
-                        machine_id=machine_id,
-                        candidates=candidates,
-                        limit=remaining - len(selected_candidates),
-                        now=now,
+                seen_ids = {item.id for item in selected_candidates}
+                for item in candidates:
+                    item_session_date = DataService._extract_session_path_date(
+                        item.session_path
                     )
-                )
-                if affinity_candidates:
-                    seen_ids = {item.id for item in selected_candidates}
-                    for item in affinity_candidates:
-                        item_session_date = DataService._extract_session_path_date(
-                            item.session_path
-                        )
-                        if item_session_date is None:
-                            continue
-                        if selected_session_date is None:
-                            selected_session_date = item_session_date
-                        if item_session_date != selected_session_date:
-                            continue
-                        if item.id in seen_ids:
-                            continue
-                        selected_candidates.append(item)
-                        seen_ids.add(item.id)
-                        if len(selected_candidates) >= remaining:
-                            break
+                    if item_session_date is None:
+                        continue
+                    if selected_session_date is None:
+                        selected_session_date = item_session_date
+                    if item_session_date != selected_session_date:
+                        continue
+                    if item.id in seen_ids:
+                        continue
+                    selected_candidates.append(item)
+                    seen_ids.add(item.id)
+                    if len(selected_candidates) >= remaining:
+                        break
+
+                if len(selected_candidates) >= remaining:
+                    break
 
                 if (
                     len(candidates)
@@ -1553,7 +1557,7 @@ class DataService:
                     {
                         "_id": {"$in": candidate_ids},
                         "offline_dispatch_machine_id": machine_id,
-                        "offline_dispatch_claimed_at": now,
+                        "offline_dispatch_status": "CLAIMED",
                     }
                 )
                 .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])
@@ -1561,22 +1565,9 @@ class DataService:
             )
             if claimed_batch:
                 claimed_docs.extend(claimed_batch)
-                claimed_task_ids.update(
-                    item.task_id
-                    for item in claimed_batch
-                    if getattr(item, "task_id", None)
-                )
 
             if len(selected_candidates) < remaining:
                 break
-
-        if claimed_task_ids and binding_lease_expire_at:
-            await DataService._refresh_task_dispatch_bindings(
-                task_ids=list(claimed_task_ids),
-                machine_id=machine_id,
-                lease_expire_at=binding_lease_expire_at,
-                claimed_docs=claimed_docs,
-            )
 
         items = [
             {
@@ -1618,93 +1609,6 @@ class DataService:
             "count": len(items),
             "lease_expire_at": lease_expire_at if items else None,
         }
-
-    @staticmethod
-    async def _select_candidates_with_task_affinity(
-        machine_id: str,
-        candidates: list[Data],
-        limit: int,
-        now: datetime,
-    ) -> list[Data]:
-        if not candidates or limit <= 0:
-            return []
-
-        task_ids = list(
-            {
-                item.task_id
-                for item in candidates
-                if getattr(item, "task_id", None) is not None
-            }
-        )
-        active_bindings = {}
-        if task_ids:
-            bindings = await TaskDispatchBinding.find(
-                {
-                    "task_id": {"$in": task_ids},
-                    "lease_expire_at": {"$gt": now},
-                }
-            ).to_list()
-            active_bindings = {binding.task_id: binding for binding in bindings}
-
-        preferred: list[Data] = []
-        fallback: list[Data] = []
-        for item in candidates:
-            task_id = getattr(item, "task_id", None)
-            if not task_id:
-                fallback.append(item)
-                continue
-
-            binding = active_bindings.get(task_id)
-            if not binding:
-                fallback.append(item)
-                continue
-
-            if binding.machine_id == machine_id:
-                preferred.append(item)
-
-        selected: list[Data] = []
-        seen_ids: set[PydanticObjectId] = set()
-        for bucket in (preferred, fallback):
-            for item in bucket:
-                if item.id in seen_ids:
-                    continue
-                selected.append(item)
-                seen_ids.add(item.id)
-                if len(selected) >= limit:
-                    return selected
-        return selected
-
-    @staticmethod
-    async def _refresh_task_dispatch_bindings(
-        task_ids: list[PydanticObjectId],
-        machine_id: str,
-        lease_expire_at: datetime,
-        claimed_docs: list[Data],
-    ) -> None:
-        task_tenant_map = {}
-        for item in claimed_docs:
-            task_id = getattr(item, "task_id", None)
-            if task_id and task_id not in task_tenant_map:
-                task_tenant_map[task_id] = getattr(item, "tenant_id", None)
-
-        for task_id in task_ids:
-            binding_data = {
-                "machine_id": machine_id,
-                "lease_expire_at": lease_expire_at,
-                "updated_at": datetime.now(timezone.utc),
-                "tenant_id": task_tenant_map.get(task_id),
-            }
-            await TaskDispatchBinding.get_motor_collection().update_one(
-                {"task_id": task_id},
-                {
-                    "$set": binding_data,
-                    "$setOnInsert": {
-                        "task_id": task_id,
-                        "created_at": datetime.now(timezone.utc),
-                    },
-                },
-                upsert=True,
-            )
 
     @staticmethod
     async def query_public_data(

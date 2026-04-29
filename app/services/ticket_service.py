@@ -167,6 +167,20 @@ class TicketService:
         )
 
     @staticmethod
+    def normalize_client_type(client_type: Optional[str]) -> str:
+        return "collector" if str(client_type).lower() == "collector" else "backend"
+
+    @staticmethod
+    def can_receive_ws_new_notify(
+        permissions: set[str],
+        client_type: Optional[str] = "backend",
+    ) -> bool:
+        return (
+            TicketService.normalize_client_type(client_type) == "backend"
+            and TicketService.can_receive_new_notify(permissions)
+        )
+
+    @staticmethod
     async def get_managed_member_user_ids(
         tenant_id: PydanticObjectId,
         team_leader_email: str,
@@ -234,6 +248,22 @@ class TicketService:
         return {"$or": scope_filters}
 
     @staticmethod
+    def build_managed_stats_reporter_filter(
+        current_user_id: PydanticObjectId,
+        managed_user_ids: List[PydanticObjectId],
+    ) -> Optional[dict]:
+        """构建统计接口的数据范围过滤条件"""
+        all_user_ids = [current_user_id] + managed_user_ids
+        scope_filters: List[dict] = [
+            {"reporter_id": {"$in": all_user_ids}},
+            {
+                "stages.assignee_id": {"$in": all_user_ids},
+                "$expr": {"$in": [TicketService._current_assignee_expr(), all_user_ids]},
+            },
+        ]
+        return {"$or": scope_filters}
+
+    @staticmethod
     def _ticket_matches_current_user_scope(
         ticket: Ticket,
         user_id: PydanticObjectId,
@@ -274,44 +304,46 @@ class TicketService:
             ticket, managed_user_ids
         )
 
-    @staticmethod
-    async def _validate_managed_scope_assignment(
-        ticket: Ticket,
-        operator: User,
-        permissions: set[str],
-        assignee_email: str,
-    ) -> None:
-        if operator.is_superuser or TicketService.has_backend_permission(permissions):
-            return
-        if not TicketService.has_managed_scope_permission(permissions):
-            return
+    # @staticmethod
+    # async def _validate_managed_scope_assignment(
+    #     ticket: Ticket,
+    #     operator: User,
+    #     permissions: set[str],
+    #     assignee_email: str,
+    # ) -> None:
+    #     if operator.is_superuser or TicketService.has_backend_permission(permissions):
+    #         return
+    #     if not TicketService.has_managed_scope_permission(permissions):
+    #         return
 
-        managed_user_ids = await TicketService.get_managed_member_user_ids(
-            ticket.tenant_id, operator.email
-        )
-        in_allowed_ticket_scope = ticket.reporter_id == operator.id or (
-            TicketService._ticket_matches_managed_member_scope(
-                ticket, managed_user_ids
-            )
-        )
-        if not in_allowed_ticket_scope:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="仅可分配本人管理范围内的工单",
-            )
+    #     managed_user_ids = await TicketService.get_managed_member_user_ids(
+    #         ticket.tenant_id, operator.email
+    #     )
+    #     in_allowed_ticket_scope = ticket.reporter_id == operator.id or (
+    #         TicketService._ticket_matches_managed_member_scope(
+    #             ticket, managed_user_ids
+    #         )
+    #     )
+    #     if not in_allowed_ticket_scope:
+    #         raise HTTPException(
+    #             status_code=status.HTTP_403_FORBIDDEN,
+    #             detail="仅可分配本人管理范围内的工单",
+    #         )
 
-        managed_team = await Team.find_one(
-            {
-                "tenant_id": ticket.tenant_id,
-                "team_leader_email": operator.email,
-                "group_leader_email": assignee_email,
-            }
-        )
-        if not managed_team:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="仅可分配给本人管理小组的组长",
-            )
+    #     managed_team = await Team.find_one(
+    #         {
+    #             "tenant_id": ticket.tenant_id,
+    #             "team_leader_email": operator.email,
+    #             "group_leader_email": assignee_email,
+    #         }
+    #     )
+    #     if not managed_team:
+    #         raise HTTPException(
+    #             status_code=status.HTTP_403_FORBIDDEN,
+    #             detail="仅可分配给本人管理小组的组长",
+    #         )
+
+
     # ── 创建 ──
 
     @staticmethod
@@ -674,6 +706,11 @@ class TicketService:
         return items
 
     @staticmethod
+    async def build_ticket_read(ticket: Ticket) -> TicketRead:
+        items = await TicketService._build_ticket_reads([ticket])
+        return items[0]
+
+    @staticmethod
     async def _set_notify_state(
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
@@ -685,10 +722,15 @@ class TicketService:
         )
         payload = {**changes, "updated_at": now}
         if not state:
+            create_payload = dict(payload)
+            if "last_read_at" not in create_payload:
+                create_payload["last_read_at"] = datetime.fromtimestamp(
+                    0, timezone.utc
+                )
             await TicketNotifyState(
                 tenant_id=tenant_id,
                 user_id=user_id,
-                **({"last_read_at": now} | payload),
+                **create_payload,
             ).insert()
             return
         await state.set(payload)
@@ -713,6 +755,36 @@ class TicketService:
             pending_notify_last_sent=None,
             pending_notify_count=0,
         )
+
+    @staticmethod
+    async def _clear_assignee_collector_pending_notify(
+        tenant_id: PydanticObjectId,
+        assignee_id: Optional[PydanticObjectId],
+        ticket: Optional[Ticket] = None,
+    ) -> None:
+        if not assignee_id:
+            return
+        await TicketService.clear_pending_notify(tenant_id, assignee_id)
+        snapshot = await TicketService.build_pending_notify_snapshot(
+            tenant_id, assignee_id
+        )
+        await ticket_websocket_manager.broadcast_to_user_collector_only(
+            tenant_id,
+            snapshot,
+            str(assignee_id),
+        )
+        if ticket is not None:
+            ticket_read = await TicketService.build_ticket_read(ticket)
+            await ticket_websocket_manager.broadcast_to_user_collector_only(
+                tenant_id,
+                {
+                    "event": "ticket_new_notify",
+                    "action": "cancel",
+                    "ticket": ticket_read.model_dump(mode="json"),
+                    "pending_count": snapshot.get("pending_count", 0),
+                },
+                str(assignee_id),
+            )
 
     @staticmethod
     async def build_unread_new_notify_snapshot(
@@ -792,6 +864,59 @@ class TicketService:
         }
 
     @staticmethod
+    async def build_pending_notify_replay_messages(
+        tenant_id: PydanticObjectId,
+        user: User,
+        permissions: set[str],
+        client_type: Optional[str] = "backend",
+    ) -> List[dict]:
+        docs = await TicketService._list_pending_notify_ticket_docs(
+            tenant_id, user.id
+        )
+        state = await TicketNotifyState.find_one(
+            {"tenant_id": tenant_id, "user_id": user.id}
+        )
+        if not docs:
+            if state and state.pending_notify_count != 0:
+                await TicketService.clear_pending_notify(tenant_id, user.id)
+            return []
+
+        latest_assigned_at = TicketService._latest_assignment_operated_at(
+            docs, user.id
+        )
+        if (
+            state
+            and state.pending_notify_count == 0
+            and latest_assigned_at
+            and TicketService._ensure_aware_utc(state.updated_at) >= latest_assigned_at
+        ):
+            return []
+
+        items = await TicketService._build_ticket_reads(docs)
+        pending_count = len(items)
+        await TicketService._update_pending_notify_state(
+            tenant_id, user.id, pending_count
+        )
+        unread_count = None
+        if TicketService.can_receive_ws_new_notify(permissions, client_type):
+            unread_count = await TicketService._count_unread_new_notify(
+                tenant_id, user, permissions
+            )
+
+        messages: List[dict] = []
+        for item in items:
+            payload = {
+                "event": "ticket_new_notify",
+                "action": "assign",
+                "ticket": item.model_dump(mode="json"),
+                "pending_count": pending_count,
+            }
+            if unread_count is not None:
+                payload["unread_count"] = unread_count
+            messages.append(payload)
+        return messages
+
+    @staticmethod
     async def _list_unread_new_notify_tickets(
         tenant_id: PydanticObjectId,
         user: User,
@@ -813,16 +938,9 @@ class TicketService:
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
     ) -> List[TicketRead]:
-        docs = await Ticket.find(
-            {
-                "tenant_id": tenant_id,
-                "status": "assigned",
-                "stages.assignee_id": user_id,
-                "$expr": {
-                    "$eq": [TicketService._current_assignee_expr(), user_id]
-                },
-            }
-        ).sort([("created_at", -1)]).to_list()
+        docs = await TicketService._list_pending_notify_ticket_docs(
+            tenant_id, user_id
+        )
         return await TicketService._build_ticket_reads(docs)
 
     @staticmethod
@@ -847,15 +965,52 @@ class TicketService:
         user_id: PydanticObjectId,
     ) -> int:
         return await Ticket.find(
-            {
-                "tenant_id": tenant_id,
-                "status": "assigned",
-                "stages.assignee_id": user_id,
-                "$expr": {
-                    "$eq": [TicketService._current_assignee_expr(), user_id]
-                },
-            }
+            TicketService._pending_notify_filter(tenant_id, user_id)
         ).count()
+
+    @staticmethod
+    def _pending_notify_filter(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ) -> dict:
+        return {
+            "tenant_id": tenant_id,
+            "status": "assigned",
+            "stages.assignee_id": user_id,
+            "$expr": {
+                "$eq": [TicketService._current_assignee_expr(), user_id]
+            },
+        }
+
+    @staticmethod
+    async def _list_pending_notify_ticket_docs(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+    ) -> List[Ticket]:
+        return await Ticket.find(
+            TicketService._pending_notify_filter(tenant_id, user_id)
+        ).sort([("created_at", -1)]).to_list()
+
+    @staticmethod
+    def _latest_assignment_operated_at(
+        tickets: List[Ticket],
+        user_id: PydanticObjectId,
+    ) -> Optional[datetime]:
+        latest: Optional[datetime] = None
+        for ticket in tickets:
+            for log in ticket.stages:
+                if log.to_status != "assigned" or log.assignee_id != user_id:
+                    continue
+                operated_at = TicketService._ensure_aware_utc(log.operated_at)
+                if latest is None or operated_at > latest:
+                    latest = operated_at
+        return latest
+
+    @staticmethod
+    def _ensure_aware_utc(value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
     @staticmethod
     async def _update_pending_notify_state(
@@ -880,7 +1035,9 @@ class TicketService:
             now = datetime.now(timezone.utc)
             for room_key, conn in ticket_websocket_manager.iter_connections():
                 try:
-                    if TicketService.can_receive_new_notify(conn.roles):
+                    if TicketService.can_receive_ws_new_notify(
+                        conn.roles, conn.client_type
+                    ):
                         continue
                     tenant_id = PydanticObjectId(room_key)
                     user_id = PydanticObjectId(conn.user_id)
@@ -1167,9 +1324,14 @@ class TicketService:
 
     @staticmethod
     async def dashboard_stats(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketDashboardStats:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_utc = datetime.utcnow()
         now_local = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
@@ -1178,9 +1340,14 @@ class TicketService:
             tzinfo=None
         )
 
-        base_filt: dict = {"ticket_type": {"$ne": "self_handling"}}
-        if tenant_id:
-            base_filt["tenant_id"] = tenant_id
+        base_filt: dict = {"ticket_type": {"$ne": "self_handling"}, "tenant_id": tid}
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            base_filt.update(reporter_filter)
         grouped_stats = {
             "_id": None,
             "total": {"$sum": 1},
@@ -1291,11 +1458,16 @@ class TicketService:
 
     @staticmethod
     async def top_helpers(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         days: int = 7,
         top_n: int = 5,
         tz_name: str = "Asia/Shanghai",
     ) -> TopHelpersResponse:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
         start_local = (now_local - timedelta(days=days - 1)).replace(
@@ -1306,9 +1478,15 @@ class TicketService:
         filt: dict = {
             "status": {"$in": list(TERMINAL_STATUSES)},
             "created_at": {"$gte": start_utc},
+            "tenant_id": tid,
         }
-        if tenant_id:
-            filt["tenant_id"] = tenant_id
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            filt.update(reporter_filter)
         pipeline = [
             {"$match": filt},
             {
@@ -1385,10 +1563,15 @@ class TicketService:
 
     @staticmethod
     async def category_distribution(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         days: int = 7,
         tz_name: str = "Asia/Shanghai",
     ) -> CategoryDistributionResponse:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
         start_local = (now_local - timedelta(days=days - 1)).replace(
@@ -1399,9 +1582,15 @@ class TicketService:
         filt: dict = {
             "status": {"$in": list(TERMINAL_STATUSES)},
             "created_at": {"$gte": start_utc},
+            "tenant_id": tid,
         }
-        if tenant_id:
-            filt["tenant_id"] = tenant_id
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            filt.update(reporter_filter)
         pipeline = [
             {"$match": filt},
             {
@@ -1503,10 +1692,15 @@ class TicketService:
 
     @staticmethod
     async def ticket_trend(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
         days: int = 7,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketTrendResponse:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        permissions = await TicketService.get_user_permissions(user)
+        can_view_all = TicketService.has_backend_permission(permissions)
+
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
         start_local = (now_local - timedelta(days=days - 1)).replace(
@@ -1514,9 +1708,9 @@ class TicketService:
         )
         start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        # 统计范围对齐 dashboard：排除自行处理，且包含创建、完成或取消在时间范围内的工单
         filt: dict = {
             "ticket_type": {"$ne": "self_handling"},
+            "tenant_id": tid,
             "$or": [
                 {"created_at": {"$gte": start_utc}},
                 {"completed_at": {"$gte": start_utc}},
@@ -1532,8 +1726,13 @@ class TicketService:
                 },
             ],
         }
-        if tenant_id:
-            filt["tenant_id"] = tenant_id
+
+        if not can_view_all:
+            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            reporter_filter = TicketService.build_managed_stats_reporter_filter(
+                user.id, managed_user_ids
+            )
+            filt.update(reporter_filter)
 
         date_keys = []
         for i in range(days):
@@ -1767,10 +1966,10 @@ class TicketService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="无权分配该工单",
             )
-        operator_permissions = await TicketService.get_user_permissions(operator)
-        await TicketService._validate_managed_scope_assignment(
-            ticket, operator, operator_permissions, data.assignee_email
-        )
+        # operator_permissions = await TicketService.get_user_permissions(operator)
+        # await TicketService._validate_managed_scope_assignment(
+        #     ticket, operator, operator_permissions, data.assignee_email
+        # )
 
         assignee = await User.find_one(
             {"email": data.assignee_email, "tenant_id": tenant_id}
@@ -1781,15 +1980,17 @@ class TicketService:
                 detail="被分配人邮箱未找到",
             )
         code = _generate_processing_code()
+        from_status = ticket.status
         log = _make_log(
             "status_change",
             operator_id,
-            from_status=ticket.status,
+            from_status=from_status,
             to_status="assigned",
             remark=data.remark,
             assignee_id=assignee.id,
             processing_code=code,
         )
+        # 标记退回后再分配，便于通知判断
         await ticket.set(
             {
                 "status": "assigned",
@@ -1931,6 +2132,7 @@ class TicketService:
         data: TicketCancelRequest,
     ) -> Ticket:
         ticket = await TicketService._get_or_404(ticket_id, tenant_id)
+        assignee_id = TicketService._get_current_assignee(ticket)
         if is_admin:
             if ticket.status in TERMINAL_STATUSES:
                 raise HTTPException(
@@ -1956,6 +2158,9 @@ class TicketService:
                 "status": "cancelled",
                 "stages": ticket.stages + [log],
             }
+        )
+        await TicketService._clear_assignee_collector_pending_notify(
+            ticket.tenant_id, assignee_id, ticket
         )
         await TicketService._broadcast(ticket, "cancel")
         return ticket
@@ -2013,10 +2218,11 @@ class TicketService:
 
     @staticmethod
     async def _broadcast(ticket: Ticket, action: str):
+        ticket_read = await TicketService.build_ticket_read(ticket)
         message = {
             "event": "ticket_updated",
             "action": action,
-            "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+            "ticket": ticket_read.model_dump(mode="json"),
         }
         if action in ("create_online_help", "escalate", "cancel", "return"):
             await TicketService._broadcast_scoped_related(
@@ -2043,7 +2249,7 @@ class TicketService:
                 unread_count = await TicketService._count_unread_new_notify(
                     ticket.tenant_id, user, permissions
                 )
-                await ticket_websocket_manager.broadcast_to_user(
+                await ticket_websocket_manager.broadcast_to_user_backend_only(
                     ticket.tenant_id,
                     {**notify_msg, "unread_count": unread_count},
                     str(user.id),
@@ -2057,23 +2263,55 @@ class TicketService:
             if assignee_id:
                 assignee = await User.get(assignee_id)
                 if assignee and assignee.is_active:
-                    permissions = await TicketService.get_user_permissions(assignee)
-                    if not TicketService.can_receive_new_notify(permissions):
+                    # 退回后再分配时，标记退回状态-发送通知给被分配人
+                    stages = ticket.stages
+                    last_stage = stages[-1] if stages else None
+                    should_notify_assignee = (
+                        getattr(last_stage, "from_status", None)
+                        in {"pending", "returned"}
+                    )
+                    if should_notify_assignee:
+                        permissions = await TicketService.get_user_permissions(assignee)
                         pending_count = await TicketService._count_pending_notify(
                             ticket.tenant_id, assignee_id
                         )
                         await TicketService._update_pending_notify_state(
                             ticket.tenant_id, assignee_id, pending_count
                         )
-                        pending_msg = {
-                            "event": "ticket_pending_notify",
-                            "action": action,
-                            "ticket": message["ticket"],
-                            "pending_count": pending_count,
-                        }
-                        await ticket_websocket_manager.broadcast_to_user(
-                            ticket.tenant_id, pending_msg, str(assignee_id)
-                        )
+                        if TicketService.can_receive_new_notify(permissions):
+                            unread_count = await TicketService._count_unread_new_notify(
+                                ticket.tenant_id, assignee, permissions
+                            )
+                            backend_notify_msg = {
+                                **message,
+                                "event": "ticket_new_notify",
+                                "unread_count": unread_count,
+                            }
+                            collector_notify_msg = {
+                                **message,
+                                "event": "ticket_new_notify",
+                                "pending_count": pending_count,
+                            }
+                            await ticket_websocket_manager.broadcast_to_user_backend_only(
+                                ticket.tenant_id,
+                                backend_notify_msg,
+                                str(assignee_id),
+                            )
+                            await ticket_websocket_manager.broadcast_to_user_collector_only(
+                                ticket.tenant_id,
+                                collector_notify_msg,
+                                str(assignee_id),
+                            )
+                        else:
+                            notify_msg = {
+                                "event": "ticket_pending_notify",
+                                "action": action,
+                                "ticket": message["ticket"],
+                                "pending_count": pending_count,
+                            }
+                            await ticket_websocket_manager.broadcast_to_user(
+                                ticket.tenant_id, notify_msg, str(assignee_id)
+                            )
         elif action in (
             "cancel",
             "return",
@@ -2101,31 +2339,31 @@ class TicketService:
             ticket, message, include_assignee=include_assignee
         )
         return
-        if message is None:
-            message = {
-                "event": "ticket_updated",
-                "action": "unknown",
-                "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
-            }
-        # 通知当前租户的后台用户
-        backend_user_ids = ticket_websocket_manager.get_tenant_backend_user_ids(
-            ticket.tenant_id
-        )
-        for user_id in backend_user_ids:
-            if user_id != str(ticket.reporter_id):  # 避免重复通知
-                await ticket_websocket_manager.broadcast_to_user(
-                    ticket.tenant_id, message, user_id
-                )
-        # 通知上报人
-        await ticket_websocket_manager.broadcast_to_user(
-            ticket.tenant_id, message, str(ticket.reporter_id)
-        )
-        if include_assignee:
-            assignee_id = TicketService._get_current_assignee(ticket)
-            if assignee_id:
-                await ticket_websocket_manager.broadcast_to_user(
-                    ticket.tenant_id, message, str(assignee_id)
-                )
+        # if message is None:
+        #     message = {
+        #         "event": "ticket_updated",
+        #         "action": "unknown",
+        #         "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+        #     }
+        # # 通知当前租户的后台用户
+        # backend_user_ids = ticket_websocket_manager.get_tenant_backend_user_ids(
+        #     ticket.tenant_id
+        # )
+        # for user_id in backend_user_ids:
+        #     if user_id != str(ticket.reporter_id):  # 避免重复通知
+        #         await ticket_websocket_manager.broadcast_to_user(
+        #             ticket.tenant_id, message, user_id
+        #         )
+        # # 通知上报人
+        # await ticket_websocket_manager.broadcast_to_user(
+        #     ticket.tenant_id, message, str(ticket.reporter_id)
+        # )
+        # if include_assignee:
+        #     assignee_id = TicketService._get_current_assignee(ticket)
+        #     if assignee_id:
+        #         await ticket_websocket_manager.broadcast_to_user(
+        #             ticket.tenant_id, message, str(assignee_id)
+        #         )
 
     # ── 内部工具 ──
 
@@ -2134,10 +2372,11 @@ class TicketService:
         ticket: Ticket, message: dict = None, include_assignee: bool = False
     ):
         if message is None:
+            ticket_read = await TicketService.build_ticket_read(ticket)
             message = {
                 "event": "ticket_updated",
                 "action": "unknown",
-                "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
+                "ticket": ticket_read.model_dump(mode="json"),
             }
 
         notified_user_ids: set[str] = set()
@@ -2200,45 +2439,510 @@ class TicketService:
 
     @staticmethod
     async def _populate_details(items: List[TicketRead]):
-        # 1) 收集所有需要查询的 ID
-        user_ids: set = set()
-        category_ids: set = set()
-        problem_ids: set = set()
-        for item in items:
-            user_ids.add(item.reporter_id)
-            for log in item.stages:
-                user_ids.add(log.operator_id)
-                category_ids.discard(None)
-                category_ids.update(
-                    filter(None, [log.category_id_main, log.category_id_sub])
-                )
-                if log.problem_id:
-                    problem_ids.add(log.problem_id)
-        if not user_ids:
+        if not items:
             return
 
-        # 2) 并行批量查询
-        users, cats, probs = await asyncio.gather(
-            User.find({"_id": {"$in": list(user_ids)}}).to_list(),
-            DiagnosticCategory.find({"_id": {"$in": list(category_ids)}}).to_list(),
-            DiagnosticProblem.find({"_id": {"$in": list(problem_ids)}}).to_list(),
-        )
+        ticket_ids = [item.id for item in items]
 
-        nick_map = {u.id: u.nickname or u.email for u in users}
-        cat_map = {c.id: c.name for c in cats}
-        prob_map = {p.id: p for p in probs}
+        pipeline = [
+            {"$match": {"_id": {"$in": ticket_ids}}},
+            {
+                "$lookup": {
+                    "from": User.Settings.name,
+                    "let": {"reporter_id": "$reporter_id"},
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$eq": [
+                                        {"$toString": "$_id"},
+                                        {"$toString": "$$reporter_id"},
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"nickname": 1, "email": 1}},
+                    ],
+                    "as": "reporter_info",
+                }
+            },
+            {"$unwind": {"path": "$reporter_info", "preserveNullAndEmptyArrays": True}},
+            {
+                "$addFields": {
+                    "reporter_nickname": {
+                        "$ifNull": [
+                            "$reporter_info.nickname",
+                            "$reporter_info.email",
+                        ]
+                    }
+                }
+            },
+            {
+                "$lookup": {
+                    "from": User.Settings.name,
+                    "let": {
+                        "assignee_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": "$stages.assignee_id",
+                                        "as": "aid",
+                                        "cond": {"$ne": ["$$aid", None]},
+                                    }
+                                },
+                                "as": "aid",
+                                "in": {"$toString": "$$aid"},
+                            }
+                        }
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$ne": ["$_id", None]},
+                                        {
+                                            "$in": [
+                                                {"$toString": "$_id"},
+                                                "$$assignee_ids",
+                                            ]
+                                        },
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"nickname": 1, "email": 1}},
+                    ],
+                    "as": "assignee_users",
+                }
+            },
+            {
+                "$addFields": {
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "assignee_nickname": {
+                                            "$let": {
+                                                "vars": {
+                                                    "assignee": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$assignee_users",
+                                                                    "as": "u",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$u._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.assignee_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "$ifNull": [
+                                                        "$$assignee.nickname",
+                                                        "$$assignee.email",
+                                                    ]
+                                                },
+                                            }
+                                        },
+                                        "assignee_email": {
+                                            "$let": {
+                                                "vars": {
+                                                    "assignee": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$assignee_users",
+                                                                    "as": "u",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$u._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.assignee_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": "$$assignee.email",
+                                            }
+                                        },
+                                    },
+                                ]
+                            },
+                        }
+                    }
+                }
+            },
+            {
+                "$lookup": {
+                    "from": DiagnosticCategory.Settings.name,
+                    "let": {
+                        "cat_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": {
+                                            "$setUnion": [
+                                                "$stages.category_id_main",
+                                                "$stages.category_id_sub",
+                                            ]
+                                        },
+                                        "as": "cid",
+                                        "cond": {"$ne": ["$$cid", None]},
+                                    }
+                                },
+                                "as": "cid",
+                                "in": {"$toString": "$$cid"},
+                            }
+                        }
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$in": [
+                                        {"$toString": "$_id"},
+                                        "$$cat_ids",
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"name": 1}},
+                    ],
+                    "as": "categories",
+                }
+            },
+            {
+                "$addFields": {
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "category_name_main": {
+                                            "$let": {
+                                                "vars": {
+                                                    "category": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$categories",
+                                                                    "as": "c",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$c._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.category_id_main"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$category.name", None]
+                                                },
+                                            }
+                                        },
+                                        "category_name_sub": {
+                                            "$let": {
+                                                "vars": {
+                                                    "category": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$categories",
+                                                                    "as": "c",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$c._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.category_id_sub"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$category.name", None]
+                                                },
+                                            }
+                                        },
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+            {
+                "$lookup": {
+                    "from": DiagnosticProblem.Settings.name,
+                    "let": {
+                        "prob_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": "$stages.problem_id",
+                                        "as": "pid",
+                                        "cond": {"$ne": ["$$pid", None]},
+                                    }
+                                },
+                                "as": "pid",
+                                "in": {"$toString": "$$pid"},
+                            }
+                        }
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$ne": ["$_id", None]},
+                                        {
+                                            "$in": [
+                                                {"$toString": "$_id"},
+                                                "$$prob_ids",
+                                            ]
+                                        },
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"title": 1, "error_code": 1}},
+                    ],
+                    "as": "problems",
+                }
+            },
+            {
+                "$addFields": {
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "problem_title": {
+                                            "$let": {
+                                                "vars": {
+                                                    "problem": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$problems",
+                                                                    "as": "p",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$p._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.problem_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$problem.title", None]
+                                                },
+                                            }
+                                        },
+                                        "problem_error_code": {
+                                            "$let": {
+                                                "vars": {
+                                                    "problem": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$problems",
+                                                                    "as": "p",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$p._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.problem_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "$ifNull": ["$$problem.error_code", None]
+                                                },
+                                            }
+                                        },
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+            {
+                "$lookup": {
+                    "from": User.Settings.name,
+                    "let": {
+                        "op_ids": {
+                            "$map": {
+                                "input": {
+                                    "$filter": {
+                                        "input": "$stages.operator_id",
+                                        "as": "oid",
+                                        "cond": {"$ne": ["$$oid", None]},
+                                    }
+                                },
+                                "as": "oid",
+                                "in": {"$toString": "$$oid"},
+                            }
+                        }
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$ne": ["$_id", None]},
+                                        {
+                                            "$in": [
+                                                {"$toString": "$_id"},
+                                                "$$op_ids",
+                                            ]
+                                        },
+                                    ]
+                                }
+                            }
+                        },
+                        {"$project": {"nickname": 1, "email": 1}},
+                    ],
+                    "as": "operators",
+                }
+            },
+            {
+                "$addFields": {
+                    "stages": {
+                        "$map": {
+                            "input": "$stages",
+                            "as": "stage",
+                            "in": {
+                                "$mergeObjects": [
+                                    "$$stage",
+                                    {
+                                        "operator_nickname": {
+                                            "$let": {
+                                                "vars": {
+                                                    "operator": {
+                                                        "$arrayElemAt": [
+                                                            {
+                                                                "$filter": {
+                                                                    "input": "$operators",
+                                                                    "as": "op",
+                                                                    "cond": {
+                                                                        "$eq": [
+                                                                            {
+                                                                                "$toString": "$$op._id"
+                                                                            },
+                                                                            {
+                                                                                "$toString": "$$stage.operator_id"
+                                                                            },
+                                                                        ]
+                                                                    },
+                                                                }
+                                                            },
+                                                            0,
+                                                        ]
+                                                    }
+                                                },
+                                                "in": {
+                                                    "$ifNull": [
+                                                        "$$operator.nickname",
+                                                        "$$operator.email",
+                                                    ]
+                                                },
+                                            }
+                                        }
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+            {
+                "$project": {
+                    "reporter_info": 0,
+                    "assignee_users": 0,
+                    "categories": 0,
+                    "problems": 0,
+                    "operators": 0,
+                }
+            },
+        ]
 
-        # 3) 回填
+        results = await Ticket.aggregate(pipeline).to_list()
+        result_map = {r["_id"]: r for r in results}
+
         for item in items:
-            item.reporter_nickname = nick_map.get(item.reporter_id)
-            for log in item.stages:
-                log.operator_nickname = nick_map.get(log.operator_id)
-                log.category_name_main = cat_map.get(log.category_id_main)
-                log.category_name_sub = cat_map.get(log.category_id_sub)
-                prob = prob_map.get(log.problem_id)
-                if prob:
-                    log.problem_title = prob.title
-                    log.problem_error_code = prob.error_code
+            if item.id in result_map:
+                result = result_map[item.id]
+                item.reporter_nickname = result.get("reporter_nickname")
+                for i, log in enumerate(item.stages):
+                    if i < len(result["stages"]):
+                        result_stage = result["stages"][i]
+                        log.assignee_nickname = result_stage.get("assignee_nickname")
+                        log.assignee_email = result_stage.get("assignee_email")
+                        log.operator_nickname = result_stage.get("operator_nickname")
+                        log.category_name_main = result_stage.get("category_name_main")
+                        log.category_name_sub = result_stage.get("category_name_sub")
+                        log.problem_title = result_stage.get("problem_title")
+                        log.problem_error_code = result_stage.get("problem_error_code")
 
     @staticmethod
     async def _get_or_404(

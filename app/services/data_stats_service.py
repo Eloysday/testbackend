@@ -8,6 +8,7 @@ from app.models.data import Data
 EMPTY_STATS: Dict[str, int] = {
     "current_data_count": 0,
     "current_pass_data_count": 0,
+    "current_unevaluated_data_count": 0,
     "current_data_duration": 0,
     "current_pass_data_duration": 0,
     "current_offline_pass_data_count": 0,
@@ -45,6 +46,20 @@ class DataStatsService:
                     "current_data_count": {"$sum": 1},
                     "current_pass_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
+                    },
+                    "current_unevaluated_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$or": [
+                                        {"$eq": ["$baseline1", None]},
+                                        {"$eq": ["$baseline1", ""]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
                     },
                     "current_data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
                     "current_pass_data_duration": {
@@ -141,6 +156,20 @@ class DataStatsService:
                     "current_data_count": {"$sum": 1},
                     "current_pass_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
+                    },
+                    "current_unevaluated_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$or": [
+                                        {"$eq": ["$baseline1", None]},
+                                        {"$eq": ["$baseline1", ""]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
                     },
                     "current_data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
                     "current_pass_data_duration": {

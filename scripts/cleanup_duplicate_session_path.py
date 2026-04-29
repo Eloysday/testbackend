@@ -22,6 +22,13 @@ def has_value(value: Any) -> bool:
     return value not in (None, "", [], {})
 
 
+def resolve_database_name(client) -> str:
+    default_db = client.get_default_database()
+    if default_db is not None:
+        return default_db.name
+    return DB_NAME
+
+
 def score_doc(doc: dict) -> tuple:
     status = doc.get("status")
     baseline1 = doc.get("baseline1")
@@ -51,7 +58,8 @@ def score_doc(doc: dict) -> tuple:
 
 def main() -> None:
     client = MongoClient(MONGO_URL)
-    collection = client[DB_NAME].data
+    db_name = resolve_database_name(client)
+    collection = client[db_name].data
 
     pipeline = [
         {
@@ -134,10 +142,11 @@ def main() -> None:
             deleted_docs += result.deleted_count
 
     print("\n处理完成")
+    print(f"数据库: {db_name}")
     print(f"处理组数: {handled_groups}")
     print(f"{'将删除' if DRY_RUN else '已删除'}文档数: {deleted_docs}")
     if DRY_RUN:
-        print("当前为 DRY_RUN 模式，未实际删库。正式执行请传 DRY_RUN=false")
+        print("当前为 DRY_RUN 模式，未实际写库。正式执行请传 DRY_RUN=false")
 
     client.close()
 

@@ -511,36 +511,9 @@ class TOSConfigService:
             if len(configs) == 1:
                 resolved.is_default = True
             return resolved
-        return TOSConfigSecretResolved(
-            config_name=TOSConfigService.DEFAULT_CONFIG_NAME,
-            is_default=True,
-            tenant_id=tenant_id,
-            storage_type=TOSConfigService._normalize_storage_type(
-                settings.storage_type
-            ),
-            tos_ak=settings.tos_ak,
-            tos_sk=settings.tos_sk,
-            tos_role_trn=settings.tos_role_trn,
-            tos_src_bucket_prefix=settings.tos_src_bucket_prefix,
-            tos_dis_bucket_prefix=settings.tos_dis_bucket_prefix,
-            tos_src_bucket=settings.tos_src_bucket,
-            tos_dis_bucket=settings.tos_dis_bucket,
-            tos_cdn=settings.tos_cdn,
-            tos_region=settings.tos_region,
-            tos_endpoint=settings.tos_endpoint,
-            tos_endpoint_public=settings.tos_endpoint_public,
-            oss_ak=settings.oss_ak or None,
-            oss_sk=settings.oss_sk or None,
-            oss_role_arn=settings.oss_role_arn or None,
-            oss_src_bucket_prefix=settings.oss_src_bucket_prefix or None,
-            oss_dis_bucket_prefix=settings.oss_dis_bucket_prefix or None,
-            oss_src_bucket=settings.oss_src_bucket or None,
-            oss_dis_bucket=settings.oss_dis_bucket or None,
-            oss_cdn=settings.oss_cdn or None,
-            oss_region=settings.oss_region or None,
-            oss_endpoint=settings.oss_endpoint or None,
-            oss_endpoint_public=settings.oss_endpoint_public or None,
-            source="env",
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="当前组织未配置上传配置",
         )
 
     @staticmethod
