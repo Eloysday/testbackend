@@ -480,6 +480,17 @@ class TOSConfigService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="TOS配置未找到"
             )
         tenant_id = config.tenant_id
+        active_configs = await TOSConfigService._list_active_configs(tenant_id)
+        if len(active_configs) <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="系统中至少需要保留一条上传配置",
+            )
+        if bool(getattr(config, "is_default", False)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="请先将其他配置设为默认后再删除",
+            )
         await config.set(
             {
                 "status": "DELETE",
@@ -667,12 +678,43 @@ class TOSConfigService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="任务不存在",
             )
-        configs = await TOSConfigService.get_active_configs_by_ids(
-            tenant_id,
-            list(getattr(task, "upload_config_ids", None) or []),
-        )
-        if not configs:
+        task_upload_config_ids = list(getattr(task, "upload_config_ids", None) or [])
+        if not task_upload_config_ids:
             configs = [await TOSConfigService.resolve_secret_config(tenant_id)]
+        else:
+            config_docs = await TOSConfig.find(
+                {
+                    "tenant_id": tenant_id,
+                    "_id": {"$in": task_upload_config_ids},
+                }
+            ).to_list()
+            config_doc_map = {str(doc.id): doc for doc in config_docs}
+            invalid_labels: List[str] = []
+            configs = []
+            for config_id in task_upload_config_ids:
+                doc = config_doc_map.get(str(config_id))
+                if not doc or getattr(doc, "status", None) == "DELETE":
+                    invalid_labels.append(
+                        TOSConfigService._fallback_config_name(doc)
+                        if doc
+                        else str(config_id)
+                    )
+                    continue
+                configs.append(TOSConfigService._to_secret_model(doc))
+            if invalid_labels:
+                logger.error(
+                    "任务关联的上传配置已失效，已跳过失效配置并继续下发其他凭证 | "
+                    f"tenant_id={tenant_id} out_task_id={out_task_id} "
+                    f"invalid_configs={invalid_labels}"
+                )
+            if not configs:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "任务关联的上传地址已全部失效，请先修改任务配置后重试: "
+                        + "、".join(invalid_labels)
+                    ),
+                )
         credentials: List[TOSCollectorUploadCredentialRead] = []
         errors: List[str] = []
         for config in configs:

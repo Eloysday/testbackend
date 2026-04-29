@@ -114,25 +114,46 @@ class TaskService:
     ) -> tuple[Optional[List[str]], Optional[List[dict[str, Any]]]]:
         if not upload_config_ids:
             return None, None
-        configs = await TOSConfigService.get_active_configs_by_ids(
-            tenant_id, list(upload_config_ids)
-        )
-        if not configs:
-            return None, None
-        names = [
-            config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME
-            for config in configs
-        ]
-        items = [
-            UploadConfigTinyRead(
-                id=config.config_id,
-                name=config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME,
-                storage_type=config.storage_type,
-                is_default=bool(config.is_default),
-            ).model_dump()
-            for config in configs
-            if config.config_id is not None
-        ]
+        docs = await TOSConfig.find(
+            {
+                "tenant_id": tenant_id,
+                "_id": {"$in": list(upload_config_ids)},
+            }
+        ).to_list()
+        by_id = {str(doc.id): doc for doc in docs}
+        names: List[str] = []
+        items: List[dict[str, Any]] = []
+        for config_id in upload_config_ids:
+            key = str(config_id)
+            doc = by_id.get(key)
+            if doc:
+                config_name = TOSConfigService._fallback_config_name(doc)
+                is_valid = getattr(doc, "status", None) != "DELETE"
+                display_name = (
+                    f"{config_name}（已失效）" if not is_valid else config_name
+                )
+                names.append(display_name)
+                items.append(
+                    UploadConfigTinyRead(
+                        id=doc.id,
+                        name=display_name,
+                        storage_type=TOSConfigService._normalize_storage_type(
+                            getattr(doc, "storage_type", None)
+                        ),
+                        is_default=bool(getattr(doc, "is_default", False)) and is_valid,
+                    ).model_dump()
+                )
+                continue
+            display_name = f"{key}（已失效）"
+            names.append(display_name)
+            items.append(
+                UploadConfigTinyRead(
+                    id=PydanticObjectId(key),
+                    name=display_name,
+                    storage_type="UNKNOWN",
+                    is_default=False,
+                ).model_dump()
+            )
         return names, items or None
 
     @staticmethod
@@ -1053,21 +1074,7 @@ class TaskService:
                 for email in (doc.get("assigned_supervisor_emails") or [])
             }
         )
-        all_upload_config_ids = list(
-            {
-                str(config_id)
-                for doc in paginated_docs_data
-                for config_id in (doc.get("upload_config_ids") or [])
-            }
-        )
         supervisor_map = await TaskService._get_supervisor_map(all_supervisor_emails)
-        upload_config_map = {
-            str(config.config_id): config
-            for config in await TOSConfigService.get_active_configs_by_ids(
-                tenant_id,
-                [PydanticObjectId(config_id) for config_id in all_upload_config_ids],
-            )
-        }
         for doc in paginated_docs_data:
             assigned_supervisor_names, assigned_supervisors = (
                 TaskService._build_assigned_supervisor_payloads(
@@ -1077,26 +1084,14 @@ class TaskService:
             )
             doc["assigned_supervisor_names"] = assigned_supervisor_names
             doc["assigned_supervisors"] = assigned_supervisors
-            selected_configs = [
-                upload_config_map.get(str(config_id))
-                for config_id in (doc.get("upload_config_ids") or [])
-                if upload_config_map.get(str(config_id))
-            ]
-            if selected_configs:
-                doc["upload_config_names"] = [
-                    config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME
-                    for config in selected_configs
-                ]
-                doc["upload_configs"] = [
-                    UploadConfigTinyRead(
-                        id=config.config_id,
-                        name=config.config_name or TOSConfigService.DEFAULT_CONFIG_NAME,
-                        storage_type=config.storage_type,
-                        is_default=bool(config.is_default),
-                    ).model_dump()
-                    for config in selected_configs
-                    if config.config_id is not None
-                ]
+            (
+                upload_config_names,
+                upload_configs,
+            ) = await TaskService._get_upload_config_payloads(
+                tenant_id, doc.get("upload_config_ids")
+            )
+            doc["upload_config_names"] = upload_config_names
+            doc["upload_configs"] = upload_configs
 
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
