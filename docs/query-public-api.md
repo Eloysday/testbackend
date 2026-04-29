@@ -14,6 +14,10 @@
 4. 调用方通过 `GET /api/v1/data/query_public/{record_id}` 查询导出状态
 5. 状态变为 `SUCCESS` 后，再使用返回的 `download_url` 下载结果文件
 
+补充说明：
+
+- `task_usage_type = TEST` 的测试任务数据会被服务端自动排除，不会出现在导出结果中
+
 ## 结果文件格式
 
 导出结果文件格式固定为 `jsonl`。

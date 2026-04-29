@@ -331,7 +331,10 @@ class DataService:
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
-        query: Dict[str, Any] = {"status": {"$ne": "DELETE"}}
+        query: Dict[str, Any] = {
+            "status": {"$ne": "DELETE"},
+            "task_usage_type": {"$ne": "TEST"},
+        }
         if tenant_id:
             query["tenant_id"] = tenant_id
 
