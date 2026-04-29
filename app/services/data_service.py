@@ -95,8 +95,12 @@ class DataService:
         if len(parts) < 2:
             return None
         session_date = parts[1].strip()
-        if re.fullmatch(r"\d{8}", session_date):
+        exact_match = re.fullmatch(r"\d{8}", session_date)
+        if exact_match:
             return session_date
+        prefix_match = re.match(r"(\d{8})($|[_-])", session_date)
+        if prefix_match:
+            return prefix_match.group(1)
         return None
 
     @staticmethod
@@ -1405,7 +1409,7 @@ class DataService:
                     {
                         "_id": {"$in": candidate_ids},
                         "offline_dispatch_machine_id": machine_id,
-                        "offline_dispatch_claimed_at": now,
+                        "offline_dispatch_status": "CLAIMED",
                     }
                 )
                 .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])

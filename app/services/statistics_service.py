@@ -179,6 +179,10 @@ class StatisticsService:
         total_evaluate_passed_data_count = int(
             doc.get("total_evaluate_passed_data_count", 0) or 0
         )
+        total_evaluated_data_count = max(
+            total_data_count - total_unevaluated_data_count,
+            0,
+        )
 
         return StatisticsOverviewInfo(
             total_data_count=total_data_count,
@@ -191,14 +195,14 @@ class StatisticsService:
             ),
             total_offline_passed_data_count=total_offline_passed_data_count,
             offline_pass_rate=StatisticsService._round_pass_rate(
-                total_offline_passed_data_count / total_data_count
-                if total_data_count > 0
+                total_offline_passed_data_count / total_evaluated_data_count
+                if total_evaluated_data_count > 0
                 else 0.0
             ),
             total_evaluate_passed_data_count=total_evaluate_passed_data_count,
             evaluate_pass_rate=StatisticsService._round_pass_rate(
-                total_evaluate_passed_data_count / total_data_count
-                if total_data_count > 0
+                total_evaluate_passed_data_count / total_evaluated_data_count
+                if total_evaluated_data_count > 0
                 else 0.0
             ),
             total_data_duration=int(doc.get("total_data_duration", 0) or 0),
