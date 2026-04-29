@@ -1328,7 +1328,6 @@ class DataService:
         )
         claimed_docs: list[Data] = []
         lease_expire_at: Optional[datetime] = None
-        selected_session_date: Optional[str] = None
 
         logger.info(
             "evaluate_dispatch_pull 收到请求: "
@@ -1336,8 +1335,7 @@ class DataService:
         )
 
         for _ in range(5):
-            remaining = target_limit - len(claimed_docs)
-            if remaining <= 0:
+            if claimed_docs:
                 break
 
             now = datetime.now(timezone.utc)
@@ -1345,51 +1343,52 @@ class DataService:
                 hours=DataService.OFFLINE_EVALUATE_DISPATCH_LEASE_HOURS
             )
             available_query = DataService._build_offline_dispatch_available_query(now)
-            selected_candidates: list[Data] = []
-            scan_offset = 0
-            while len(selected_candidates) < remaining:
-                candidates = (
-                    await Data.find(available_query)
-                    .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])
-                    .skip(scan_offset)
-                    .limit(DataService.OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW)
-                    .to_list()
+            earliest_task_docs = await Data.aggregate(
+                [
+                    {"$match": available_query},
+                    {
+                        "$addFields": {
+                            "sort_time": {"$ifNull": ["$collect_at", "$created_at"]}
+                        }
+                    },
+                    {"$sort": {"sort_time": 1, "created_at": 1}},
+                    {"$limit": 1},
+                    {"$project": {"task_id": 1, "out_task_id": 1, "sort_time": 1}},
+                ]
+            ).to_list()
+            if not earliest_task_docs:
+                break
+            selected_task = earliest_task_docs[0]
+            selected_task_id = selected_task.get("task_id")
+            selected_out_task_id = selected_task.get("out_task_id")
+            if not selected_task_id:
+                logger.warning(
+                    "evaluate_dispatch_pull 找到待评估数据但缺少 task_id，已跳过 | "
+                    f"machine_id={machine_id}"
                 )
-                if not candidates:
-                    break
-
-                seen_ids = {item.id for item in selected_candidates}
-                for item in candidates:
-                    item_session_date = DataService._extract_session_path_date(
-                        item.session_path
-                    )
-                    if item_session_date is None:
-                        continue
-                    if selected_session_date is None:
-                        selected_session_date = item_session_date
-                    if item_session_date != selected_session_date:
-                        continue
-                    if item.id in seen_ids:
-                        continue
-                    selected_candidates.append(item)
-                    seen_ids.add(item.id)
-                    if len(selected_candidates) >= remaining:
-                        break
-
-                if len(selected_candidates) >= remaining:
-                    break
-
-                if (
-                    len(candidates)
-                    < DataService.OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW
-                ):
-                    break
-                scan_offset += DataService.OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW
-
-            if not selected_candidates:
                 break
 
-            candidate_ids = [item.id for item in selected_candidates]
+            candidate_docs = await Data.aggregate(
+                [
+                    {
+                        "$match": {
+                            **available_query,
+                            "task_id": selected_task_id,
+                        }
+                    },
+                    {
+                        "$addFields": {
+                            "sort_time": {"$ifNull": ["$collect_at", "$created_at"]}
+                        }
+                    },
+                    {"$sort": {"sort_time": 1, "created_at": 1}},
+                    {"$limit": target_limit},
+                    {"$project": {"_id": 1}},
+                ]
+            ).to_list()
+            candidate_ids = [item["_id"] for item in candidate_docs if item.get("_id")]
+            if not candidate_ids:
+                break
             claim_filter = {
                 "_id": {"$in": candidate_ids},
                 **DataService._build_offline_dispatch_available_query(now),
@@ -1415,14 +1414,17 @@ class DataService:
                         "offline_dispatch_status": "CLAIMED",
                     }
                 )
-                .sort([("offline_dispatch_retry_count", 1), ("created_at", 1)])
+                .sort([("collect_at", 1), ("created_at", 1)])
                 .to_list()
             )
             if claimed_batch:
                 claimed_docs.extend(claimed_batch)
-
-            if len(selected_candidates) < remaining:
-                break
+                logger.info(
+                    "evaluate_dispatch_pull 本次选择单任务分发: "
+                    f"machine_id={machine_id} task_id={selected_task_id} "
+                    f"out_task_id={selected_out_task_id or '-'} "
+                    f"requested_limit={target_limit} claimed_count={len(claimed_batch)}"
+                )
 
         items = [
             {
