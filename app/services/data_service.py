@@ -972,6 +972,20 @@ class DataService:
         return None, ""
 
     @staticmethod
+    def _normalize_session_path(session_path: str) -> str:
+        if session_path.startswith("all_raw_data"):
+            return session_path
+
+        pattern = r"multi_session_(\d{8})"
+        match = re.search(pattern, session_path)
+        if match:
+            datestr = match.group(1)
+            return "all_raw_data/" + datestr + "/" + session_path
+
+        logger.error("Date not found in the expected format.")
+        return session_path
+
+    @staticmethod
     async def _resolve_tos_bucket(tenant_id: Optional[PydanticObjectId]) -> str:
         if not tenant_id:
             raise HTTPException(
@@ -992,7 +1006,8 @@ class DataService:
         if "baseline0" not in d:
             d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
-        session_path = d["session_path"]
+        session_path = DataService._normalize_session_path(d["session_path"])
+        d["session_path"] = session_path
         if "collect_at" not in d:
             dt_utc, _ = DataService._parse_datetime_from_path(session_path)
             if dt_utc:
@@ -1055,15 +1070,7 @@ class DataService:
     @staticmethod
     async def insert_data(data: DataCreate) -> DataRead:
         d = data.model_dump(exclude_none=True)
-        session_path = d.pop("session_path")
-        if not session_path.startswith("all_raw_data"):
-            pattern = r"multi_session_(\d{8})"
-            match = re.search(pattern, session_path)
-            if match:
-                datestr = match.group(1)
-                session_path = "all_raw_data/" + datestr + "/" + session_path
-            else:
-                logger.error("Date not found in the expected format.")
+        session_path = DataService._normalize_session_path(d.pop("session_path"))
         # 补齐 task_id / out_task_id / project_id / scene_type / task_type / task_usage_type
         task = None
         if "task_id" not in d and d.get("out_task_id") and d.get("tenant_id"):
