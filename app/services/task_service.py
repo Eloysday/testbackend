@@ -87,6 +87,23 @@ class TaskService:
         )
         if not normalized_ids:
             return None
+        default_config = await TOSConfig.find_one(
+            {
+                "tenant_id": tenant_id,
+                "status": {"$ne": "DELETE"},
+                "is_default": True,
+            }
+        )
+        if not default_config:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="当前组织缺少默认上传配置，无法保存任务上传地址",
+            )
+        if str(default_config.id) not in normalized_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="任务选择上传地址时，必须包含当前组织默认上传地址",
+            )
         object_ids = [PydanticObjectId(config_id) for config_id in normalized_ids]
         configs = await TOSConfig.find(
             {
