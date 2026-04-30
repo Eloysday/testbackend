@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from beanie import Document, PydanticObjectId
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from pymongo import IndexModel
 from app.models.task import normalize_task_usage_type
 
@@ -42,6 +42,8 @@ class ArmData(BaseModel):
 
 
 class DataUploadResult(BaseModel):
+    model_config = ConfigDict(json_encoders={PydanticObjectId: str})
+
     config_id: Optional[PydanticObjectId] = Field(None, description="上传配置ID")
     config_name: Optional[str] = Field(None, description="上传配置名称")
     is_default: bool = Field(default=False, description="是否默认上传配置")
