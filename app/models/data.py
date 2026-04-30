@@ -135,6 +135,9 @@ class Data(Document):
     baseline1_bad_reasons: Optional[list[str]] = Field(
         None, description="离线评估没过的原因列表"
     )
+    offline_evaluated_at: Optional[datetime] = Field(
+        None, description="离线评估结果回写时间"
+    )
     offline_dispatch_status: str = Field(
         default="PENDING",
         description="离线评估分发状态：PENDING, CLAIMED, DONE",

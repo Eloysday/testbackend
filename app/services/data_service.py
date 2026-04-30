@@ -1409,6 +1409,7 @@ class DataService:
             update_data["baseline0_bad_reasons"] = DataService._split_pipe_bad_reasons(
                 update_data.pop("failure_base_codes", None)
             )
+        update_data["offline_evaluated_at"] = datetime.now(timezone.utc)
         update_data["offline_dispatch_status"] = "DONE"
         update_data["offline_dispatch_machine_id"] = None
         update_data["offline_dispatch_claimed_at"] = None
