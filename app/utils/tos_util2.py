@@ -136,7 +136,9 @@ class TOSDeliveryUtil:
         if name.upper() in WINDOWS_RESERVED_FILENAMES or not name.strip("."):
             name = f"{taskid}_{name}"
 
-        suffix = self._calculate_md5(taskid)[:8]
+        safe_taskid = re.sub(r"[^A-Za-z0-9._-]+", "_", str(taskid or "")).strip("._-")
+        safe_taskid = safe_taskid or self._calculate_md5(str(taskid))[:8]
+        suffix = safe_taskid
         max_name_bytes = MAX_DELIVERY_ZIP_BASENAME_BYTES - len(suffix) - 1
         while len(name.encode("utf-8")) > max_name_bytes:
             name = name[:-1].rstrip(" ._-")
