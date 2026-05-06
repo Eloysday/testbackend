@@ -1019,7 +1019,9 @@ class TicketService:
         count: int,
         last_sent: Optional[datetime] = None,
     ):
-        sent_at = last_sent or datetime.now(timezone.utc)
+        sent_at = TicketService._ensure_aware_utc(
+            last_sent or datetime.now(timezone.utc)
+        )
         await TicketService._set_notify_state(
             tenant_id,
             user_id,
@@ -1046,9 +1048,16 @@ class TicketService:
                     )
                     if not state or state.pending_notify_count <= 0:
                         continue
+                    last_sent = (
+                        TicketService._ensure_aware_utc(
+                            state.pending_notify_last_sent
+                        )
+                        if state.pending_notify_last_sent
+                        else None
+                    )
                     if (
-                        state.pending_notify_last_sent
-                        and (now - state.pending_notify_last_sent).total_seconds()
+                        last_sent
+                        and (now - last_sent).total_seconds()
                         < PENDING_NOTIFY_INTERVAL_SECONDS
                     ):
                         continue
