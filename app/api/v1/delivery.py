@@ -417,14 +417,18 @@ async def get_delivery_records(
 
 @router.post(
     "/{delivery_id}/retry-tos",
-    summary="数据交付列表",
-    description="数据交付列表。权限要求：`delivery:exec`",
+    summary="重试TOS发布",
+    description="重试TOS发布。权限要求：`delivery:exec`",
     response_model=ResponseModel[DeliveryRead],
     dependencies=[Depends(require_permissions("delivery:exec"))],
 )
 async def retry_tos_publish(
     delivery_id: PydanticObjectId,
     background_tasks: BackgroundTasks,
+    is_zip: bool = Query(True, description="是否使用打包交付模式"),
+    out_task_id: Optional[str] = Query(
+        None, description="指定商品ID/任务ID，仅重试该商品失败项"
+    ),
     current_user: User = Depends(current_active_user),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
@@ -434,8 +438,8 @@ async def retry_tos_publish(
         if str(delivery.tenant_id) != str(tenant_id):
             raise HTTPException(403, "无权操作此订单")
 
-        result = await DeliveryService.retry_tos_publish(
-            delivery_id, background_tasks, current_user.email
+        result = await DeliveryService.retry_tos_delivery(
+            delivery_id, background_tasks, current_user.email, is_zip, out_task_id
         )
         return ResponseModel.ok(result, msg="TOS重试任务已提交")
     except HTTPException as e:

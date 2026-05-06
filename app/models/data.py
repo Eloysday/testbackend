@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from beanie import Document, PydanticObjectId
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from pymongo import IndexModel
 from app.models.task import normalize_task_usage_type
 
@@ -39,6 +39,29 @@ class ArmData(BaseModel):
     evaluate_status: str = Field(
         default="UNKNOW", description="PASS, FAIL, UNKNOW", example="PASS"
     )
+
+
+class DataUploadResult(BaseModel):
+    model_config = ConfigDict(json_encoders={PydanticObjectId: str})
+
+    config_id: Optional[PydanticObjectId] = Field(None, description="上传配置ID")
+    config_name: Optional[str] = Field(None, description="上传配置名称")
+    is_default: bool = Field(default=False, description="是否默认上传配置")
+    storage_type: Optional[str] = Field(None, description="存储类型(TOS/OSS)")
+    tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
+    upload_tos: Optional[bool] = Field(
+        None, description="是否已上传对象存储", example=True
+    )
+    upload_size_bytes: Optional[int] = Field(
+        None, description="上传大小(字节)", example=10485760
+    )
+    upload_started_at: Optional[datetime] = Field(None, description="开始上传时间")
+    upload_finished_at: Optional[datetime] = Field(None, description="完成上传时间")
+    upload_duration_seconds: Optional[float] = Field(
+        None, description="上传总耗时(秒)", example=12.34
+    )
+    upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class Data(Document):
@@ -90,6 +113,10 @@ class Data(Document):
         None, description="上传总耗时(秒)", example=12.34
     )
     upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
+    upload_results: list[DataUploadResult] = Field(
+        default_factory=list,
+        description="按上传配置维度记录的上传结果，包含默认配置",
+    )
 
     evaluate_status: str = Field(
         default="UNKNOW",
@@ -109,6 +136,9 @@ class Data(Document):
     )
     baseline1_bad_reasons: Optional[list[str]] = Field(
         None, description="离线评估没过的原因列表"
+    )
+    offline_evaluated_at: Optional[datetime] = Field(
+        None, description="离线评估结果回写时间"
     )
     offline_dispatch_status: str = Field(
         default="PENDING",

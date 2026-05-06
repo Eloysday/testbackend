@@ -31,6 +31,15 @@ DELIVERY_ALLOWED_FILENAMES = {
     "timestamps.csv",
     "video.mp4",
 }
+WINDOWS_RESERVED_FILENAMES = {
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+MAX_DELIVERY_ZIP_BASENAME_BYTES = 180
 
 
 class TOSDeliveryUtil:
@@ -112,9 +121,37 @@ class TOSDeliveryUtil:
         """生成8位随机字符串"""
         return uuid.uuid4().hex[:8]
 
+    def _sanitize_zip_basename(self, raw_name: str, taskid: str) -> str:
+        """将商品名转换为安全的zip文件基础名（不含扩展名）。"""
+        name = str(raw_name or "").strip()
+        name = re.sub(r"[\x00-\x1f\x7f]+", "_", name)
+        name = re.sub(r'[<>:"/\\|?*]+', "_", name)
+        name = re.sub(r"\s+", " ", name)
+        name = re.sub(r"_+", "_", name)
+        name = name.strip(" ._-")
+        if not name:
+            name = taskid
+
+        # 避免 Windows 保留名，以及纯点号等跨平台问题。
+        if name.upper() in WINDOWS_RESERVED_FILENAMES or not name.strip("."):
+            name = f"{taskid}_{name}"
+
+        suffix = self._calculate_md5(taskid)[:8]
+        max_name_bytes = MAX_DELIVERY_ZIP_BASENAME_BYTES - len(suffix) - 1
+        while len(name.encode("utf-8")) > max_name_bytes:
+            name = name[:-1].rstrip(" ._-")
+        if not name:
+            name = taskid
+        return f"{name}_{suffix}"
+
     def _get_zip_filename(self, taskid: str, used_names: Set[str]) -> str:
         """生成zip文件名（不含扩展名）"""
-        base_name = self.task_info.get(taskid, taskid)
+        display_name = self.task_info.get(taskid, taskid)
+        base_name = self._sanitize_zip_basename(display_name, taskid)
+        if base_name != display_name:
+            logger.info(
+                f"交付zip文件名已安全化: taskid={taskid} raw={display_name!r} safe={base_name!r}"
+            )
 
         if base_name not in used_names:
             used_names.add(base_name)
@@ -191,8 +228,50 @@ class TOSDeliveryUtil:
     def _upload_single_zip(self, zip_path: Path, dst_key: str) -> Tuple[bool, str]:
         """上传单个zip文件"""
         try:
-            with open(zip_path, "rb") as f:
-                self.client.put_object(self.distribute_bucket, dst_key, content=f)
+            file_size = zip_path.stat().st_size
+            if file_size >= MULTIPART_UPLOAD_THRESHOLD:
+                checkpoint_file = (
+                    f"{zip_path}."
+                    f"{hashlib.md5(f'{self.distribute_bucket}:{dst_key}'.encode()).hexdigest()}.upload"
+                )
+                logger.info(
+                    "交付zip分片上传开始: "
+                    f"bucket={self.distribute_bucket} object_key={dst_key} "
+                    f"size_bytes={file_size} part_size={MULTIPART_UPLOAD_PART_SIZE} "
+                    f"task_num={MULTIPART_UPLOAD_TASK_NUM}"
+                )
+                try:
+                    self.client.upload_file(
+                        self.distribute_bucket,
+                        dst_key,
+                        str(zip_path),
+                        task_num=MULTIPART_UPLOAD_TASK_NUM,
+                        part_size=MULTIPART_UPLOAD_PART_SIZE,
+                        enable_checkpoint=True,
+                        checkpoint_file=checkpoint_file,
+                    )
+                except TypeError:
+                    logger.warning(
+                        "当前 TOS SDK 不支持 upload_file 的 checkpoint_file 参数，"
+                        "交付zip回退为无 checkpoint 分片上传"
+                    )
+                    self.client.upload_file(
+                        self.distribute_bucket,
+                        dst_key,
+                        str(zip_path),
+                        task_num=MULTIPART_UPLOAD_TASK_NUM,
+                        part_size=MULTIPART_UPLOAD_PART_SIZE,
+                        enable_checkpoint=True,
+                    )
+                finally:
+                    try:
+                        os.remove(checkpoint_file)
+                    except FileNotFoundError:
+                        pass
+                logger.info(f"交付zip分片上传完成: {dst_key}")
+            else:
+                with open(zip_path, "rb") as f:
+                    self.client.put_object(self.distribute_bucket, dst_key, content=f)
             return True, dst_key
         except Exception as e:
             logger.error(f"上传失败 {dst_key}: {str(e)}")
@@ -550,6 +629,7 @@ class TOSDeliveryUtil:
         logger.info(f"⬆️ 开始上传：{len(zip_files)}个zip包")
         upload_start = time.time()
         uploaded_zips = []
+        failed_zips = []
 
         with ThreadPoolExecutor(max_workers=self.upload_workers) as executor:
             future_to_zip = {}
@@ -575,13 +655,30 @@ class TOSDeliveryUtil:
                             )
                         )
                         logger.info(f"✅ 上传成功: {zip_path.name}")
+                    else:
+                        failed_zips.append(
+                            (
+                                taskid,
+                                dst_key,
+                                zip_path.stat().st_size if zip_path.exists() else 0,
+                                zip_name,
+                                msg,
+                            )
+                        )
                 except Exception as e:
+                    failed_zips.append(
+                        (
+                            taskid,
+                            dst_key,
+                            zip_path.stat().st_size if zip_path.exists() else 0,
+                            zip_name,
+                            str(e),
+                        )
+                    )
                     logger.error(f"上传异常: {zip_path.name} - {str(e)}")
 
         upload_time = time.time() - upload_start
-        total_failed = (
-            len(unexist_data) + len(failed_keys) + (len(zip_files) - len(uploaded_zips))
-        )
+        total_failed = len(unexist_data) + len(failed_keys) + len(failed_zips)
 
         return (
             delivery_dir,
@@ -589,6 +686,7 @@ class TOSDeliveryUtil:
             success_count,
             total_failed,
             uploaded_zips,
+            failed_zips,
             download_time,
             upload_time,
         )
@@ -598,6 +696,7 @@ class TOSDeliveryUtil:
         delivery_id: str,
         taskid_map: Dict,
         uploaded_zips: List[Tuple],
+        failed_zips: List[Tuple],
         download_time: float,
         upload_time: float,
         total_count: int,
@@ -619,6 +718,18 @@ class TOSDeliveryUtil:
                     ),
                 }
             )
+        failed_list = []
+        for taskid, dst_key, size, zip_name, error in failed_zips:
+            failed_list.append(
+                {
+                    "taskid": taskid,
+                    "filename": f"{zip_name}.zip",
+                    "name": self.task_info.get(taskid, taskid),
+                    "size_mb": round(size / 1024 / 1024, 2),
+                    "error": error,
+                    "object_key": dst_key,
+                }
+            )
 
         return {
             "success": True,
@@ -630,7 +741,9 @@ class TOSDeliveryUtil:
             "success_files": total_count - failed_count,
             "failed_count": failed_count,
             "zip_packages": zip_list,
+            "failed_packages": failed_list,
             "total_packages": len(zip_list),
+            "failed_package_count": len(failed_list),
             "package_total_size_mb": round(sum(z["size_mb"] for z in zip_list), 2),
             "local_cleaned": False,
         }
@@ -645,6 +758,7 @@ class TOSDeliveryUtil:
             success_count,
             failed_count,
             uploaded_zips,
+            failed_zips,
             download_time,
             upload_time,
         ) = self.batch_process_folders(folder_paths, delivery_id)
@@ -653,6 +767,7 @@ class TOSDeliveryUtil:
             delivery_id=delivery_id,
             taskid_map=taskid_map,
             uploaded_zips=uploaded_zips,
+            failed_zips=failed_zips,
             download_time=download_time,
             upload_time=upload_time,
             total_count=success_count + failed_count,

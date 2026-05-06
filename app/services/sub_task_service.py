@@ -34,6 +34,33 @@ from fastapi import HTTPException, status
 
 class SubTaskService:
     @staticmethod
+    async def _ensure_task_and_subtask_editable(
+        task: Optional[Task] = None,
+        subtask: Optional[SubTask] = None,
+        target_task_id: Optional[PydanticObjectId] = None,
+    ) -> Task:
+        resolved_task = task
+        if resolved_task is None:
+            lookup_task_id = target_task_id or getattr(subtask, "task_id", None)
+            if not lookup_task_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="排期缺少归属任务，无法继续操作",
+                )
+            resolved_task = await Task.get(lookup_task_id)
+        if not resolved_task or resolved_task.status in {"CLOSE", "DELETE"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="归属任务已关闭或删除，不能修改排期",
+            )
+        if subtask and subtask.status in {"CLOSE", "DELETE"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="排期已关闭或删除，不能继续操作",
+            )
+        return resolved_task
+
+    @staticmethod
     def _build_video_url(
         video_id: Optional[str], public_base_url: Optional[str] = None
     ) -> Optional[str]:
@@ -70,6 +97,9 @@ class SubTaskService:
         task_data: SubTaskCreate,
         created_by: Optional[str] = None,
     ) -> SubTaskRead:
+        await SubTaskService._ensure_task_and_subtask_editable(
+            target_task_id=task_data.task_id
+        )
         payload = task_data.model_dump(exclude_none=True)
         payload["created_by"] = created_by
         t = SubTask(**payload)
@@ -923,8 +953,12 @@ class SubTaskService:
         task = await SubTask.get(sub_task_id)
         if not task:
             return None
+        await SubTaskService._ensure_task_and_subtask_editable(subtask=task)
         update_data = data.model_dump(exclude_unset=True)
         if "task_id" in update_data and update_data["task_id"] != task.task_id:
+            await SubTaskService._ensure_task_and_subtask_editable(
+                target_task_id=update_data["task_id"]
+            )
             existing_data_count = await Data.find(
                 {
                     "tenant_id": task.tenant_id,

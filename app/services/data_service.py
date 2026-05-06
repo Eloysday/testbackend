@@ -7,9 +7,11 @@ from pathlib import Path
 from beanie import PydanticObjectId
 from app.models.data import (
     Data,
+    DataUploadResult,
 )
 from app.models.task import Task
 from app.models.sub_task import SubTask
+from app.models.tos_config import TOSConfig
 from app.models.user import User
 from app.models.project import Project
 from app.models.workstation import Workstation
@@ -19,6 +21,7 @@ from app.schemas.data_schema import (
     DataDirectCreate,
     DataRead,
     DataUpdate,
+    DataUploadResultUpdate,
     DataEvaluateUpdate,
 )
 from app.schemas.data_query_schema import (
@@ -993,8 +996,9 @@ class DataService:
                 detail="tenant_id 不能为空，无法确定上传桶",
             )
         config = await TOSConfigService.resolve_secret_config(tenant_id)
-        if config.tos_src_bucket:
-            return config.tos_src_bucket
+        bucket = DataService._get_upload_bucket_from_config(config)
+        if bucket:
+            return bucket
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="当前组织默认上传配置缺少源桶",
@@ -1214,6 +1218,148 @@ class DataService:
             )
 
     @staticmethod
+    def _get_upload_bucket_from_config(config) -> Optional[str]:
+        if config.storage_type == TOSConfigService.STORAGE_TYPE_OSS:
+            return config.oss_src_bucket
+        return config.tos_src_bucket
+
+    @staticmethod
+    async def _resolve_upload_result_config(
+        tenant_id: PydanticObjectId,
+        config_id: Optional[PydanticObjectId],
+        config_name: Optional[str],
+    ):
+        async def mark_effective_default(config):
+            active_configs = await TOSConfigService._list_active_configs(tenant_id)
+            default_config = TOSConfigService._select_default_config(active_configs)
+            if default_config and config.config_id == default_config.id:
+                config.is_default = True
+            return config
+
+        if config_id:
+            configs = await TOSConfigService.get_active_configs_by_ids(
+                tenant_id, [config_id]
+            )
+            if not configs:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="上传配置不存在或不属于当前组织",
+                )
+            return await mark_effective_default(configs[0])
+        normalized_name = (config_name or "").strip()
+        if normalized_name:
+            config_doc = await TOSConfig.find_one(
+                {
+                    "tenant_id": tenant_id,
+                    "status": {"$ne": "DELETE"},
+                    "name": normalized_name,
+                }
+            )
+            if not config_doc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"上传配置不存在: {normalized_name}",
+                )
+            return await mark_effective_default(
+                TOSConfigService._to_secret_model(config_doc)
+            )
+        return await TOSConfigService.resolve_secret_config(tenant_id)
+
+    @staticmethod
+    def _upload_result_key(result: Dict[str, Any]) -> str:
+        config_id = result.get("config_id")
+        if config_id:
+            return f"id:{config_id}"
+        if result.get("is_default"):
+            return "default"
+        return (
+            f"name:{result.get('storage_type') or ''}:{result.get('config_name') or ''}"
+        )
+
+    @staticmethod
+    def _normalize_upload_result_item(item) -> Dict[str, Any]:
+        if isinstance(item, DataUploadResult):
+            return item.model_dump(exclude_none=True)
+        if isinstance(item, dict):
+            return {key: value for key, value in item.items() if value is not None}
+        return {}
+
+    @staticmethod
+    async def update_upload_result(d: DataUploadResultUpdate) -> DataRead:
+        query: Dict[str, Any] = {"session_path": d.session_path}
+        if d.tenant_id:
+            query["tenant_id"] = d.tenant_id
+        existing = await Data.find_one(query)
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
+            )
+
+        config = await DataService._resolve_upload_result_config(
+            tenant_id=existing.tenant_id,
+            config_id=d.config_id,
+            config_name=d.config_name,
+        )
+        upload_payload = d.model_dump(
+            exclude_unset=True,
+            exclude={"session_path", "tenant_id"},
+        )
+        upload_payload.update(
+            {
+                "config_id": config.config_id,
+                "config_name": config.config_name
+                or TOSConfigService.DEFAULT_CONFIG_NAME,
+                "is_default": bool(config.is_default),
+                "storage_type": config.storage_type,
+                "updated_at": datetime.now(timezone.utc),
+            }
+        )
+        if not upload_payload.get("tos_bucket"):
+            upload_payload["tos_bucket"] = DataService._get_upload_bucket_from_config(
+                config
+            )
+
+        current_results = [
+            DataService._normalize_upload_result_item(item)
+            for item in (getattr(existing, "upload_results", None) or [])
+        ]
+        new_key = DataService._upload_result_key(upload_payload)
+        merged_results: List[Dict[str, Any]] = []
+        replaced = False
+        for item in current_results:
+            if DataService._upload_result_key(item) == new_key:
+                merged = {**item, **upload_payload}
+                merged_results.append(merged)
+                replaced = True
+            else:
+                merged_results.append(item)
+        if not replaced:
+            merged_results.append(upload_payload)
+
+        update_data: Dict[str, Any] = {
+            "upload_results": [
+                DataUploadResult(**item).model_dump() for item in merged_results
+            ],
+            "updated_at": datetime.utcnow(),
+        }
+        if bool(config.is_default):
+            for key in [
+                "tos_bucket",
+                "upload_tos",
+                "upload_size_bytes",
+                "upload_started_at",
+                "upload_finished_at",
+                "upload_duration_seconds",
+                "upload_faild_reason",
+            ]:
+                if key in upload_payload:
+                    update_data[key] = upload_payload[key]
+
+        await existing.set(update_data)
+        refreshed = await Data.get(existing.id)
+        return DataRead.model_validate(refreshed)
+
+    @staticmethod
     async def delete_data(
         data_id: PydanticObjectId,
         tenant_id: Optional[PydanticObjectId] = None,
@@ -1270,6 +1416,7 @@ class DataService:
             update_data["baseline0_bad_reasons"] = DataService._split_pipe_bad_reasons(
                 update_data.pop("failure_base_codes", None)
             )
+        update_data["offline_evaluated_at"] = datetime.now(timezone.utc)
         update_data["offline_dispatch_status"] = "DONE"
         update_data["offline_dispatch_machine_id"] = None
         update_data["offline_dispatch_claimed_at"] = None

@@ -7,6 +7,8 @@ from pydantic import Field
 
 class TOSConfig(Document):
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
+    name: Optional[str] = Field(None, description="配置名称(租户内唯一)")
+    is_default: bool = Field(default=False, description="是否为默认配置")
     storage_type: str = Field(default="TOS", description="存储类型(TOS, OSS)")
     tos_ak: Optional[str] = Field(None, description="TOS Access Key")
     tos_sk: Optional[str] = Field(None, description="TOS Secret Key")
@@ -53,4 +55,5 @@ class TOSConfig(Document):
         indexes = [
             [("tenant_id", 1)],
             [("tenant_id", 1), ("status", 1)],
+            [("tenant_id", 1), ("name", 1), ("status", 1)],
         ]

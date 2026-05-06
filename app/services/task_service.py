@@ -12,6 +12,7 @@ from app.models.scene import Scene
 from app.models.user import User
 from app.models.data import Data
 from app.models.sub_task import SubTask
+from app.models.tos_config import TOSConfig
 from app.schemas.response import PaginationModel
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
@@ -24,6 +25,7 @@ from app.schemas.task_schema import (
     TaskRead,
     TaskUpdate,
     TaskTinyOut,
+    UploadConfigTinyRead,
 )
 from datetime import datetime, date, time, timedelta, timezone
 from app.core.logging_config import logger
@@ -62,6 +64,113 @@ class TaskService:
         "UNCOMPLETE": TASK_FILTER_STATUS_UNCOMPLETE,
         "CLOSE": TASK_FILTER_STATUS_CLOSED,
     }
+    TASK_FILTER_STATUS_VALUES = {
+        TASK_FILTER_STATUS_NOT_DISPATCHED,
+        TASK_FILTER_STATUS_UNSCHEDULED,
+        TASK_FILTER_STATUS_SCHEDULING,
+        TASK_FILTER_STATUS_PENDING,
+        TASK_FILTER_STATUS_IN_PROGRESS,
+        TASK_FILTER_STATUS_COMPLETE,
+        TASK_FILTER_STATUS_UNCOMPLETE,
+        TASK_FILTER_STATUS_CLOSED,
+    }
+
+    @staticmethod
+    async def _resolve_upload_configs(
+        tenant_id: PydanticObjectId,
+        upload_config_ids: Optional[List[PydanticObjectId]],
+    ) -> Optional[List[PydanticObjectId]]:
+        if upload_config_ids is None:
+            return None
+        normalized_ids = list(
+            dict.fromkeys(str(config_id) for config_id in upload_config_ids)
+        )
+        if not normalized_ids:
+            return None
+        default_config = await TOSConfig.find_one(
+            {
+                "tenant_id": tenant_id,
+                "status": {"$ne": "DELETE"},
+                "is_default": True,
+            }
+        )
+        if not default_config:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="当前组织缺少默认上传配置，无法保存任务上传地址",
+            )
+        if str(default_config.id) not in normalized_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="任务选择上传地址时，必须包含当前组织默认上传地址",
+            )
+        object_ids = [PydanticObjectId(config_id) for config_id in normalized_ids]
+        configs = await TOSConfig.find(
+            {
+                "tenant_id": tenant_id,
+                "status": {"$ne": "DELETE"},
+                "_id": {"$in": object_ids},
+            }
+        ).to_list()
+        found_ids = {str(config.id) for config in configs}
+        missing_ids = [
+            config_id for config_id in normalized_ids if config_id not in found_ids
+        ]
+        if missing_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"上传配置不存在或不属于当前组织: {', '.join(missing_ids)}",
+            )
+        return object_ids
+
+    @staticmethod
+    async def _get_upload_config_payloads(
+        tenant_id: PydanticObjectId,
+        upload_config_ids: Optional[List[PydanticObjectId]],
+    ) -> tuple[Optional[List[str]], Optional[List[dict[str, Any]]]]:
+        if not upload_config_ids:
+            return None, None
+        docs = await TOSConfig.find(
+            {
+                "tenant_id": tenant_id,
+                "_id": {"$in": list(upload_config_ids)},
+            }
+        ).to_list()
+        by_id = {str(doc.id): doc for doc in docs}
+        names: List[str] = []
+        items: List[dict[str, Any]] = []
+        for config_id in upload_config_ids:
+            key = str(config_id)
+            doc = by_id.get(key)
+            if doc:
+                config_name = TOSConfigService._fallback_config_name(doc)
+                is_valid = getattr(doc, "status", None) != "DELETE"
+                display_name = (
+                    f"{config_name}（已失效）" if not is_valid else config_name
+                )
+                names.append(display_name)
+                items.append(
+                    UploadConfigTinyRead(
+                        id=doc.id,
+                        name=display_name,
+                        storage_type=TOSConfigService._normalize_storage_type(
+                            getattr(doc, "storage_type", None)
+                        ),
+                        is_default=bool(getattr(doc, "is_default", False)) and is_valid,
+                    ).model_dump()
+                )
+                continue
+            display_name = f"{key}（已失效）"
+            names.append(display_name)
+            items.append(
+                UploadConfigTinyRead(
+                    id=PydanticObjectId(key),
+                    name=display_name,
+                    storage_type="UNKNOWN",
+                    is_default=False,
+                ).model_dump()
+            )
+        return names, items or None
 
     @staticmethod
     async def _get_supervisor_map(emails: List[str]) -> dict[str, User]:
@@ -129,6 +238,7 @@ class TaskService:
         if not values:
             return None
         normalized: set[str] = set()
+        invalid_values: List[str] = []
         for value in values:
             if value is None:
                 continue
@@ -136,17 +246,19 @@ class TaskService:
             if not text:
                 continue
             mapped = TaskService.TASK_FILTER_STATUS_ALIASES.get(text, text.lower())
-            if mapped in {
-                TaskService.TASK_FILTER_STATUS_NOT_DISPATCHED,
-                TaskService.TASK_FILTER_STATUS_UNSCHEDULED,
-                TaskService.TASK_FILTER_STATUS_SCHEDULING,
-                TaskService.TASK_FILTER_STATUS_PENDING,
-                TaskService.TASK_FILTER_STATUS_IN_PROGRESS,
-                TaskService.TASK_FILTER_STATUS_COMPLETE,
-                TaskService.TASK_FILTER_STATUS_UNCOMPLETE,
-                TaskService.TASK_FILTER_STATUS_CLOSED,
-            }:
+            if mapped in TaskService.TASK_FILTER_STATUS_VALUES:
                 normalized.add(mapped)
+            else:
+                invalid_values.append(text)
+        if invalid_values:
+            allowed = ", ".join(sorted(TaskService.TASK_FILTER_STATUS_VALUES))
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "task_statuses 包含非法值: "
+                    f"{', '.join(invalid_values)}; 可选值: {allowed}"
+                ),
+            )
         return normalized or None
 
     @staticmethod
@@ -470,6 +582,12 @@ class TaskService:
             task.video_id,
             public_base_url=public_base_url,
         )
+        (
+            upload_config_names,
+            upload_configs,
+        ) = await TaskService._get_upload_config_payloads(
+            task.tenant_id, task_data.get("upload_config_ids")
+        )
 
         return TaskRead(
             **task_data,
@@ -478,6 +596,8 @@ class TaskService:
             tag_names=tag_names,
             assigned_supervisor_names=assigned_supervisor_names or None,
             assigned_supervisors=assigned_supervisors,
+            upload_config_names=upload_config_names,
+            upload_configs=upload_configs,
         )
 
     @staticmethod
@@ -501,6 +621,10 @@ class TaskService:
             ] = await TaskService._resolve_supervisor_emails(
                 task_dict["assigned_supervisor_emails"],
                 task_data.tenant_id,
+            )
+        if "upload_config_ids" in task_dict:
+            task_dict["upload_config_ids"] = await TaskService._resolve_upload_configs(
+                task_data.tenant_id, task_dict["upload_config_ids"]
             )
         if task_data.out_task_id:
             task_dict["group_id"] = task_data.out_task_id[:12]
@@ -904,11 +1028,14 @@ class TaskService:
                 doc.get("video_id"),
                 public_base_url=public_base_url,
             )
-            if complete is True and doc["current_pass_data_count"] < doc["data_count"]:
+            if (
+                complete is True
+                and doc.get("current_evaluate_pass_data_count", 0) < doc["data_count"]
+            ):
                 continue
             if (
                 complete is False
-                and doc["current_pass_data_count"] >= doc["data_count"]
+                and doc.get("current_evaluate_pass_data_count", 0) >= doc["data_count"]
             ):
                 continue
             if not TaskService._matches_range(
@@ -980,6 +1107,14 @@ class TaskService:
             )
             doc["assigned_supervisor_names"] = assigned_supervisor_names
             doc["assigned_supervisors"] = assigned_supervisors
+            (
+                upload_config_names,
+                upload_configs,
+            ) = await TaskService._get_upload_config_payloads(
+                tenant_id, doc.get("upload_config_ids")
+            )
+            doc["upload_config_names"] = upload_config_names
+            doc["upload_configs"] = upload_configs
 
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -1087,6 +1222,12 @@ class TaskService:
                 ] = await TaskService._resolve_supervisor_emails(emails, task.tenant_id)
             else:
                 update_data["assigned_supervisor_emails"] = None
+        if "upload_config_ids" in update_data:
+            update_data[
+                "upload_config_ids"
+            ] = await TaskService._resolve_upload_configs(
+                task.tenant_id, update_data["upload_config_ids"]
+            )
         if (
             "out_task_id" in update_data
             and update_data["out_task_id"] != task.out_task_id
