@@ -27,12 +27,23 @@ class DeliveryZipResult(BaseModel):
     file_count: int = Field(..., description="文件数", example=322)
 
 
+class DeliveryFailedZipResult(BaseModel):
+    out_task_id: str = Field(..., description="任务id/商品id", example="20260202W001")
+    filename: str = Field(..., description="文件名", example="擦杯子.zip")
+    name: str = Field(..., description="任务名/商品名", example="擦杯子")
+    size_mb: float = Field(default=0, description="文件大小", example=5120.5)
+    error: str = Field(default="", description="失败原因")
+
+
 class DeliveryResult(BaseModel):
     total_time_sec: float = Field(..., description="总耗时", example=55)
     total_files: int = Field(..., description="总文件数", example=1155)
     failed_count: int = Field(..., description="失败数据条数", example=55)
     success_files: int = Field(..., description="成功文件数", example=1155)
     zip_packages: list[DeliveryZipResult] = Field([], description="压缩包信息")
+    failed_packages: list[DeliveryFailedZipResult] = Field(
+        [], description="失败压缩包信息"
+    )
     package_total_size_mb: float = Field(..., description="总大小", example=155)
 
 
@@ -100,10 +111,11 @@ class Delivery(Document):
     class Settings:
         name = "delivery"  # 集合名称
         indexes = [
+            [("tenant_id", 1), ("order_id", 1)],
             [("company", 1), ("tenant_id", 1)],
             [("mobile", 1), ("tenant_id", 1)],
             [("email", 1), ("tenant_id", 1)],
-            [("status", 1), ("create_time", 1)],
+            [("status", 1), ("created_at", 1)],
         ]
 
 
