@@ -23,7 +23,7 @@ from typing import List
 from pydantic import BaseModel
 from app.core.rate_limit import limiter
 
-PASSWORD_RULE_MESSAGE = "密码格式应为8-18位数字、字母、符号的任意两种组合"
+PASSWORD_RULE_MESSAGE = "密码格式应为8-18位，数字、大写字母、小写字母、符号至少两种组合"
 PASSWORD_REGEX = re.compile(
     r"^(?![0-9]+$)(?![a-z]+$)(?![A-Z]+$)"
     r"(?!([^(0-9a-zA-Z)]|[()])+$)(?!^.*[\u4E00-\u9FA5].*$)"
