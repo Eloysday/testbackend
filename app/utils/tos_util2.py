@@ -121,9 +121,10 @@ class TOSDeliveryUtil:
         """生成8位随机字符串"""
         return uuid.uuid4().hex[:8]
 
-    def _sanitize_zip_basename(self, raw_name: str, taskid: str) -> str:
+    def _sanitize_zip_basename(self, raw_name: str, taskid: str) -> Tuple[str, bool]:
         """将商品名转换为安全的zip文件基础名（不含扩展名）。"""
         name = str(raw_name or "").strip()
+        original_name = name
         name = re.sub(r"[\x00-\x1f\x7f]+", "_", name)
         name = re.sub(r'[<>:"/\\|?*]+', "_", name)
         name = re.sub(r"\s+", " ", name)
@@ -144,13 +145,13 @@ class TOSDeliveryUtil:
             name = name[:-1].rstrip(" ._-")
         if not name:
             name = taskid
-        return f"{name}_{suffix}"
+        return f"{name}_{suffix}", name != original_name
 
     def _get_zip_filename(self, taskid: str, used_names: Set[str]) -> str:
         """生成zip文件名（不含扩展名）"""
         display_name = self.task_info.get(taskid, taskid)
-        base_name = self._sanitize_zip_basename(display_name, taskid)
-        if base_name != display_name:
+        base_name, sanitized = self._sanitize_zip_basename(display_name, taskid)
+        if sanitized:
             logger.info(
                 f"交付zip文件名已安全化: taskid={taskid} raw={display_name!r} safe={base_name!r}"
             )
