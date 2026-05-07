@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends
+from fastapi import HTTPException
 from typing import List
 from app.schemas.user_schema import ChangePasswordRequest, UserProfile
 from app.api.v1.auth import get_user_manager, UserManager, current_active_user
@@ -69,5 +70,7 @@ async def change_password(
     try:
         await user_manager.change_password(user, data.old_password, data.new_password)
         return ResponseModel.ok(None, "密码修改成功")
+    except HTTPException as e:
+        return ResponseModel.err(str(e.detail), code=e.status_code)
     except Exception as e:
         return ResponseModel.err(str(e))
