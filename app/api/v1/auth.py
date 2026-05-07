@@ -1,6 +1,8 @@
+import re
+
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, HTTPException, status, Request
-from fastapi_users import FastAPIUsers, BaseUserManager
+from fastapi_users import FastAPIUsers, BaseUserManager, exceptions
 from fastapi_users.authentication import (
     JWTStrategy,
     AuthenticationBackend,
@@ -20,6 +22,13 @@ from app.schemas.response import ResponseModel
 from typing import List
 from pydantic import BaseModel
 from app.core.rate_limit import limiter
+
+PASSWORD_RULE_MESSAGE = "密码格式应为8-18位数字、字母、符号的任意两种组合"
+PASSWORD_REGEX = re.compile(
+    r"^(?![0-9]+$)(?![a-z]+$)(?![A-Z]+$)"
+    r"(?!([^(0-9a-zA-Z)]|[()])+$)(?!^.*[\u4E00-\u9FA5].*$)"
+    r"([^(0-9a-zA-Z)]|[()]|[a-z]|[A-Z]|[0-9]){8,18}$"
+)
 
 
 class UserManager(BaseUserManager[User, PydanticObjectId]):
@@ -42,6 +51,18 @@ class UserManager(BaseUserManager[User, PydanticObjectId]):
     async def on_after_request_verify(self, user: User, token: str, request=None):
         print(f"Verification requested for user {user.id}. Token: {token}")
 
+    @staticmethod
+    def _validate_password_format(password: str) -> None:
+        if (
+            not password
+            or password != password.strip()
+            or not PASSWORD_REGEX.fullmatch(password)
+        ):
+            raise exceptions.InvalidPasswordException(PASSWORD_RULE_MESSAGE)
+
+    async def validate_password(self, password: str, user) -> None:
+        self._validate_password_format(password)
+
     async def change_password(self, user: User, old_password: str, new_password: str):
         valid, new_hash = self.password_helper.verify_and_update(
             old_password, user.hashed_password
@@ -50,12 +71,14 @@ class UserManager(BaseUserManager[User, PydanticObjectId]):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="旧密码不正确"
             )
+        self._validate_password_format(new_password)
         new_hash = self.password_helper.hash(new_password)
         await user.set({"hashed_password": new_hash})
         logger.info(f"User {user.id} changed password")
         return user
 
     async def admin_reset_password(self, user: User, new_password: str):
+        self._validate_password_format(new_password)
         new_hashed = self.password_helper.hash(new_password)
         await user.set({"hashed_password": new_hashed})
         return user
@@ -118,6 +141,8 @@ async def login_with_profile(
     user_manager: UserManager = Depends(get_user_manager),
 ):
     try:
+        form.username = (form.username or "").strip()
+        user_manager._validate_password_format(form.password)
         user = await user_manager.authenticate(form)
         if not user:
             raise HTTPException(
