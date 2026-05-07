@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 
 from beanie import PydanticObjectId
@@ -22,7 +23,7 @@ class UserService:
     async def _attach_managed_teams(
         items: List[UserRead], tenant_id: PydanticObjectId = None
     ) -> None:
-    # 查询督导员邮箱leader_emails
+        # 查询督导员邮箱leader_emails
         leader_emails = [item.email for item in items if item.email]
         if not leader_emails:
             return
@@ -31,9 +32,7 @@ class UserService:
         if tenant_id:
             team_filters["tenant_id"] = tenant_id
 
-        teams = (
-            await Team.find(team_filters).sort(-Team.created_at).to_list()
-        )
+        teams = await Team.find(team_filters).sort(-Team.created_at).to_list()
         teams_by_leader: dict[str, List] = {email: [] for email in leader_emails}
         for team in teams:
             team_read = await TeamService._to_read(team, include_members=True)
@@ -132,7 +131,10 @@ class UserService:
             return data
         if effective_role_list is None or current != 1 or kw.strip():
             return data
-        if tenant_id is not None and getattr(current_user, "tenant_id", None) != tenant_id:
+        if (
+            tenant_id is not None
+            and getattr(current_user, "tenant_id", None) != tenant_id
+        ):
             return data
 
         exists = any(item.id == current_user.id for item in data.items)
@@ -142,7 +144,7 @@ class UserService:
         data.items.insert(0, UserRead.model_validate(current_user))
         data.total += 1
         if len(data.items) > data.size:
-            del data.items[data.size:]
+            del data.items[data.size :]
         return data
 
     @staticmethod
@@ -203,12 +205,16 @@ class UserService:
                 {"email": effective_team_leader.strip()},
             ]
         if kw.strip():
+            keyword = re.escape(kw.strip())
             kw_conditions = [
-                {"email": {"$regex": kw.strip(), "$options": "i"}},
-                {"nickname": {"$regex": kw.strip(), "$options": "i"}},
+                {"email": {"$regex": keyword, "$options": "i"}},
+                {"nickname": {"$regex": keyword, "$options": "i"}},
             ]
             if "$or" in match_conditions:
-                match_conditions["$and"] = [{"$or": match_conditions.pop("$or")}, {"$or": kw_conditions}]
+                match_conditions["$and"] = [
+                    {"$or": match_conditions.pop("$or")},
+                    {"$or": kw_conditions},
+                ]
             else:
                 match_conditions["$or"] = kw_conditions
 

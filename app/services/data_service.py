@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional, Dict, Any
 import json
 import os
@@ -38,7 +39,6 @@ from app.core.config import settings
 from app.core.logging_config import logger
 import asyncio
 from fastapi import HTTPException, status, BackgroundTasks
-import re
 from app.utils.tos_util2 import (
     build_public_query_export_target,
     upload_local_file_to_tos,
@@ -352,11 +352,12 @@ class DataService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="keyword_query 至少需要 2 个字符",
                     )
+                safe_keyword = re.escape(keyword)
                 task_query: Dict[str, Any] = {
                     "status": {"$ne": "DELETE"},
                     "$or": [
-                        {"name": {"$regex": keyword, "$options": "i"}},
-                        {"en_name": {"$regex": keyword, "$options": "i"}},
+                        {"name": {"$regex": safe_keyword, "$options": "i"}},
+                        {"en_name": {"$regex": safe_keyword, "$options": "i"}},
                     ],
                 }
                 if tenant_id:

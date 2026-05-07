@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 from datetime import datetime, timezone
 from beanie import PydanticObjectId
@@ -6,7 +7,6 @@ from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem
 from app.schemas.diagnostic_schema import (
     CategoryCreate,
     CategoryUpdate,
-    CategoryRead,
     CategoryTreeNode,
     ProblemCreate,
     ProblemUpdate,
@@ -16,7 +16,6 @@ from app.schemas.response import PaginationModel
 
 
 class DiagnosticCategoryService:
-
     @staticmethod
     async def create(data: CategoryCreate) -> DiagnosticCategory:
         existing = await DiagnosticCategory.find_one(
@@ -126,7 +125,6 @@ def _build_problem_read(doc: DiagnosticProblem) -> ProblemRead:
 
 
 class DiagnosticProblemService:
-
     @staticmethod
     async def create(
         data: ProblemCreate, created_by: Optional[str] = None
@@ -211,7 +209,7 @@ class DiagnosticProblemService:
         if status:
             filter_dict["status"] = status
         if kw.strip():
-            pattern = {"$regex": kw.strip(), "$options": "i"}
+            pattern = {"$regex": re.escape(kw.strip()), "$options": "i"}
             filter_dict["$or"] = [
                 {"title": pattern},
                 {"error_code": pattern},
@@ -242,7 +240,9 @@ class DiagnosticProblemService:
         return doc
 
     @staticmethod
-    async def set_status(problem_id: PydanticObjectId, target: str) -> DiagnosticProblem:
+    async def set_status(
+        problem_id: PydanticObjectId, target: str
+    ) -> DiagnosticProblem:
         if target not in ("active", "archived"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

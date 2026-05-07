@@ -835,7 +835,7 @@ class TaskService:
         match_conditions = {"tenant_id": tenant_id}
 
         if kw.strip():
-            keyword = kw.strip()
+            keyword = re.escape(kw.strip())
             match_conditions["$or"] = [
                 {"name": {"$regex": keyword, "$options": "i"}},
                 {"en_name": {"$regex": keyword, "$options": "i"}},
@@ -1147,10 +1147,11 @@ class TaskService:
         match_conditions: dict = {"tenant_id": tenant_id}
 
         if kw.strip():
+            keyword = re.escape(kw.strip())
             match_conditions["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
-                {"en_name": {"$regex": kw.strip(), "$options": "i"}},
-                {"remark": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"en_name": {"$regex": keyword, "$options": "i"}},
+                {"remark": {"$regex": keyword, "$options": "i"}},
             ]
         if task_type:
             match_conditions["task_type"] = task_type

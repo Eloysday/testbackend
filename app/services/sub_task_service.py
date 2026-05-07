@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 from beanie import PydanticObjectId
 from app.models.task import (
@@ -811,10 +812,11 @@ class SubTaskService:
         filter_dict: dict = {"tenant_id": tenant_id}
 
         if kw.strip():
+            keyword = re.escape(kw.strip())
             filter_dict["$or"] = [
-                {"workstation": {"$regex": kw.strip(), "$options": "i"}},
-                {"computer_sn": {"$regex": kw.strip(), "$options": "i"}},
-                {"start_date": {"$regex": kw.strip(), "$options": "i"}},
+                {"workstation": {"$regex": keyword, "$options": "i"}},
+                {"computer_sn": {"$regex": keyword, "$options": "i"}},
+                {"start_date": {"$regex": keyword, "$options": "i"}},
             ]
         if user_filter is not None:
             filter_dict["user"] = user_filter

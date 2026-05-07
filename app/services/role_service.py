@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 from datetime import datetime
 from app.models.role import Role
@@ -29,9 +30,10 @@ class RoleService:
     ) -> PaginationModel[RoleRead]:
         filter_dict: dict = {}
         if kw.strip():
+            keyword = re.escape(kw.strip())
             filter_dict["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
-                {"code": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"code": {"$regex": keyword, "$options": "i"}},
             ]
         total = await Role.find(filter_dict).count()
         docs = (

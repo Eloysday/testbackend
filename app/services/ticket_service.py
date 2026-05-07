@@ -2,6 +2,7 @@ import logging
 import asyncio
 import random
 import string
+import re
 from datetime import datetime, timezone, timedelta, date
 from typing import Optional, List
 from beanie import PydanticObjectId
@@ -175,10 +176,9 @@ class TicketService:
         permissions: set[str],
         client_type: Optional[str] = "backend",
     ) -> bool:
-        return (
-            TicketService.normalize_client_type(client_type) == "backend"
-            and TicketService.can_receive_new_notify(permissions)
-        )
+        return TicketService.normalize_client_type(
+            client_type
+        ) == "backend" and TicketService.can_receive_new_notify(permissions)
 
     @staticmethod
     async def get_managed_member_user_ids(
@@ -258,7 +258,9 @@ class TicketService:
             {"reporter_id": {"$in": all_user_ids}},
             {
                 "stages.assignee_id": {"$in": all_user_ids},
-                "$expr": {"$in": [TicketService._current_assignee_expr(), all_user_ids]},
+                "$expr": {
+                    "$in": [TicketService._current_assignee_expr(), all_user_ids]
+                },
             },
         ]
         return {"$or": scope_filters}
@@ -342,7 +344,6 @@ class TicketService:
     #             status_code=status.HTTP_403_FORBIDDEN,
     #             detail="仅可分配给本人管理小组的组长",
     #         )
-
 
     # ── 创建 ──
 
@@ -588,9 +589,9 @@ class TicketService:
                 datetime.min.time(),
                 tzinfo=ZoneInfo("Asia/Shanghai"),
             )
-            date_filter["$lt"] = end_exclusive_local.astimezone(
-                timezone.utc
-            ).replace(tzinfo=None)
+            date_filter["$lt"] = end_exclusive_local.astimezone(timezone.utc).replace(
+                tzinfo=None
+            )
 
         if date_filter:
             and_filters.append(
@@ -613,13 +614,14 @@ class TicketService:
             )
 
         if kw.strip():
+            keyword = re.escape(kw.strip())
             and_filters.append(
                 {
                     "$or": [
-                        {"ticket_no": {"$regex": kw.strip(), "$options": "i"}},
+                        {"ticket_no": {"$regex": keyword, "$options": "i"}},
                         {
                             "stages.description": {
-                                "$regex": kw.strip(),
+                                "$regex": keyword,
                                 "$options": "i",
                             }
                         },
@@ -664,16 +666,20 @@ class TicketService:
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
     ) -> List[TicketRead]:
-        docs = await Ticket.find(
-            {
-                "tenant_id": tenant_id,
-                "status": {"$in": ["assigned", "accepted", "in_progress", "completed"]},
-                "stages.assignee_id": user_id,
-                "$expr": {
-                    "$eq": [TicketService._current_assignee_expr(), user_id]
-                },
-            }
-        ).sort([("completed_at", -1), ("created_at", -1)]).to_list()
+        docs = (
+            await Ticket.find(
+                {
+                    "tenant_id": tenant_id,
+                    "status": {
+                        "$in": ["assigned", "accepted", "in_progress", "completed"]
+                    },
+                    "stages.assignee_id": user_id,
+                    "$expr": {"$eq": [TicketService._current_assignee_expr(), user_id]},
+                }
+            )
+            .sort([("completed_at", -1), ("created_at", -1)])
+            .to_list()
+        )
         return await TicketService._build_ticket_reads(docs)
 
     @staticmethod
@@ -724,9 +730,7 @@ class TicketService:
         if not state:
             create_payload = dict(payload)
             if "last_read_at" not in create_payload:
-                create_payload["last_read_at"] = datetime.fromtimestamp(
-                    0, timezone.utc
-                )
+                create_payload["last_read_at"] = datetime.fromtimestamp(0, timezone.utc)
             await TicketNotifyState(
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -819,10 +823,9 @@ class TicketService:
 
         filt: dict = {"tenant_id": tenant_id, "status": "pending"}
         and_filters: list[dict] = []
-        if (
-            TicketService.has_managed_scope_permission(permissions)
-            and not TicketService.has_backend_permission(permissions)
-        ):
+        if TicketService.has_managed_scope_permission(
+            permissions
+        ) and not TicketService.has_backend_permission(permissions):
             managed_user_ids = await TicketService.get_managed_member_user_ids(
                 tenant_id, user.email
             )
@@ -870,9 +873,7 @@ class TicketService:
         permissions: set[str],
         client_type: Optional[str] = "backend",
     ) -> List[dict]:
-        docs = await TicketService._list_pending_notify_ticket_docs(
-            tenant_id, user.id
-        )
+        docs = await TicketService._list_pending_notify_ticket_docs(tenant_id, user.id)
         state = await TicketNotifyState.find_one(
             {"tenant_id": tenant_id, "user_id": user.id}
         )
@@ -881,9 +882,7 @@ class TicketService:
                 await TicketService.clear_pending_notify(tenant_id, user.id)
             return []
 
-        latest_assigned_at = TicketService._latest_assignment_operated_at(
-            docs, user.id
-        )
+        latest_assigned_at = TicketService._latest_assignment_operated_at(docs, user.id)
         if (
             state
             and state.pending_notify_count == 0
@@ -938,9 +937,7 @@ class TicketService:
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
     ) -> List[TicketRead]:
-        docs = await TicketService._list_pending_notify_ticket_docs(
-            tenant_id, user_id
-        )
+        docs = await TicketService._list_pending_notify_ticket_docs(tenant_id, user_id)
         return await TicketService._build_ticket_reads(docs)
 
     @staticmethod
@@ -977,9 +974,7 @@ class TicketService:
             "tenant_id": tenant_id,
             "status": "assigned",
             "stages.assignee_id": user_id,
-            "$expr": {
-                "$eq": [TicketService._current_assignee_expr(), user_id]
-            },
+            "$expr": {"$eq": [TicketService._current_assignee_expr(), user_id]},
         }
 
     @staticmethod
@@ -987,9 +982,11 @@ class TicketService:
         tenant_id: PydanticObjectId,
         user_id: PydanticObjectId,
     ) -> List[Ticket]:
-        return await Ticket.find(
-            TicketService._pending_notify_filter(tenant_id, user_id)
-        ).sort([("created_at", -1)]).to_list()
+        return (
+            await Ticket.find(TicketService._pending_notify_filter(tenant_id, user_id))
+            .sort([("created_at", -1)])
+            .to_list()
+        )
 
     @staticmethod
     def _latest_assignment_operated_at(
@@ -1049,9 +1046,7 @@ class TicketService:
                     if not state or state.pending_notify_count <= 0:
                         continue
                     last_sent = (
-                        TicketService._ensure_aware_utc(
-                            state.pending_notify_last_sent
-                        )
+                        TicketService._ensure_aware_utc(state.pending_notify_last_sent)
                         if state.pending_notify_last_sent
                         else None
                     )
@@ -1143,8 +1138,18 @@ class TicketService:
                                         "as": "stage",
                                         "cond": {
                                             "$and": [
-                                                {"$eq": ["$$stage.from_status", "sh_processing"]},
-                                                {"$eq": ["$$stage.to_status", "pending"]},
+                                                {
+                                                    "$eq": [
+                                                        "$$stage.from_status",
+                                                        "sh_processing",
+                                                    ]
+                                                },
+                                                {
+                                                    "$eq": [
+                                                        "$$stage.to_status",
+                                                        "pending",
+                                                    ]
+                                                },
                                             ]
                                         },
                                     }
@@ -1190,7 +1195,12 @@ class TicketService:
                                                     "endDate": {
                                                         "$ifNull": [
                                                             "$_cancelled_at",
-                                                            {"$ifNull": ["$_last_stage_at", now_utc]},
+                                                            {
+                                                                "$ifNull": [
+                                                                    "$_last_stage_at",
+                                                                    now_utc,
+                                                                ]
+                                                            },
                                                         ]
                                                     },
                                                     "unit": "second",
@@ -1224,7 +1234,9 @@ class TicketService:
             {
                 "$group": {
                     "_id": None,
-                    "total_processing_seconds": {"$sum": {"$toInt": "$_processing_seconds"}},
+                    "total_processing_seconds": {
+                        "$sum": {"$toInt": "$_processing_seconds"}
+                    },
                     "self_handling_count": {"$sum": "$_self_handling"},
                     "direct_help_count": {"$sum": "$_direct_help"},
                     "escalated_count": {"$sum": "$_escalated"},
@@ -1246,6 +1258,7 @@ class TicketService:
             escalated_count=escalated,
             direct_help_count=direct_help,
         )
+
     # ── 仪表盘统计 ──
 
     @staticmethod
@@ -1352,7 +1365,9 @@ class TicketService:
         base_filt: dict = {"ticket_type": {"$ne": "self_handling"}, "tenant_id": tid}
 
         if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            managed_user_ids = await TicketService.get_managed_member_user_ids(
+                tid, user.email
+            )
             reporter_filter = TicketService.build_managed_stats_reporter_filter(
                 user.id, managed_user_ids
             )
@@ -1401,7 +1416,11 @@ class TicketService:
         }
         pipeline = [
             {"$match": base_filt},
-            {"$addFields": {"_cancelled_at": TicketService._last_cancelled_operated_at_expr()}},
+            {
+                "$addFields": {
+                    "_cancelled_at": TicketService._last_cancelled_operated_at_expr()
+                }
+            },
             {
                 "$facet": {
                     "cumulative": [
@@ -1417,7 +1436,12 @@ class TicketService:
                                         {
                                             "$and": [
                                                 {"$eq": ["$status", "cancelled"]},
-                                                {"$gte": ["$_cancelled_at", today_start_utc]},
+                                                {
+                                                    "$gte": [
+                                                        "$_cancelled_at",
+                                                        today_start_utc,
+                                                    ]
+                                                },
                                             ]
                                         },
                                     ]
@@ -1445,7 +1469,9 @@ class TicketService:
             total_seconds = int(stats_row.get("total_processing_seconds", 0))
             total_hours = round(total_seconds / 3600, 1) if total_seconds else 0
             effective = total - cancelled
-            completion_rate = round(completed / effective * 100, 1) if effective > 0 else 0
+            completion_rate = (
+                round(completed / effective * 100, 1) if effective > 0 else 0
+            )
             return_rate = round(returned / total * 100, 1) if total > 0 else 0
             return TicketPeriodStats(
                 total=total,
@@ -1491,7 +1517,9 @@ class TicketService:
         }
 
         if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            managed_user_ids = await TicketService.get_managed_member_user_ids(
+                tid, user.email
+            )
             reporter_filter = TicketService.build_managed_stats_reporter_filter(
                 user.id, managed_user_ids
             )
@@ -1506,7 +1534,12 @@ class TicketService:
                             "as": "stage",
                             "cond": {
                                 "$and": [
-                                    {"$in": ["$$stage.to_status", list(TERMINAL_STATUSES)]},
+                                    {
+                                        "$in": [
+                                            "$$stage.to_status",
+                                            list(TERMINAL_STATUSES),
+                                        ]
+                                    },
                                     {"$ne": ["$$stage.category_id_main", None]},
                                 ]
                             },
@@ -1516,7 +1549,9 @@ class TicketService:
             },
             {
                 "$addFields": {
-                    "_main_cat": {"$arrayElemAt": ["$_terminal_main_logs.category_id_main", 0]}
+                    "_main_cat": {
+                        "$arrayElemAt": ["$_terminal_main_logs.category_id_main", 0]
+                    }
                 }
             },
             {"$match": {"_main_cat": {"$ne": None}}},
@@ -1595,7 +1630,9 @@ class TicketService:
         }
 
         if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            managed_user_ids = await TicketService.get_managed_member_user_ids(
+                tid, user.email
+            )
             reporter_filter = TicketService.build_managed_stats_reporter_filter(
                 user.id, managed_user_ids
             )
@@ -1608,15 +1645,21 @@ class TicketService:
                         "$filter": {
                             "input": {"$reverseArray": "$stages"},
                             "as": "stage",
-                            "cond": {"$in": ["$$stage.to_status", list(TERMINAL_STATUSES)]},
+                            "cond": {
+                                "$in": ["$$stage.to_status", list(TERMINAL_STATUSES)]
+                            },
                         }
                     }
                 }
             },
             {
                 "$addFields": {
-                    "_main_cat": {"$arrayElemAt": ["$_terminal_logs.category_id_main", 0]},
-                    "_sub_cat": {"$arrayElemAt": ["$_terminal_logs.category_id_sub", 0]},
+                    "_main_cat": {
+                        "$arrayElemAt": ["$_terminal_logs.category_id_main", 0]
+                    },
+                    "_sub_cat": {
+                        "$arrayElemAt": ["$_terminal_logs.category_id_sub", 0]
+                    },
                 }
             },
             {
@@ -1737,7 +1780,9 @@ class TicketService:
         }
 
         if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(tid, user.email)
+            managed_user_ids = await TicketService.get_managed_member_user_ids(
+                tid, user.email
+            )
             reporter_filter = TicketService.build_managed_stats_reporter_filter(
                 user.id, managed_user_ids
             )
@@ -1749,20 +1794,30 @@ class TicketService:
             date_keys.append(f"{d.month}/{d.day}")
         pipeline = [
             {"$match": filt},
-            {"$addFields": {"_cancelled_at": TicketService._last_cancelled_operated_at_expr()}},
+            {
+                "$addFields": {
+                    "_cancelled_at": TicketService._last_cancelled_operated_at_expr()
+                }
+            },
             {
                 "$project": {
                     "_created_key": {
                         "$concat": [
                             {
                                 "$toString": {
-                                    "$month": {"date": "$created_at", "timezone": tz_name}
+                                    "$month": {
+                                        "date": "$created_at",
+                                        "timezone": tz_name,
+                                    }
                                 }
                             },
                             "/",
                             {
                                 "$toString": {
-                                    "$dayOfMonth": {"date": "$created_at", "timezone": tz_name}
+                                    "$dayOfMonth": {
+                                        "date": "$created_at",
+                                        "timezone": tz_name,
+                                    }
                                 }
                             },
                         ]
@@ -1774,13 +1829,19 @@ class TicketService:
                                 "$concat": [
                                     {
                                         "$toString": {
-                                            "$month": {"date": "$completed_at", "timezone": tz_name}
+                                            "$month": {
+                                                "date": "$completed_at",
+                                                "timezone": tz_name,
+                                            }
                                         }
                                     },
                                     "/",
                                     {
                                         "$toString": {
-                                            "$dayOfMonth": {"date": "$completed_at", "timezone": tz_name}
+                                            "$dayOfMonth": {
+                                                "date": "$completed_at",
+                                                "timezone": tz_name,
+                                            }
                                         }
                                     },
                                 ]
@@ -1800,13 +1861,19 @@ class TicketService:
                                 "$concat": [
                                     {
                                         "$toString": {
-                                            "$month": {"date": "$_cancelled_at", "timezone": tz_name}
+                                            "$month": {
+                                                "date": "$_cancelled_at",
+                                                "timezone": tz_name,
+                                            }
                                         }
                                     },
                                     "/",
                                     {
                                         "$toString": {
-                                            "$dayOfMonth": {"date": "$_cancelled_at", "timezone": tz_name}
+                                            "$dayOfMonth": {
+                                                "date": "$_cancelled_at",
+                                                "timezone": tz_name,
+                                            }
                                         }
                                     },
                                 ]
@@ -1819,13 +1886,25 @@ class TicketService:
             {
                 "$project": {
                     "_created_arr": {
-                        "$cond": [{"$ne": ["$_created_key", None]}, ["$_created_key"], []]
+                        "$cond": [
+                            {"$ne": ["$_created_key", None]},
+                            ["$_created_key"],
+                            [],
+                        ]
                     },
                     "_completed_arr": {
-                        "$cond": [{"$ne": ["$_completed_key", None]}, ["$_completed_key"], []]
+                        "$cond": [
+                            {"$ne": ["$_completed_key", None]},
+                            ["$_completed_key"],
+                            [],
+                        ]
                     },
                     "_cancelled_arr": {
-                        "$cond": [{"$ne": ["$_cancelled_key", None]}, ["$_cancelled_key"], []]
+                        "$cond": [
+                            {"$ne": ["$_cancelled_key", None]},
+                            ["$_cancelled_key"],
+                            [],
+                        ]
                     },
                     "_completed_key": 1,
                     "_cancelled_key": 1,
@@ -1834,7 +1913,11 @@ class TicketService:
             {
                 "$project": {
                     "_active_keys": {
-                        "$setUnion": ["$_created_arr", "$_completed_arr", "$_cancelled_arr"]
+                        "$setUnion": [
+                            "$_created_arr",
+                            "$_completed_arr",
+                            "$_cancelled_arr",
+                        ]
                     },
                     "_completed_key": 1,
                     "_cancelled_key": 1,
@@ -2275,10 +2358,9 @@ class TicketService:
                     # 退回后再分配时，标记退回状态-发送通知给被分配人
                     stages = ticket.stages
                     last_stage = stages[-1] if stages else None
-                    should_notify_assignee = (
-                        getattr(last_stage, "from_status", None)
-                        in {"pending", "returned"}
-                    )
+                    should_notify_assignee = getattr(
+                        last_stage, "from_status", None
+                    ) in {"pending", "returned"}
                     if should_notify_assignee:
                         permissions = await TicketService.get_user_permissions(assignee)
                         pending_count = await TicketService._count_pending_notify(
@@ -2301,10 +2383,12 @@ class TicketService:
                                 "event": "ticket_new_notify",
                                 "pending_count": pending_count,
                             }
-                            await ticket_websocket_manager.broadcast_to_user_backend_only(
-                                ticket.tenant_id,
-                                backend_notify_msg,
-                                str(assignee_id),
+                            await (
+                                ticket_websocket_manager.broadcast_to_user_backend_only(
+                                    ticket.tenant_id,
+                                    backend_notify_msg,
+                                    str(assignee_id),
+                                )
                             )
                             await ticket_websocket_manager.broadcast_to_user_collector_only(
                                 ticket.tenant_id,
@@ -2401,10 +2485,12 @@ class TicketService:
             )
             notified_user_ids.add(user_id)
 
-        managed_scope_user_ids = ticket_websocket_manager.get_tenant_user_ids_by_permissions(
-            ticket.tenant_id,
-            {TICKET_MANAGED_SCOPE_PERMISSION},
-            BACKEND_PERMS,
+        managed_scope_user_ids = (
+            ticket_websocket_manager.get_tenant_user_ids_by_permissions(
+                ticket.tenant_id,
+                {TICKET_MANAGED_SCOPE_PERMISSION},
+                BACKEND_PERMS,
+            )
         )
         if managed_scope_user_ids:
             managed_scope_users = await User.find(
@@ -2824,7 +2910,10 @@ class TicketService:
                                                     }
                                                 },
                                                 "in": {
-                                                    "$ifNull": ["$$problem.error_code", None]
+                                                    "$ifNull": [
+                                                        "$$problem.error_code",
+                                                        None,
+                                                    ]
                                                 },
                                             }
                                         },

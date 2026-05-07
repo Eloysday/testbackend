@@ -64,9 +64,10 @@ class TagService:
         if parent_id is not None:
             filter_dict["parent_id"] = parent_id
         if kw.strip():
+            keyword = re.escape(kw.strip())
             filter_dict["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
-                {"code": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"code": {"$regex": keyword, "$options": "i"}},
             ]
 
         total = await Tag.find(filter_dict).count()

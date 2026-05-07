@@ -1,3 +1,4 @@
+import re
 from typing import List
 from datetime import datetime
 from fastapi import HTTPException, status
@@ -39,9 +40,10 @@ class TenantService:
     ) -> PaginationModel[TenantRead]:
         filter_dict: dict = {}
         if kw.strip():
+            keyword = re.escape(kw.strip())
             filter_dict["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
-                {"remark": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"remark": {"$regex": keyword, "$options": "i"}},
             ]
         filter_dict["status"] = {"$ne": "DELETE"}
 

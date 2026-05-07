@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 from datetime import datetime
 from fastapi import HTTPException, status
@@ -47,8 +48,9 @@ class CompanyService:
         filter_dict: dict = {}
         filter_dict["tenant_id"] = tenant_id
         if kw.strip():
+            keyword = re.escape(kw.strip())
             filter_dict["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
             ]
         filter_dict["status"] = {"$ne": "DELETE"}
 

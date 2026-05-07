@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 from beanie import PydanticObjectId
 from app.models.workstation import (
@@ -68,9 +69,10 @@ class WorkstationService:
     ) -> PaginationModel[WorkstationRead]:
         filter_dict: dict = {"tenant_id": tenant_id}
         if kw.strip():
+            keyword = re.escape(kw.strip())
             filter_dict["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
-                {"sn": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"sn": {"$regex": keyword, "$options": "i"}},
             ]
 
         total = await Workstation.find(filter_dict).count()
@@ -97,9 +99,10 @@ class WorkstationService:
         filter_dict: dict = {"tenant_id": tenant_id}
 
         if kw.strip():
+            keyword = re.escape(kw.strip())
             filter_dict["$or"] = [
-                {"name": {"$regex": kw.strip(), "$options": "i"}},
-                {"sn": {"$regex": kw.strip(), "$options": "i"}},
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"sn": {"$regex": keyword, "$options": "i"}},
             ]
 
         total = await Workstation.find(filter_dict).count()

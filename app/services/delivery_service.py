@@ -5,6 +5,7 @@ from fastapi import HTTPException, status, BackgroundTasks
 from pymongo.errors import BulkWriteError
 import asyncio
 import traceback
+import re
 
 from app.models.delivery import (
     Delivery,
@@ -940,7 +941,10 @@ class DeliveryService:
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
         if company:
-            filter_dict["company"] = {"$regex": company, "$options": "i"}
+            filter_dict["company"] = {
+                "$regex": re.escape(company),
+                "$options": "i",
+            }
         if mobile:
             filter_dict["mobile"] = mobile
         if email:
@@ -1064,7 +1068,10 @@ class DeliveryService:
         if tenant_id:
             match_stage["tenant_id"] = tenant_id
         if keyword:
-            match_stage["company"] = {"$regex": keyword, "$options": "i"}
+            match_stage["company"] = {
+                "$regex": re.escape(keyword),
+                "$options": "i",
+            }
         if match_stage:
             pipeline.append({"$match": match_stage})
 
@@ -1096,7 +1103,10 @@ class DeliveryService:
         if tenant_id:
             match_stage["tenant_id"] = tenant_id
         if keyword:
-            match_stage["order_id"] = {"$regex": keyword, "$options": "i"}
+            match_stage["order_id"] = {
+                "$regex": re.escape(keyword),
+                "$options": "i",
+            }
         if match_stage:
             pipeline.append({"$match": match_stage})
 
@@ -1123,7 +1133,10 @@ class DeliveryService:
         if tenant_id:
             match_stage["tenant_id"] = tenant_id
         if keyword:
-            match_stage["mobile"] = {"$regex": keyword, "$options": "i"}
+            match_stage["mobile"] = {
+                "$regex": re.escape(keyword),
+                "$options": "i",
+            }
         if match_stage:
             pipeline.append({"$match": match_stage})
 

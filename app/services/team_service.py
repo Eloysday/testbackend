@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import re
 from typing import List, Optional
 
 from beanie import PydanticObjectId
@@ -18,7 +19,9 @@ class TeamService:
 
     @staticmethod
     def _normalize_emails(emails: Optional[List[str]]) -> List[str]:
-        normalized = [str(email).strip() for email in (emails or []) if str(email).strip()]
+        normalized = [
+            str(email).strip() for email in (emails or []) if str(email).strip()
+        ]
         return list(dict.fromkeys(normalized))
 
     @staticmethod
@@ -38,9 +41,7 @@ class TeamService:
         return {user.email: user for user in users}
 
     @staticmethod
-    async def _validate_team_leader(
-        email: str, tenant_id: PydanticObjectId
-    ) -> User:
+    async def _validate_team_leader(email: str, tenant_id: PydanticObjectId) -> User:
         user = await User.find_one({"tenant_id": tenant_id, "email": email})
         if not user:
             raise HTTPException(
@@ -110,7 +111,8 @@ class TeamService:
                 )
 
             new_group_leaders = [
-                email for email, user in users_to_add.items()
+                email
+                for email, user in users_to_add.items()
                 if TeamService.GROUP_LEADER_ROLE in (user.roles or [])
             ]
             if new_group_leaders:
@@ -243,7 +245,9 @@ class TeamService:
         users_by_email = await TeamService._get_users_by_emails(
             data.tenant_id, member_emails
         )
-        missing_emails = [email for email in member_emails if email not in users_by_email]
+        missing_emails = [
+            email for email in member_emails if email not in users_by_email
+        ]
         if missing_emails:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -343,9 +347,7 @@ class TeamService:
             new_emails = TeamService._normalize_emails(
                 [str(e) for e in (payload["member_emails"] or [])]
             )
-            await TeamService._modify_members_by_overwrite(
-                team, tenant_id, new_emails
-            )
+            await TeamService._modify_members_by_overwrite(team, tenant_id, new_emails)
 
         return await TeamService._to_read(
             await Team.find_one(Team.id == team_id, Team.tenant_id == tenant_id)
@@ -415,7 +417,10 @@ class TeamService:
     ) -> PaginationModel[TeamRead]:
         match_conditions: dict = {"tenant_id": tenant_id}
         if kw.strip():
-            match_conditions["name"] = {"$regex": kw.strip(), "$options": "i"}
+            match_conditions["name"] = {
+                "$regex": re.escape(kw.strip()),
+                "$options": "i",
+            }
         if team_leader_email and team_leader_email.strip():
             match_conditions["team_leader_email"] = team_leader_email.strip()
 
@@ -448,9 +453,10 @@ class TeamService:
             "team_id": None,
         }
         if kw.strip():
+            keyword = re.escape(kw.strip())
             match_conditions["$or"] = [
-                {"email": {"$regex": kw.strip(), "$options": "i"}},
-                {"nickname": {"$regex": kw.strip(), "$options": "i"}},
+                {"email": {"$regex": keyword, "$options": "i"}},
+                {"nickname": {"$regex": keyword, "$options": "i"}},
             ]
         users = await User.find(match_conditions).sort(User.email).limit(size).to_list()
         return [
@@ -518,9 +524,9 @@ class TeamService:
         )
 
         member_emails = [u.email for u in member_users] if member_users else None
-        member_names = [
-            (u.nickname or u.email) for u in member_users
-        ] if member_users else None
+        member_names = (
+            [(u.nickname or u.email) for u in member_users] if member_users else None
+        )
 
         return TeamRead(
             id=team.id,
