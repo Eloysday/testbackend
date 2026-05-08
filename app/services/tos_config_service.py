@@ -10,6 +10,7 @@ from app.core.logging_config import logger
 from app.core.aliyun_sts import assume_role as assume_role_aliyun
 from app.core.secret_crypto import decrypt_secret, encrypt_secret
 from app.core.volc_sts import assume_role
+from app.models.tenant import Tenant
 from app.models.tos_config import TOSConfig
 from app.schemas.tos_config_schema import (
     STSTemporaryCredential,
@@ -515,6 +516,32 @@ class TOSConfigService:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="当前组织未配置上传配置",
         )
+
+    @staticmethod
+    async def resolve_public_query_secret_config(
+        tenant_id: Optional[PydanticObjectId],
+    ) -> TOSConfigSecretResolved:
+        if tenant_id is not None:
+            return await TOSConfigService.resolve_secret_config(tenant_id)
+
+        tenants = (
+            await Tenant.find(Tenant.status != "DELETE")
+            .sort("created_at")
+            .limit(1)
+            .to_list()
+        )
+        if not tenants:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="系统中未找到可用组织，无法读取 public_query 导出配置",
+            )
+
+        fallback_tenant = tenants[0]
+        logger.info(
+            "public_query 未传 tenant_id，使用最早组织默认上传配置: "
+            f"tenant_id={fallback_tenant.id} tenant_name={fallback_tenant.name}"
+        )
+        return await TOSConfigService.resolve_secret_config(fallback_tenant.id)
 
     @staticmethod
     async def resolve_secret_config_for_out_task_ids(

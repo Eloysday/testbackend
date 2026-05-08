@@ -571,9 +571,13 @@ class DataService:
         try:
             query = await DataService._build_public_query_filter(tenant_id, params)
             total_records = await Data.find(query).count()
-            storage_config = await TOSConfigService.resolve_secret_config(tenant_id)
-            default_source_bucket = DataService._get_source_bucket_from_config(
-                storage_config
+            storage_config = await TOSConfigService.resolve_public_query_secret_config(
+                tenant_id
+            )
+            default_source_bucket = (
+                DataService._get_source_bucket_from_config(storage_config)
+                if tenant_id is not None
+                else None
             )
             await PublicQueryExportRecord.find_one(
                 PublicQueryExportRecord.id == record_id
@@ -1651,11 +1655,13 @@ class DataService:
 
     @staticmethod
     async def query_public_data(
-        tenant_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId],
         params: DataQueryRequest,
         background_tasks: BackgroundTasks,
     ) -> DataQueryExportTaskAcceptedResponse:
-        tos_config = await TOSConfigService.resolve_secret_config(tenant_id)
+        tos_config = await TOSConfigService.resolve_public_query_secret_config(
+            tenant_id
+        )
         export_target = build_public_query_export_target(tos_config)
         record = PublicQueryExportRecord(
             tenant_id=tenant_id,

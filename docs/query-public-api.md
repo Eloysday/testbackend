@@ -17,6 +17,7 @@
 补充说明：
 
 - 默认不按任务用途过滤；如需筛选生产/测试数据，请传 `task_usage_type_query`，支持 `PROD`、`TEST`
+- `tenant_id` 不传时会跨租户查询；导出结果文件会使用系统中最早创建组织的默认上传配置生成和上传
 
 ## 结果文件格式
 
@@ -35,13 +36,13 @@
 - 方法：`POST`
 - 路径：`/api/v1/data/query_public`
 - Content-Type：`application/json`
-- Query 参数：`tenant_id`（必填）
+- Query 参数：`tenant_id`（可选）
 
 ### Query 参数
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `tenant_id` | `string` | 是 | 租户 ID。系统会按该租户读取对象存储配置，并且只导出该租户下的数据 |
+| `tenant_id` | `string` | 否 | 租户 ID。传入时只导出该租户下的数据，并使用该租户默认上传配置；不传时跨租户查询，并使用系统中最早创建组织的默认上传配置生成导出文件 |
 
 - tenant_id: 69b001bb14ab30eb5f9dc29d (鹿明数采厂)
 
