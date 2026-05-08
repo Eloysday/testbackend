@@ -25,6 +25,12 @@ INDEX_SPECS = {
         {"key": {"created_at": 1}, "name": "created_at_1"},
         {"key": {"priority": 1}, "name": "priority_1"},
         {"key": {"tag_ids": 1}, "name": "tag_ids_1"},
+        {
+            "key": {"out_task_id": 1},
+            "name": "uniq_task_out_task_id",
+            "unique": True,
+            "partialFilterExpression": {"out_task_id": {"$type": "string"}},
+        },
     ],
     "sub_task": [
         {"key": {"task_id": 1}, "name": "task_id_1"},

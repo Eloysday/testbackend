@@ -176,8 +176,8 @@ async def assign_team_leader(
 
 @router.get(
     "/check_out_task_id",
-    summary="检查taskid是否可用",
-    description="权限要求：`task:add`",
+    summary="检查taskid是否全局可用",
+    description="权限要求：`task:add`；任务ID全局唯一",
     response_model=ResponseModel[bool],
     dependencies=[Depends(require_permissions("task:add"))],
 )
