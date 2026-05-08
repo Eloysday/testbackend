@@ -149,6 +149,15 @@ INDEX_SPECS = {
         {"key": {"team_leader_email": 1}, "name": "team_leader_email_1"},
         {"key": {"group_leader_email": 1}, "name": "group_leader_email_1"},
     ],
+    "tenant": [
+        {"key": {"name": 1}, "name": "name_1", "unique": True},
+        {
+            "key": {"code": 1},
+            "name": "code_1",
+            "unique": True,
+            "partialFilterExpression": {"code": {"$type": "string"}},
+        },
+    ],
     "task_dispatch_binding": [
         {"key": {"machine_id": 1}, "name": "machine_id_1"},
         {"key": {"lease_expire_at": 1}, "name": "lease_expire_at_1"},

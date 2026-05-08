@@ -41,6 +41,7 @@ class UserRead(BaseUser[PydanticObjectId]):
     company_name: Optional[str] = Field(None, description="所属外包公司名称")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     tenant_name: Optional[str] = Field(None, description="归属组织名字")
+    tenant_code: Optional[str] = Field(None, description="归属组织代号")
     team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
     team_name: Optional[str] = Field(None, description="所属小组名称")
     managed_teams: Optional[List[TeamRead]] = Field(
@@ -79,6 +80,7 @@ class UserProfile(BaseModel):
     company_name: Optional[str] = Field(None, description="所属外包公司名称")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     tenant_name: Optional[str] = Field(None, description="归属组织名称")
+    tenant_code: Optional[str] = Field(None, description="归属组织代号")
     team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
     team_name: Optional[str] = Field(None, description="所属小组名称")
 
