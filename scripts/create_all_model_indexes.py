@@ -45,6 +45,7 @@ INDEX_SPECS = {
         {"key": {"out_task_id": 1}, "name": "out_task_id_1"},
         {"key": {"task_type": 1}, "name": "task_type_1"},
         {"key": {"task_usage_type": 1}, "name": "task_usage_type_1"},
+        {"key": {"is_lumos": 1}, "name": "is_lumos_1"},
         {
             "key": {"tenant_id": 1, "created_at": -1},
             "name": "tenant_id_1_created_at_-1",
@@ -69,6 +70,17 @@ INDEX_SPECS = {
         {
             "key": {"urdf_acone": 1, "created_at": -1},
             "name": "urdf_acone_1_created_at_-1",
+        },
+        {
+            "key": {
+                "is_lumos": 1,
+                "upload_tos": 1,
+                "offline_dispatch_status": 1,
+                "offline_dispatch_retry_count": 1,
+                "offline_dispatch_lease_expire_at": 1,
+                "created_at": 1,
+            },
+            "name": "is_lumos_1_upload_tos_1_offline_dispatch_status_1_offline_dispatch_retry_count_1_offline_dispatch_lease_expire_at_1_created_at_1",
         },
         {
             "key": {

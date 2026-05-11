@@ -41,7 +41,7 @@ class TaskCreate(BaseModel):
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
     upload_config_ids: Optional[List[PydanticObjectId]] = Field(
         None,
-        description="上传配置ID列表；为空时使用租户默认配置，非空时必须包含默认配置",
+        description="上传配置ID列表；为空时使用租户默认配置",
     )
 
     @field_validator("task_usage_type", mode="before")
@@ -188,7 +188,7 @@ class TaskRead(BaseModel):
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
     upload_config_ids: Optional[List[PydanticObjectId]] = Field(
         None,
-        description="上传配置ID列表；为空时使用租户默认配置，非空时必须包含默认配置",
+        description="上传配置ID列表；为空时使用租户默认配置",
     )
     upload_config_names: Optional[List[str]] = Field(
         None, description="上传配置名称列表"
@@ -341,7 +341,7 @@ class TaskUpdate(BaseModel):
     deadline: Optional[date] = Field(None, description="截止日期(年月日)")
     upload_config_ids: Optional[List[PydanticObjectId]] = Field(
         None,
-        description="上传配置ID列表；为空时使用租户默认配置，非空时必须包含默认配置",
+        description="上传配置ID列表；为空时使用租户默认配置",
     )
 
     @field_validator("task_usage_type", mode="before")

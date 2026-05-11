@@ -117,6 +117,7 @@ class Data(Document):
         default_factory=list,
         description="按上传配置维度记录的上传结果，包含默认配置",
     )
+    is_lumos: bool = Field(default=False, description="是否属于鹿明上传配置数据")
 
     evaluate_status: str = Field(
         default="UNKNOW",
@@ -215,6 +216,7 @@ class Data(Document):
             "out_task_id",
             "task_type",
             "task_usage_type",
+            "is_lumos",
             [("tenant_id", 1), ("created_at", -1)],
             [("tenant_id", 1), ("collect_at", -1)],
             [("out_task_id", 1), ("tenant_id", 1)],
@@ -222,6 +224,17 @@ class Data(Document):
             [("sub_task_id", 1), ("tenant_id", 1)],
             [("evaluate_status", 1), ("created_at", -1)],
             [("urdf_acone", 1), ("created_at", -1)],
+            IndexModel(
+                [
+                    ("is_lumos", 1),
+                    ("upload_tos", 1),
+                    ("offline_dispatch_status", 1),
+                    ("offline_dispatch_retry_count", 1),
+                    ("offline_dispatch_lease_expire_at", 1),
+                    ("created_at", 1),
+                ],
+                name="is_lumos_1_upload_tos_1_offline_dispatch_status_1_offline_dispatch_retry_count_1_offline_dispatch_lease_expire_at_1_created_at_1",
+            ),
             [
                 ("upload_tos", 1),
                 ("offline_dispatch_status", 1),

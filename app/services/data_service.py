@@ -336,6 +336,7 @@ class DataService:
     ) -> Dict[str, Any]:
         query: Dict[str, Any] = {
             "status": {"$ne": "DELETE"},
+            "is_lumos": True,
         }
         if tenant_id:
             query["tenant_id"] = tenant_id
@@ -1213,11 +1214,13 @@ class DataService:
     @staticmethod
     async def update_data(d: DataUpdate) -> DataRead:
         update_data = d.model_dump(exclude_unset=True)
+        update_data["is_lumos"] = True
         update_data["updated_at"] = datetime.utcnow()
         existing = await Data.find_one({"session_path": d.session_path})
         if existing:
             await existing.set(update_data)
-            return DataRead(**existing.model_dump(exclude_none=True))
+            refreshed = await Data.get(existing.id)
+            return DataRead.model_validate(refreshed)
         else:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
@@ -1228,6 +1231,10 @@ class DataService:
         if config.storage_type == TOSConfigService.STORAGE_TYPE_OSS:
             return config.oss_src_bucket
         return config.tos_src_bucket
+
+    @staticmethod
+    def _is_lumos_upload_config(config_name: Optional[str]) -> bool:
+        return "鹿明" in (config_name or "")
 
     @staticmethod
     async def _resolve_upload_result_config(
@@ -1324,6 +1331,9 @@ class DataService:
             upload_payload["tos_bucket"] = DataService._get_upload_bucket_from_config(
                 config
             )
+        is_lumos_config = DataService._is_lumos_upload_config(
+            upload_payload.get("config_name")
+        )
 
         current_results = [
             DataService._normalize_upload_result_item(item)
@@ -1348,6 +1358,8 @@ class DataService:
             ],
             "updated_at": datetime.utcnow(),
         }
+        if is_lumos_config:
+            update_data["is_lumos"] = True
         if bool(config.is_default):
             for key in [
                 "tos_bucket",
@@ -1440,6 +1452,7 @@ class DataService:
     def _build_offline_dispatch_available_query(now: datetime) -> Dict[str, Any]:
         return {
             "status": {"$ne": "DELETE"},
+            "is_lumos": True,
             "upload_tos": True,
             "$and": [
                 {

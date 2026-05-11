@@ -5,7 +5,7 @@ import re
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
 
-TENANT_CODE_PATTERN = r"^[A-Z0-9]{2,5}$"
+TENANT_CODE_PATTERN = r"^[A-Z0-9]{2,15}$"
 
 
 class TenantCreate(BaseModel):
@@ -25,7 +25,7 @@ class TenantCreate(BaseModel):
     @classmethod
     def validate_code(cls, value: str) -> str:
         if not re.fullmatch(TENANT_CODE_PATTERN, value):
-            raise ValueError("组织代号必须为2-5位大写字母或数字组合")
+            raise ValueError("组织代号必须为2-15位大写字母或数字组合")
         return value
 
 
@@ -64,5 +64,5 @@ class TenantUpdate(BaseModel):
         if value is None:
             return value
         if not re.fullmatch(TENANT_CODE_PATTERN, value):
-            raise ValueError("组织代号必须为2-5位大写字母或数字组合")
+            raise ValueError("组织代号必须为2-15位大写字母或数字组合")
         return value

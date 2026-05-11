@@ -398,6 +398,7 @@ class DataRead(BaseModel):
         default_factory=list,
         description="按上传配置维度记录的上传结果，包含默认配置",
     )
+    is_lumos: bool = Field(default=False, description="是否属于鹿明上传配置数据")
     baseline1: Optional[str] = Field(
         None, description="离线评估 PASS, FAIL, UNKNOW", example="PASS"
     )
