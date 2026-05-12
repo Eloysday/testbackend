@@ -860,8 +860,8 @@ class DataService:
                 ]
             else:
                 query["data_source"] = {"$in": data_source_values}
-        if params.task_usage_type_query:
-            query["task_usage_type"] = {"$in": params.task_usage_type_query}
+        task_usage_type_query = params.task_usage_type_query or ["PROD"]
+        query["task_usage_type"] = {"$in": task_usage_type_query}
         if params.scene_type_query:
             query["scene_type"] = {"$in": params.scene_type_query}
         if params.baseline0_query:

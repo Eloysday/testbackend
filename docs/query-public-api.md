@@ -1,7 +1,7 @@
 # Public Query Export API
 
 - 生产地址： http://192.168.32.64
-
+- 注：蓝色标记为即将发布的新功能
 ## 概述
 
 `/api/v1/data/query_public` 是异步导出接口。 
@@ -14,10 +14,6 @@
 4. 调用方通过 `GET /api/v1/data/query_public/{record_id}` 查询导出状态
 5. 状态变为 `SUCCESS` 后，再使用返回的 `download_url` 下载结果文件
 
-补充说明：
-
-- 默认不按任务用途过滤；如需筛选生产/测试数据，请传 `task_usage_type_query`，支持 `PROD`、`TEST`
-- `tenant_id` 不传时会跨租户查询；导出结果文件会使用系统中最早创建组织的默认上传配置生成和上传
 
 ## 结果文件格式
 
@@ -62,7 +58,7 @@
 | `gripper_query` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation`、`OnlyEgo` |
 | `project_query` | `string[]` | 否 | 项目筛选。传项目名称列表，服务端会先按 `project.name` 找项目，再过滤该项目下的数据 |
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
-| `task_usage_type_query` | `string[]` | 否 | 任务用途类型筛选。可选值 `PROD`、`TEST`。不传则不按任务用途过滤 |
+| `task_usage_type_query` | `string[]` | 否 | 任务用途类型筛选。可选值 `PROD`、`TEST`。不传、传 `null` 或空数组时默认按 `PROD` 过滤；如需跨生产/测试查询请传 `["PROD","TEST"]` |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
 | `baseline0_query` | `string[]` | 否 | 即时评估结果筛选。底层匹配 `data.baseline0`，可选值 `PASS`、`FAIL`、`UNKNOW` |
 | `baseline1_query` | `string[]` | 否 | 离线评估结果筛选。底层匹配 `data.baseline1`，可选值 `PASS`、`FAIL`、`UNKNOW` |

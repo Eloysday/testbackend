@@ -87,8 +87,8 @@ class DataQueryRequest(BaseModel):
         example=["data_factory"],
     )
     task_usage_type_query: Optional[List[str]] = Field(
-        None,
-        description="任务用途类型筛选（PROD/TEST）。不传则不过滤",
+        default_factory=lambda: ["PROD"],
+        description="任务用途类型筛选（PROD/TEST）。不传则默认按PROD过滤",
         example=["PROD"],
     )
     scene_type_query: Optional[List[str]] = Field(
