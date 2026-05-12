@@ -3,7 +3,7 @@ from typing import Optional
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
 
-from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.dal import get_tenant_id, get_tenant_id_or_None, has_global_data_scope
 from app.core.permissions import require_permissions
 from app.schemas.response import PaginationModel, ResponseModel
 from app.schemas.team_schema import (
@@ -65,7 +65,7 @@ async def list_teams(
     user=Depends(require_permissions("team:list")),
 ):
     try:
-        if _is_team_leader_user(user) and not user.is_superuser:
+        if _is_team_leader_user(user) and not has_global_data_scope(user):
             data = await TeamService.list_teams(
                 tenant_id=tenant_id,
                 size=size,
@@ -119,7 +119,7 @@ async def get_team(
         team = await TeamService.get_team(team_id, tenant_id)
         if (
             _is_team_leader_user(user)
-            and not user.is_superuser
+            and not has_global_data_scope(user)
             and team.team_leader_email != user.email
         ):
             return ResponseModel.err("无权查看该小组")

@@ -31,7 +31,7 @@ from app.core.translate import translate_text
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
-from app.core.dal import get_tenant_id, get_tenant_id_or_None
+from app.core.dal import get_tenant_id, get_tenant_id_or_None, has_global_data_scope
 from app.services.tag_service import TagService
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
@@ -298,7 +298,7 @@ async def list_tasks(
     user=Depends(require_permissions("task:list")),
 ):
     try:
-        if TaskService._is_team_leader_user(user):
+        if TaskService._is_team_leader_user(user) and not has_global_data_scope(user):
             assigned_supervisor_email = user.email
             dispatch_status = "dispatched"
         if tag_ids and include_child_tags:
