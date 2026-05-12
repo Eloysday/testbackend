@@ -8,11 +8,28 @@ from app.models.team import Team
 from app.models.user import User
 
 TEAM_LEADER_ROLE = "team_leader"
+DATA_GLOBAL_SCOPE_ROLES = {
+    "manager",
+    "manager_read",
+    "supervisor",
+    "delivery_supervisor",
+}
 
 
 def _is_team_leader_user(user: User) -> bool:
     user_roles = set(getattr(user, "roles", []) or [])
     return TEAM_LEADER_ROLE in user_roles
+
+
+def _has_any_role(user: User, role_codes: set[str]) -> bool:
+    user_roles = set(getattr(user, "roles", []) or [])
+    return bool(user_roles & role_codes)
+
+
+def has_global_data_scope(user: User) -> bool:
+    if not user:
+        return False
+    return user.is_superuser or _has_any_role(user, DATA_GLOBAL_SCOPE_ROLES)
 
 
 async def get_team_member_emails(team_id) -> list[str]:
@@ -45,6 +62,9 @@ async def get_data_filter(current_user: User = Depends(current_active_user)) -> 
     tenant_id = getattr(current_user, "tenant_id", None)
     if tenant_id is not None:
         filter_query["tenant_id"] = tenant_id
+
+    if has_global_data_scope(current_user):
+        return filter_query
 
     if _is_team_leader_user(current_user):
         member_emails = await get_managed_team_member_emails(current_user.email)
