@@ -21,6 +21,7 @@ from app.models.company import Company
 from app.models.tenant import Tenant
 from app.models.tos_config import TOSConfig
 from app.models.delivery import Delivery, DeliveryRecord
+from app.models.offline_delivery import OfflineDelivery, OfflineDeliveryRecord
 from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.tag import Tag
 from app.models.team import Team
@@ -45,6 +46,7 @@ from app.api.v1 import (
     company,
     tenant,
     delivery,
+    offline_delivery,
     tag,
     tos_config,
     team,
@@ -109,6 +111,8 @@ async def lifespan(app: FastAPI):
             TOSConfig,
             Delivery,
             DeliveryRecord,
+            OfflineDelivery,
+            OfflineDeliveryRecord,
             PublicQueryExportRecord,
             Tag,
             Team,
@@ -175,6 +179,7 @@ app.include_router(sub_task.router, prefix="/api/v1")
 app.include_router(data.router, prefix="/api/v1")
 app.include_router(statistics.router, prefix="/api/v1")
 app.include_router(delivery.router, prefix="/api/v1")
+app.include_router(offline_delivery.router, prefix="/api/v1")
 app.include_router(tag.router, prefix="/api/v1")
 app.include_router(tos_config.router, prefix="/api/v1")
 app.include_router(team.router, prefix="/api/v1")

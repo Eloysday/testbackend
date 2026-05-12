@@ -122,6 +122,33 @@ INDEX_SPECS = {
             "name": "delivery_id_1_session_path_1",
         },
     ],
+    "offline_delivery": [
+        {"key": {"tenant_id": 1, "order_id": 1}, "name": "tenant_id_1_order_id_1"},
+        {"key": {"tenant_id": 1, "company": 1}, "name": "tenant_id_1_company_1"},
+        {"key": {"tenant_id": 1, "mobile": 1}, "name": "tenant_id_1_mobile_1"},
+        {
+            "key": {"tenant_id": 1, "status": 1, "created_at": -1},
+            "name": "tenant_id_1_status_1_created_at_-1",
+        },
+    ],
+    "offline_delivery_record": [
+        {
+            "key": {"offline_delivery_id": 1, "out_task_id": 1},
+            "name": "offline_delivery_id_1_out_task_id_1",
+        },
+        {
+            "key": {"offline_delivery_id": 1, "session_path": 1},
+            "name": "offline_delivery_id_1_session_path_1",
+        },
+        {
+            "key": {"tenant_id": 1, "session_path": 1},
+            "name": "tenant_id_1_session_path_1",
+        },
+        {
+            "key": {"tenant_id": 1, "order_id": 1},
+            "name": "tenant_id_1_order_id_1",
+        },
+    ],
     "diagnostic_category": [
         {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
         {"key": {"parent_id": 1}, "name": "parent_id_1"},
