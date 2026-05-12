@@ -36,6 +36,7 @@ import json
 from app.core.translate import translate_text
 import numpy as np
 from app.utils.utc_util import today_local_date
+from pymongo.errors import DuplicateKeyError
 
 TEAM_LEADER_ROLE = "team_leader"
 
@@ -87,23 +88,6 @@ class TaskService:
         )
         if not normalized_ids:
             return None
-        default_config = await TOSConfig.find_one(
-            {
-                "tenant_id": tenant_id,
-                "status": {"$ne": "DELETE"},
-                "is_default": True,
-            }
-        )
-        if not default_config:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="当前组织缺少默认上传配置，无法保存任务上传地址",
-            )
-        if str(default_config.id) not in normalized_ids:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="任务选择上传地址时，必须包含当前组织默认上传地址",
-            )
         object_ids = [PydanticObjectId(config_id) for config_id in normalized_ids]
         configs = await TOSConfig.find(
             {
@@ -200,6 +184,13 @@ class TaskService:
             return False
         user_roles = set(getattr(user, "roles", []) or [])
         return TEAM_LEADER_ROLE in user_roles
+
+    @staticmethod
+    def _normalize_out_task_id(out_task_id: Optional[str]) -> Optional[str]:
+        if out_task_id is None:
+            return None
+        normalized = str(out_task_id).strip()
+        return normalized or None
 
     @staticmethod
     async def _resolve_supervisor_emails(
@@ -500,15 +491,18 @@ class TaskService:
 
     @staticmethod
     async def out_task_id_is_exist(
-        out_task_id: str, tenant_id: PydanticObjectId
+        out_task_id: str,
+        tenant_id: Optional[PydanticObjectId] = None,
+        exclude_task_id: Optional[PydanticObjectId] = None,
     ) -> bool:
-        if out_task_id:
-            existing_task = await Task.find_one(
-                {"out_task_id": out_task_id, "tenant_id": tenant_id}
-            )
-            return existing_task is not None
-        else:
+        normalized_out_task_id = TaskService._normalize_out_task_id(out_task_id)
+        if not normalized_out_task_id:
             return False
+        query: dict[str, Any] = {"out_task_id": normalized_out_task_id}
+        if exclude_task_id is not None:
+            query["_id"] = {"$ne": exclude_task_id}
+        existing_task = await Task.find_one(query)
+        return existing_task is not None
 
     @staticmethod
     async def _to_task_read(task: Task) -> TaskRead:
@@ -605,16 +599,21 @@ class TaskService:
         task_data: TaskCreate,
         created_by: Optional[str] = None,
     ) -> TaskRead:
-        if task_data.out_task_id:
-            if await TaskService.out_task_id_is_exist(
-                task_data.out_task_id, task_data.tenant_id
-            ):
-                logger.error(f"任务ID '{task_data.out_task_id}' 已存在")
+        normalized_out_task_id = TaskService._normalize_out_task_id(
+            task_data.out_task_id
+        )
+        if normalized_out_task_id:
+            if await TaskService.out_task_id_is_exist(normalized_out_task_id):
+                logger.error(f"任务ID '{normalized_out_task_id}' 已存在")
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,  # 或 400
-                    detail=f"任务ID '{task_data.out_task_id}' 已存在",
+                    detail=f"任务ID '{normalized_out_task_id}' 已存在",
                 )
         task_dict = task_data.model_dump(exclude_none=True)
+        if normalized_out_task_id:
+            task_dict["out_task_id"] = normalized_out_task_id
+        else:
+            task_dict.pop("out_task_id", None)
         if "assigned_supervisor_emails" in task_dict:
             task_dict[
                 "assigned_supervisor_emails"
@@ -626,11 +625,17 @@ class TaskService:
             task_dict["upload_config_ids"] = await TaskService._resolve_upload_configs(
                 task_data.tenant_id, task_dict["upload_config_ids"]
             )
-        if task_data.out_task_id:
-            task_dict["group_id"] = task_data.out_task_id[:12]
+        if normalized_out_task_id:
+            task_dict["group_id"] = normalized_out_task_id[:12]
         task_dict["created_by"] = created_by
         t = Task(**task_dict)
-        await t.insert()
+        try:
+            await t.insert()
+        except DuplicateKeyError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"任务ID '{normalized_out_task_id}' 已存在",
+            )
         return await TaskService._to_task_read(t)
 
     @staticmethod
@@ -1229,10 +1234,12 @@ class TaskService:
             ] = await TaskService._resolve_upload_configs(
                 task.tenant_id, update_data["upload_config_ids"]
             )
-        if (
-            "out_task_id" in update_data
-            and update_data["out_task_id"] != task.out_task_id
-        ):
+        if "out_task_id" in update_data and TaskService._normalize_out_task_id(
+            update_data["out_task_id"]
+        ) != TaskService._normalize_out_task_id(task.out_task_id):
+            normalized_out_task_id = TaskService._normalize_out_task_id(
+                update_data["out_task_id"]
+            )
             existing_data_count = await Data.find(
                 {
                     "tenant_id": task.tenant_id,
@@ -1245,19 +1252,32 @@ class TaskService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="任务已产生数据，不能修改任务ID",
                 )
-            if update_data["out_task_id"]:
+            if normalized_out_task_id:
                 if await TaskService.out_task_id_is_exist(
-                    update_data["out_task_id"], task.tenant_id
+                    normalized_out_task_id,
+                    exclude_task_id=task.id,
                 ):
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
-                        detail=f"任务ID '{update_data['out_task_id']}' 已存在",
+                        detail=f"任务ID '{normalized_out_task_id}' 已存在",
                     )
-                update_data["group_id"] = update_data["out_task_id"][:12]
+                update_data["out_task_id"] = normalized_out_task_id
+                update_data["group_id"] = normalized_out_task_id[:12]
             else:
+                update_data["out_task_id"] = None
                 update_data["group_id"] = None
+        elif "out_task_id" in update_data:
+            update_data["out_task_id"] = TaskService._normalize_out_task_id(
+                update_data["out_task_id"]
+            )
         update_data["updated_at"] = datetime.utcnow()
-        await task.set(update_data)
+        try:
+            await task.set(update_data)
+        except DuplicateKeyError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"任务ID '{update_data.get('out_task_id')}' 已存在",
+            )
         task = await Task.get(task.id)
         return await TaskService._to_task_read(task)
 
@@ -1551,15 +1571,19 @@ class TaskService:
             c += 1
             logger.info(f"insert task {c}")
             try:
-                out_task_id = row.get("taskid")
+                out_task_id = TaskService._normalize_out_task_id(row.get("taskid"))
                 if out_task_id is None:
                     row["失败原因"] = "任务ID为空"
                     failed_rows.append(row)
                     logger.error(f"任务ID {out_task_id} 为空")
                     continue
-                existing_task = await Task.find_one(
-                    Task.out_task_id == out_task_id, Task.tenant_id == tenant_id
-                )
+                row["taskid"] = out_task_id
+                existing_task = await Task.find_one(Task.out_task_id == out_task_id)
+                if existing_task and existing_task.tenant_id != tenant_id:
+                    row["失败原因"] = "任务ID已在其他组织存在"
+                    failed_rows.append(row)
+                    logger.error(f"任务ID {out_task_id} 已在其他组织存在")
+                    continue
                 en_name = ""
                 if not existing_task:
                     en_name = await asyncio.to_thread(translate_text, row["name"])

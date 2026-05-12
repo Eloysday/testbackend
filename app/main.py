@@ -22,11 +22,16 @@ from app.models.tenant import Tenant
 from app.models.tos_config import TOSConfig
 from app.models.delivery import Delivery, DeliveryRecord
 from app.models.public_query_export_record import PublicQueryExportRecord
+from app.models.public_query_vepfs_download_task import PublicQueryVepfsDownloadTask
 from app.models.tag import Tag
 from app.models.team import Team
 from app.models.task_dispatch_binding import TaskDispatchBinding
 from app.models.audit_log import AuditLog
-from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem, DiagnosticUsageRecord
+from app.models.diagnostic import (
+    DiagnosticCategory,
+    DiagnosticProblem,
+    DiagnosticUsageRecord,
+)
 from app.models.ticket import Ticket
 from app.models.ticket_notify_state import TicketNotifyState
 from app.api.v1 import (
@@ -61,6 +66,10 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.errors import RateLimitExceeded
 from app.core.scheduled_jobs import start_scheduler, shutdown_scheduler
+from app.core.public_query_vepfs_worker import (
+    shutdown_public_query_vepfs_worker,
+    start_public_query_vepfs_worker,
+)
 from app.core.rate_limit import limiter
 from app.services.audit_service import AuditService
 from app.services.ticket_service import TicketService
@@ -110,6 +119,7 @@ async def lifespan(app: FastAPI):
             Delivery,
             DeliveryRecord,
             PublicQueryExportRecord,
+            PublicQueryVepfsDownloadTask,
             Tag,
             Team,
             TaskDispatchBinding,
@@ -124,12 +134,14 @@ async def lifespan(app: FastAPI):
     )
     logger.info("Database initialized.")
     pending_notify_task = asyncio.create_task(TicketService.run_pending_notify_loop())
+    start_public_query_vepfs_worker()
     if settings.enable_scheduler:
         start_scheduler()
     yield
     pending_notify_task.cancel()
     with suppress(asyncio.CancelledError):
         await pending_notify_task
+    await shutdown_public_query_vepfs_worker()
     client.close()
     if settings.enable_scheduler:
         shutdown_scheduler()

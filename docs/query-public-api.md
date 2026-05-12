@@ -16,7 +16,8 @@
 
 补充说明：
 
-- `task_usage_type = TEST` 的测试任务数据会被服务端自动排除，不会出现在导出结果中
+- 默认不按任务用途过滤；如需筛选生产/测试数据，请传 `task_usage_type_query`，支持 `PROD`、`TEST`
+- `tenant_id` 不传时会跨租户查询；导出结果文件会使用系统中最早创建组织的默认上传配置生成和上传
 
 ## 结果文件格式
 
@@ -35,13 +36,13 @@
 - 方法：`POST`
 - 路径：`/api/v1/data/query_public`
 - Content-Type：`application/json`
-- Query 参数：`tenant_id`（必填）
+- Query 参数：`tenant_id`（可选）
 
 ### Query 参数
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `tenant_id` | `string` | 是 | 租户 ID。系统会按该租户读取对象存储配置，并且只导出该租户下的数据 |
+| `tenant_id` | `string` | 否 | 租户 ID。传入时只导出该租户下的数据，并使用该租户默认上传配置；不传时跨租户查询，并使用系统中最早创建组织的默认上传配置生成导出文件 |
 
 - tenant_id: 69b001bb14ab30eb5f9dc29d (鹿明数采厂)
 
@@ -61,6 +62,7 @@
 | `gripper_query` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation`、`OnlyEgo` |
 | `project_query` | `string[]` | 否 | 项目筛选。传项目名称列表，服务端会先按 `project.name` 找项目，再过滤该项目下的数据 |
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
+| `task_usage_type_query` | `string[]` | 否 | 任务用途类型筛选。可选值 `PROD`、`TEST`。不传则不按任务用途过滤 |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
 | `baseline0_query` | `string[]` | 否 | 即时评估结果筛选。底层匹配 `data.baseline0`，可选值 `PASS`、`FAIL`、`UNKNOW` |
 | `baseline1_query` | `string[]` | 否 | 离线评估结果筛选。底层匹配 `data.baseline1`，可选值 `PASS`、`FAIL`、`UNKNOW` |
@@ -92,6 +94,7 @@
   "gripper_query": ["Portable"],
   "project_query": ["FastUMI工厂项目A"],
   "data_source_query": ["data_factory"],
+  "task_usage_type_query": ["PROD"],
   "scene_type_query": ["O"],
   "baseline0_query": ["PASS"],
   "baseline1_query": ["PASS"],

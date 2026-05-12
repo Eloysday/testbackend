@@ -28,6 +28,7 @@ services:
     environment:
       DEBUG: "true"
       ENABLE_SCHEDULER: "true"
+      ENABLE_PUBLIC_QUERY_VEPFS_WORKER: "false"
     volumes:
       - .:/code
       - /code/__pycache__

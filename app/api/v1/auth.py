@@ -115,12 +115,19 @@ router.include_router(
 )
 
 
-async def _get_tenant_name(user: User) -> str | None:
+async def _get_tenant_info(user: User) -> tuple[str | None, str | None]:
     tenant_id = getattr(user, "tenant_id", None)
     if not tenant_id:
-        return None
+        return None, None
     tenant = await Tenant.find_one(Tenant.id == tenant_id)
-    return tenant.name if tenant else None
+    if not tenant:
+        return None, None
+    return tenant.name, getattr(tenant, "code", None)
+
+
+async def _get_tenant_name(user: User) -> str | None:
+    tenant_name, _ = await _get_tenant_info(user)
+    return tenant_name
 
 
 async def _get_team_name(user: User) -> str | None:
@@ -166,7 +173,7 @@ async def login_with_profile(
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
-        tenant_name = await _get_tenant_name(user)
+        tenant_name, tenant_code = await _get_tenant_info(user)
         team_name = await _get_team_name(user)
         return ResponseModel.ok(
             {
@@ -176,6 +183,7 @@ async def login_with_profile(
                 "expires": expires_str,
                 "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
                 "tenant_name": tenant_name,
+                "tenant_code": tenant_code,
                 "team_id": str(getattr(user, "team_id", "") or "") or None,
                 "team_name": team_name,
                 "avatar": getattr(user, "avatar", ""),
@@ -239,7 +247,7 @@ async def refresh_token(
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
-        tenant_name = await _get_tenant_name(user)
+        tenant_name, tenant_code = await _get_tenant_info(user)
         team_name = await _get_team_name(user)
         return ResponseModel.ok(
             {
@@ -249,6 +257,7 @@ async def refresh_token(
                 "expires": expires_str,
                 "tenant_id": str(getattr(user, "tenant_id", "") or "") or None,
                 "tenant_name": tenant_name,
+                "tenant_code": tenant_code,
                 "team_id": str(getattr(user, "team_id", "") or "") or None,
                 "team_name": team_name,
                 "avatar": getattr(user, "avatar", ""),

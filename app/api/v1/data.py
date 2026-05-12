@@ -224,7 +224,10 @@ async def get_data(
 async def query_public_data(
     background_tasks: BackgroundTasks,
     params: Optional[DataQueryRequest] = Body(None, description="查询条件"),
-    tenant_id: PydanticObjectId = Query(..., description="租户ID"),
+    tenant_id: Optional[PydanticObjectId] = Query(
+        None,
+        description="租户ID。不传则跨租户查询，并使用系统最早组织的默认上传配置生成导出文件",
+    ),
 ):
     try:
         if params is None:

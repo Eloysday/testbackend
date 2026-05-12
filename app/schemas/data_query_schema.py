@@ -43,6 +43,7 @@ class DataQueryRequest(BaseModel):
         "FullFunctionTranslation",
     }
     ALLOWED_DATA_SOURCES: ClassVar[set[str]] = {"data_factory", "in_the_wild"}
+    ALLOWED_TASK_USAGE_TYPES: ClassVar[set[str]] = {"PROD", "TEST"}
     ALLOWED_EVALUATE_STATUSES: ClassVar[set[str]] = {"PASS", "FAIL", "UNKNOW"}
 
     keyword_query: Optional[str] = Field(
@@ -84,6 +85,11 @@ class DataQueryRequest(BaseModel):
         None,
         description="数据来源筛选（data_factory/in_the_wild）。当包含data_factory时会兼容旧数据的空data_source",
         example=["data_factory"],
+    )
+    task_usage_type_query: Optional[List[str]] = Field(
+        None,
+        description="任务用途类型筛选（PROD/TEST）。不传则不过滤",
+        example=["PROD"],
     )
     scene_type_query: Optional[List[str]] = Field(
         None, description="场景类型筛选（OR关系）", example=["W"]
@@ -135,6 +141,15 @@ class DataQueryRequest(BaseModel):
     ) -> Optional[List[str]]:
         return cls._validate_choice_list(
             "data_source_query", value, cls.ALLOWED_DATA_SOURCES
+        )
+
+    @field_validator("task_usage_type_query")
+    @classmethod
+    def validate_task_usage_type_query(
+        cls, value: Optional[List[str]]
+    ) -> Optional[List[str]]:
+        return cls._validate_choice_list(
+            "task_usage_type_query", value, cls.ALLOWED_TASK_USAGE_TYPES
         )
 
     @field_validator("baseline0_query", "baseline1_query", "evaluate_status_query")

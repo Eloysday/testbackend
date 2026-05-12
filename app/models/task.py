@@ -4,6 +4,7 @@ from beanie import Document, PydanticObjectId
 from pydantic import Field, field_validator
 from enum import Enum
 from pydantic.json_schema import GenerateJsonSchema
+from pymongo import ASCENDING, IndexModel
 
 
 class DeviceType(str, Enum):
@@ -107,4 +108,15 @@ class Task(Document):
 
     class Settings:
         name = "task"
-        indexes = ["project_id", "created_at", "priority", "tag_ids"]
+        indexes = [
+            "project_id",
+            "created_at",
+            "priority",
+            "tag_ids",
+            IndexModel(
+                [("out_task_id", ASCENDING)],
+                name="uniq_task_out_task_id",
+                unique=True,
+                partialFilterExpression={"out_task_id": {"$type": "string"}},
+            ),
+        ]
