@@ -111,6 +111,21 @@ INDEX_SPECS = {
         },
         {"key": {"status": 1, "created_at": -1}, "name": "status_1_created_at_-1"},
     ],
+    "public_query_vepfs_download_task": [
+        {
+            "key": {"export_record_id": 1, "bucket": 1, "session_path": 1},
+            "name": "uniq_export_bucket_session",
+            "unique": True,
+        },
+        {
+            "key": {"export_record_id": 1, "status": 1},
+            "name": "export_record_id_1_status_1",
+        },
+        {
+            "key": {"status": 1, "lease_expire_at": 1, "created_at": 1},
+            "name": "status_1_lease_expire_at_1_created_at_1",
+        },
+    ],
     "delivery": [
         {"key": {"company": 1, "tenant_id": 1}, "name": "company_1_tenant_id_1"},
         {"key": {"mobile": 1, "tenant_id": 1}, "name": "mobile_1_tenant_id_1"},

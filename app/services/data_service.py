@@ -3,6 +3,7 @@ from typing import List, Optional, Dict, Any
 import json
 import os
 import shutil
+import socket
 import tempfile
 from pathlib import Path
 from beanie import PydanticObjectId
@@ -34,6 +35,7 @@ from app.services.task_service import TaskService
 from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
 from app.models.public_query_export_record import PublicQueryExportRecord
+from app.models.public_query_vepfs_download_task import PublicQueryVepfsDownloadTask
 from datetime import datetime, date, timezone, timedelta
 from app.core.config import settings
 from app.core.logging_config import logger
@@ -278,6 +280,384 @@ class DataService:
             f"marker_path={marker_path}"
         )
         return resolved_path
+
+    @staticmethod
+    def _get_public_query_vepfs_worker_id(prefix: str = "worker") -> str:
+        return f"{prefix}-{socket.gethostname()}-{os.getpid()}"
+
+    @staticmethod
+    def _get_vepfs_marker_path(bucket: str, session_path: str) -> Path:
+        return (
+            Path(settings.vepfs_base_path)
+            / bucket
+            / ".vepfs_download_markers"
+            / f"{session_path}.done"
+        )
+
+    @staticmethod
+    async def _create_or_get_public_query_vepfs_download_task(
+        record_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId],
+        bucket: str,
+        session_path: str,
+    ) -> PublicQueryVepfsDownloadTask:
+        now = datetime.now(timezone.utc)
+        marker_path = DataService._get_vepfs_marker_path(bucket, session_path)
+        local_path = str(Path(settings.vepfs_base_path) / bucket / session_path)
+        task = PublicQueryVepfsDownloadTask(
+            export_record_id=record_id,
+            tenant_id=tenant_id,
+            bucket=bucket,
+            session_path=session_path,
+            local_path=local_path if marker_path.exists() else None,
+            status="DONE" if marker_path.exists() else "PENDING",
+            finished_at=now if marker_path.exists() else None,
+            created_at=now,
+            updated_at=now,
+        )
+        try:
+            return await task.insert()
+        except DuplicateKeyError:
+            existing = await PublicQueryVepfsDownloadTask.find_one(
+                PublicQueryVepfsDownloadTask.export_record_id == record_id,
+                PublicQueryVepfsDownloadTask.bucket == bucket,
+                PublicQueryVepfsDownloadTask.session_path == session_path,
+            )
+            if not existing:
+                raise
+            if marker_path.exists() and existing.status != "DONE":
+                await PublicQueryVepfsDownloadTask.find_one(
+                    PublicQueryVepfsDownloadTask.id == existing.id
+                ).update(
+                    {
+                        "$set": {
+                            "status": "DONE",
+                            "local_path": local_path,
+                            "worker_id": None,
+                            "lease_expire_at": None,
+                            "finished_at": now,
+                            "updated_at": now,
+                            "error": None,
+                        }
+                    }
+                )
+                refreshed = await PublicQueryVepfsDownloadTask.get(existing.id)
+                return refreshed or existing
+            return existing
+
+    @staticmethod
+    async def _claim_public_query_vepfs_download_task(
+        worker_id: str,
+        export_record_id: Optional[PydanticObjectId] = None,
+    ) -> Optional[PublicQueryVepfsDownloadTask]:
+        now = datetime.now(timezone.utc)
+        max_retries = max(1, int(settings.public_query_vepfs_download_max_retries or 1))
+        claim_filter: Dict[str, Any] = {
+            "retry_count": {"$lt": max_retries},
+            "$or": [
+                {"status": "PENDING"},
+                {"status": "CLAIMED", "lease_expire_at": {"$lte": now}},
+            ],
+        }
+        if export_record_id is not None:
+            claim_filter["export_record_id"] = export_record_id
+
+        candidates = (
+            await PublicQueryVepfsDownloadTask.find(claim_filter)
+            .sort([("created_at", 1)])
+            .limit(1)
+            .to_list()
+        )
+        if not candidates:
+            return None
+
+        candidate = candidates[0]
+        lease_seconds = max(
+            60, int(settings.public_query_vepfs_download_lease_seconds or 1800)
+        )
+        lease_expire_at = now + timedelta(seconds=lease_seconds)
+        update_filter = dict(claim_filter)
+        update_filter["_id"] = candidate.id
+        await PublicQueryVepfsDownloadTask.find_one(update_filter).update(
+            {
+                "$set": {
+                    "status": "CLAIMED",
+                    "worker_id": worker_id,
+                    "claimed_at": now,
+                    "lease_expire_at": lease_expire_at,
+                    "updated_at": now,
+                },
+                "$inc": {"retry_count": 1},
+            }
+        )
+        claimed = await PublicQueryVepfsDownloadTask.get(candidate.id)
+        if claimed and claimed.status == "CLAIMED" and claimed.worker_id == worker_id:
+            return claimed
+        return None
+
+    @staticmethod
+    async def _process_public_query_vepfs_download_task(
+        task: PublicQueryVepfsDownloadTask,
+        worker_id: str,
+    ) -> None:
+        try:
+            storage_config = await TOSConfigService.resolve_public_query_secret_config(
+                task.tenant_id
+            )
+            resolved_path = await DataService._ensure_session_downloaded_to_vepfs(
+                storage_config,
+                task.bucket,
+                task.session_path,
+            )
+            now = datetime.now(timezone.utc)
+            await PublicQueryVepfsDownloadTask.find_one(
+                PublicQueryVepfsDownloadTask.id == task.id
+            ).update(
+                {
+                    "$set": {
+                        "status": "DONE",
+                        "local_path": resolved_path,
+                        "worker_id": worker_id,
+                        "lease_expire_at": None,
+                        "finished_at": now,
+                        "updated_at": now,
+                        "error": None,
+                    }
+                }
+            )
+            logger.info(
+                "query_public vePFS 下载任务完成: "
+                f"worker_id={worker_id} task_id={task.id} bucket={task.bucket} "
+                f"session_path={task.session_path} local_path={resolved_path}"
+            )
+        except Exception as exc:
+            now = datetime.now(timezone.utc)
+            refreshed = await PublicQueryVepfsDownloadTask.get(task.id)
+            retry_count = refreshed.retry_count if refreshed else task.retry_count
+            max_retries = max(
+                1, int(settings.public_query_vepfs_download_max_retries or 1)
+            )
+            next_status = "FAILED" if retry_count >= max_retries else "PENDING"
+            await PublicQueryVepfsDownloadTask.find_one(
+                PublicQueryVepfsDownloadTask.id == task.id
+            ).update(
+                {
+                    "$set": {
+                        "status": next_status,
+                        "worker_id": None,
+                        "lease_expire_at": None,
+                        "updated_at": now,
+                        "finished_at": now if next_status == "FAILED" else None,
+                        "error": str(exc),
+                    }
+                }
+            )
+            logger.warning(
+                "query_public vePFS 下载任务失败: "
+                f"worker_id={worker_id} task_id={task.id} bucket={task.bucket} "
+                f"session_path={task.session_path} retry_count={retry_count}/{max_retries} "
+                f"next_status={next_status} error={exc}"
+            )
+
+    @staticmethod
+    async def process_public_query_vepfs_download_tasks_once(
+        worker_id: Optional[str] = None,
+        limit: Optional[int] = None,
+        export_record_id: Optional[PydanticObjectId] = None,
+    ) -> int:
+        worker_id = worker_id or DataService._get_public_query_vepfs_worker_id()
+        limit = max(1, int(limit or settings.vepfs_session_concurrency or 1))
+        claimed_tasks: list[PublicQueryVepfsDownloadTask] = []
+        for _ in range(limit):
+            task = await DataService._claim_public_query_vepfs_download_task(
+                worker_id,
+                export_record_id=export_record_id,
+            )
+            if not task:
+                break
+            claimed_tasks.append(task)
+
+        if not claimed_tasks:
+            return 0
+
+        await asyncio.gather(
+            *(
+                DataService._process_public_query_vepfs_download_task(task, worker_id)
+                for task in claimed_tasks
+            )
+        )
+        return len(claimed_tasks)
+
+    @staticmethod
+    async def run_public_query_vepfs_download_worker_loop() -> None:
+        worker_id = DataService._get_public_query_vepfs_worker_id()
+        poll_interval = max(
+            0.5, float(settings.public_query_vepfs_worker_poll_interval_seconds or 2.0)
+        )
+        logger.info(
+            "query_public vePFS 下载 worker 已启动: "
+            f"worker_id={worker_id} concurrency={settings.vepfs_session_concurrency}"
+        )
+        while True:
+            try:
+                processed = (
+                    await DataService.process_public_query_vepfs_download_tasks_once(
+                        worker_id=worker_id
+                    )
+                )
+                if processed == 0:
+                    await asyncio.sleep(poll_interval)
+            except asyncio.CancelledError:
+                logger.info(
+                    "query_public vePFS 下载 worker 已停止: worker_id={}", worker_id
+                )
+                raise
+            except Exception as exc:
+                logger.exception(
+                    "query_public vePFS 下载 worker 异常: worker_id={} error={}",
+                    worker_id,
+                    exc,
+                )
+                await asyncio.sleep(poll_interval)
+
+    @staticmethod
+    async def _resolve_public_query_vepfs_items_with_queue(
+        record_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId],
+        items_with_meta: list[tuple[dict, int, Any, Optional[datetime]]],
+        default_source_bucket: Optional[str],
+        total_records: int,
+    ) -> list[tuple[bool, dict | None, dict | None]]:
+        task_id_by_index: dict[int, PydanticObjectId] = {}
+        initial_failures: dict[int, dict[str, str]] = {}
+        unique_task_ids: set[PydanticObjectId] = set()
+
+        for index, (item, current_session_index, _, _) in enumerate(items_with_meta):
+            logger.info(
+                "query_public vePFS session进度: "
+                f"{current_session_index}/{total_records} session_path={item['session_path']}"
+            )
+            source_bucket = item.get("tos_bucket") or default_source_bucket
+            if not source_bucket:
+                initial_failures[index] = {
+                    "session_path": item.get("session_path", ""),
+                    "bucket": "",
+                    "error": (
+                        "数据缺少源桶信息，无法同步到 vePFS: "
+                        f"session_path={item.get('session_path', '')}"
+                    ),
+                }
+                continue
+
+            task = await DataService._create_or_get_public_query_vepfs_download_task(
+                record_id,
+                tenant_id,
+                source_bucket,
+                item["session_path"],
+            )
+            task_id_by_index[index] = task.id
+            unique_task_ids.add(task.id)
+
+        if not unique_task_ids:
+            return [
+                (False, None, initial_failures[index])
+                for index in range(len(items_with_meta))
+            ]
+
+        worker_id = DataService._get_public_query_vepfs_worker_id(f"export-{record_id}")
+        timeout_seconds = max(
+            60, int(settings.public_query_vepfs_download_wait_timeout_seconds or 86400)
+        )
+        deadline = datetime.now(timezone.utc) + timedelta(seconds=timeout_seconds)
+        poll_interval = max(
+            0.5, float(settings.public_query_vepfs_worker_poll_interval_seconds or 2.0)
+        )
+        last_progress_log_at: Optional[datetime] = None
+
+        while True:
+            if not settings.enable_public_query_vepfs_worker:
+                await DataService.process_public_query_vepfs_download_tasks_once(
+                    worker_id=worker_id,
+                    limit=settings.vepfs_session_concurrency,
+                    export_record_id=record_id,
+                )
+            tasks = await PublicQueryVepfsDownloadTask.find(
+                {"_id": {"$in": list(unique_task_ids)}}
+            ).to_list()
+            terminal_count = sum(
+                1 for task in tasks if task.status in {"DONE", "FAILED"}
+            )
+            now = datetime.now(timezone.utc)
+            should_log_progress = (
+                last_progress_log_at is None
+                or (now - last_progress_log_at).total_seconds() >= 10
+            )
+            if should_log_progress:
+                logger.info(
+                    "query_public vePFS 下载队列进度: "
+                    f"record_id={record_id} finished={terminal_count}/{len(unique_task_ids)}"
+                )
+                await PublicQueryExportRecord.find_one(
+                    PublicQueryExportRecord.id == record_id
+                ).update(
+                    {
+                        "$set": {
+                            "status": "RUNNING",
+                            "message": (
+                                "正在同步 vePFS: "
+                                f"{terminal_count}/{len(unique_task_ids)} session"
+                            ),
+                            "updated_at": now,
+                        }
+                    }
+                )
+                last_progress_log_at = now
+
+            if terminal_count >= len(unique_task_ids):
+                break
+            if now >= deadline:
+                logger.warning(
+                    "query_public vePFS 下载队列等待超时: "
+                    f"record_id={record_id} finished={terminal_count}/{len(unique_task_ids)} "
+                    f"timeout_seconds={timeout_seconds}"
+                )
+                break
+            await asyncio.sleep(poll_interval)
+
+        tasks = await PublicQueryVepfsDownloadTask.find(
+            {"_id": {"$in": list(unique_task_ids)}}
+        ).to_list()
+        task_by_id = {task.id: task for task in tasks}
+        resolved_results: list[tuple[bool, dict | None, dict | None]] = []
+        for index, (item, _, _, _) in enumerate(items_with_meta):
+            if index in initial_failures:
+                resolved_results.append((False, None, initial_failures[index]))
+                continue
+
+            task = task_by_id.get(task_id_by_index[index])
+            if task and task.status == "DONE" and task.local_path:
+                updated_item = dict(item)
+                updated_item["session_path"] = task.local_path
+                resolved_results.append((True, updated_item, None))
+                continue
+
+            resolved_results.append(
+                (
+                    False,
+                    None,
+                    {
+                        "session_path": item.get("session_path", ""),
+                        "bucket": task.bucket if task else item.get("tos_bucket", ""),
+                        "error": (
+                            task.error
+                            if task and task.error
+                            else "vePFS 下载任务未完成或已超时"
+                        ),
+                    },
+                )
+            )
+
+        return resolved_results
 
     @staticmethod
     async def get_public_query_export_record(
@@ -689,54 +1069,12 @@ class DataService:
                         items_with_meta.append((item, processed_count, d, created_at))
 
                     if params.vePFS and items_with_meta:
-                        session_concurrency = max(
-                            1, int(settings.vepfs_session_concurrency or 1)
-                        )
-                        semaphore = asyncio.Semaphore(session_concurrency)
-
-                        async def _resolve_vepfs_item(
-                            item: dict, current_session_index: int
-                        ) -> tuple[bool, dict | None, dict | None]:
-                            logger.info(
-                                "query_public vePFS session进度: "
-                                f"{current_session_index}/{total_records} "
-                                f"session_path={item['session_path']}"
-                            )
-                            try:
-                                source_bucket = (
-                                    item.get("tos_bucket") or default_source_bucket
-                                )
-                                if not source_bucket:
-                                    raise RuntimeError(
-                                        f"数据缺少源桶信息，无法同步到 vePFS: session_path={item['session_path']}"
-                                    )
-                                async with semaphore:
-                                    resolved_path = await DataService._ensure_session_downloaded_to_vepfs(
-                                        storage_config,
-                                        source_bucket,
-                                        item["session_path"],
-                                    )
-                                updated_item = dict(item)
-                                updated_item["session_path"] = resolved_path
-                                return True, updated_item, None
-                            except Exception as ve:
-                                return (
-                                    False,
-                                    None,
-                                    {
-                                        "session_path": item.get("session_path", ""),
-                                        "bucket": item.get("tos_bucket")
-                                        or default_source_bucket
-                                        or "",
-                                        "error": str(ve),
-                                    },
-                                )
-
-                        resolved_results = await asyncio.gather(
-                            *(
-                                _resolve_vepfs_item(item, current_session_index)
-                                for item, current_session_index, _, _ in items_with_meta
-                            )
+                        resolved_results = await DataService._resolve_public_query_vepfs_items_with_queue(
+                            record_id=record_id,
+                            tenant_id=tenant_id,
+                            items_with_meta=items_with_meta,
+                            default_source_bucket=default_source_bucket,
+                            total_records=total_records,
                         )
                     else:
                         resolved_results = [

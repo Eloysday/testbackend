@@ -29,6 +29,7 @@ services:
     environment:
       DEBUG: "false"
       ENABLE_SCHEDULER: "true"
+      ENABLE_PUBLIC_QUERY_VEPFS_WORKER: "false"
     depends_on:
       - mongo
     networks:
