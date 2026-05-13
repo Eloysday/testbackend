@@ -24,13 +24,7 @@ from app.utils.utc_util import (
 
 
 class StatisticsService:
-    EXCLUDE_TEST_TASK_FILTER = {
-        "$or": [
-            {"task_usage_type": {"$exists": False}},
-            {"task_usage_type": None},
-            {"task_usage_type": {"$ne": "TEST"}},
-        ]
-    }
+    EXCLUDE_TEST_TASK_FILTER = {"task_usage_type": {"$ne": "TEST"}}
 
     @staticmethod
     def _round_pass_rate(value: float) -> float:
