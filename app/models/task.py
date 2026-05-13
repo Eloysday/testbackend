@@ -47,6 +47,9 @@ class Task(Document):
         default="PROD",
         description="任务用途类型(PROD/TEST)",
     )
+    instant_evaluation_enabled: bool = Field(
+        default=True, description="是否开启即时评估"
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
