@@ -2037,16 +2037,29 @@ class DataService:
                     f"machine_id={machine_id} candidate_task_count={len(earliest_task_docs)}"
                 )
 
-        items = [
-            {
-                "id": item.id,
-                "session_path": item.session_path,
-                "tos_bucket": getattr(item, "tos_bucket", None),
-                "created_at": item.created_at,
-                "collect_at": getattr(item, "collect_at", None),
+        task_ids = {
+            item.task_id for item in claimed_docs if getattr(item, "task_id", None)
+        }
+        task_device_type_map: Dict[PydanticObjectId, Optional[str]] = {}
+        if task_ids:
+            task_docs = await Task.find({"_id": {"$in": list(task_ids)}}).to_list()
+            task_device_type_map = {
+                task.id: getattr(task, "device_type", None) for task in task_docs
             }
-            for item in claimed_docs
-        ]
+
+        items = []
+        for item in claimed_docs:
+            task_id = getattr(item, "task_id", None)
+            items.append(
+                {
+                    "id": item.id,
+                    "session_path": item.session_path,
+                    "tos_bucket": getattr(item, "tos_bucket", None),
+                    "device_type": task_device_type_map.get(task_id),
+                    "created_at": item.created_at,
+                    "collect_at": getattr(item, "collect_at", None),
+                }
+            )
         returned_session_dates = sorted(
             {
                 session_date

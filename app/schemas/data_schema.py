@@ -292,6 +292,7 @@ class EvaluateDispatchPullItem(BaseModel):
     id: PydanticObjectId = Field(..., description="数据id")
     session_path: str = Field(..., description="数据路径")
     tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
+    device_type: Optional[str] = Field(None, description="设备类型/夹爪类型")
     created_at: datetime = Field(..., description="创建时间（UTC）")
     collect_at: Optional[datetime] = Field(None, description="采集时间（UTC）")
 
