@@ -55,6 +55,39 @@ class DataService:
     OFFLINE_EVALUATE_TASK_BINDING_LEASE_HOURS = 6
     OFFLINE_EVALUATE_DISPATCH_MAX_RETRY_COUNT = 3
     OFFLINE_EVALUATE_DISPATCH_CANDIDATE_WINDOW = 2000
+    PUBLIC_QUERY_EXPORT_BATCH_SIZE = 5000
+    PUBLIC_QUERY_EXPORT_PROJECTION = {
+        "_id": 1,
+        "session_path": 1,
+        "tos_bucket": 1,
+        "collect_at": 1,
+        "created_at": 1,
+        "out_task_id": 1,
+        "scene_type": 1,
+        "task_type": 1,
+        "data_source": 1,
+        "layout": 1,
+        "evaluate_status": 1,
+        "baseline1": 1,
+        "baseline1_version": 1,
+        "baseline1_bad_reason": 1,
+        "baseline1_bad_reasons": 1,
+        "urdf_acone": 1,
+        "urdf_acone_reason": 1,
+        "urdf_realman": 1,
+        "urdf_realman_reason": 1,
+        "urdf_galaxea": 1,
+        "urdf_galaxea_reason": 1,
+        "urdf_franka": 1,
+        "urdf_franka_reason": 1,
+        "baseline0": 1,
+        "baseline0_bad_reason_detail": 1,
+        "baseline0_bad_reasons": 1,
+        "baseline0_version": 1,
+        "merged_status": 1,
+        "left_fusion": 1,
+        "right_fusion": 1,
+    }
 
     @staticmethod
     async def _fill_computer_sn_from_workstation(
@@ -764,24 +797,7 @@ class DataService:
                     time_filter["$gte"] = start
                 if end:
                     time_filter["$lte"] = end
-                query["$and"] = query.get("$and", []) + [
-                    {
-                        "$or": [
-                            {"collect_at": time_filter},
-                            {
-                                "$and": [
-                                    {
-                                        "$or": [
-                                            {"collect_at": {"$exists": False}},
-                                            {"collect_at": None},
-                                        ]
-                                    },
-                                    {"created_at": time_filter},
-                                ]
-                            },
-                        ]
-                    }
-                ]
+                query["collect_at"] = time_filter
 
         if params.arm_type_query:
             query["layout"] = {"$in": params.arm_type_query}
@@ -897,43 +913,83 @@ class DataService:
         return query
 
     @staticmethod
-    def _build_public_query_item(d: Data) -> Dict[str, Any]:
+    def _doc_get(d: Any, field: str, default: Any = None) -> Any:
+        if isinstance(d, dict):
+            return d.get(field, default)
+        return getattr(d, field, default)
+
+    @staticmethod
+    def _doc_id(d: Any) -> Any:
+        if isinstance(d, dict):
+            return d.get("_id")
+        return getattr(d, "id", None)
+
+    @staticmethod
+    def _build_public_query_item(d: Any) -> Dict[str, Any]:
         return {
-            "data_id": str(d.id),
-            "session_path": d.session_path,
-            "tos_bucket": getattr(d, "tos_bucket", None),
-            "collect_at": getattr(d, "collect_at", None),
-            "created_at": d.created_at,
-            "out_task_id": getattr(d, "out_task_id", None),
-            "scene_type": getattr(d, "scene_type", None),
-            "task_type": getattr(d, "task_type", None),
-            "data_source": getattr(d, "data_source", "data_factory") or "data_factory",
-            "arm_type": getattr(d, "layout", None),
+            "data_id": str(DataService._doc_id(d)),
+            "session_path": DataService._doc_get(d, "session_path"),
+            "tos_bucket": DataService._doc_get(d, "tos_bucket"),
+            "collect_at": DataService._doc_get(d, "collect_at"),
+            "created_at": DataService._doc_get(d, "created_at"),
+            "out_task_id": DataService._doc_get(d, "out_task_id"),
+            "scene_type": DataService._doc_get(d, "scene_type"),
+            "task_type": DataService._doc_get(d, "task_type"),
+            "data_source": DataService._doc_get(d, "data_source", "data_factory")
+            or "data_factory",
+            "arm_type": DataService._doc_get(d, "layout"),
             "quality_info": {
-                "evaluate_status": getattr(d, "evaluate_status", None),
-                "baseline1": getattr(d, "baseline1", None),
-                "baseline1_version": getattr(d, "baseline1_version", None),
-                "baseline1_bad_reason": getattr(d, "baseline1_bad_reason", None),
-                "baseline1_bad_reasons": getattr(d, "baseline1_bad_reasons", None),
-                "urdf_acone": getattr(d, "urdf_acone", None),
-                "urdf_acone_reason": getattr(d, "urdf_acone_reason", None),
-                "urdf_realman": getattr(d, "urdf_realman", None),
-                "urdf_realman_reason": getattr(d, "urdf_realman_reason", None),
-                "urdf_galaxea": getattr(d, "urdf_galaxea", None),
-                "urdf_galaxea_reason": getattr(d, "urdf_galaxea_reason", None),
-                "urdf_franka": getattr(d, "urdf_franka", None),
-                "urdf_franka_reason": getattr(d, "urdf_franka_reason", None),
-                "baseline0": getattr(d, "baseline0", None),
-                "baseline0_bad_reason_detail": getattr(
-                    d, "baseline0_bad_reason_detail", None
+                "evaluate_status": DataService._doc_get(d, "evaluate_status"),
+                "baseline1": DataService._doc_get(d, "baseline1"),
+                "baseline1_version": DataService._doc_get(d, "baseline1_version"),
+                "baseline1_bad_reason": DataService._doc_get(d, "baseline1_bad_reason"),
+                "baseline1_bad_reasons": DataService._doc_get(
+                    d, "baseline1_bad_reasons"
                 ),
-                "baseline0_bad_reasons": getattr(d, "baseline0_bad_reasons", None),
-                "baseline0_version": getattr(d, "baseline0_version", None),
-                "merged_status": getattr(d, "merged_status", None),
-                "left_fusion": getattr(d, "left_fusion", None),
-                "right_fusion": getattr(d, "right_fusion", None),
+                "urdf_acone": DataService._doc_get(d, "urdf_acone"),
+                "urdf_acone_reason": DataService._doc_get(d, "urdf_acone_reason"),
+                "urdf_realman": DataService._doc_get(d, "urdf_realman"),
+                "urdf_realman_reason": DataService._doc_get(d, "urdf_realman_reason"),
+                "urdf_galaxea": DataService._doc_get(d, "urdf_galaxea"),
+                "urdf_galaxea_reason": DataService._doc_get(d, "urdf_galaxea_reason"),
+                "urdf_franka": DataService._doc_get(d, "urdf_franka"),
+                "urdf_franka_reason": DataService._doc_get(d, "urdf_franka_reason"),
+                "baseline0": DataService._doc_get(d, "baseline0"),
+                "baseline0_bad_reason_detail": DataService._doc_get(
+                    d, "baseline0_bad_reason_detail"
+                ),
+                "baseline0_bad_reasons": DataService._doc_get(
+                    d, "baseline0_bad_reasons"
+                ),
+                "baseline0_version": DataService._doc_get(d, "baseline0_version"),
+                "merged_status": DataService._doc_get(d, "merged_status"),
+                "left_fusion": DataService._doc_get(d, "left_fusion"),
+                "right_fusion": DataService._doc_get(d, "right_fusion"),
             },
         }
+
+    @staticmethod
+    def _build_public_query_page_filter(
+        query: Dict[str, Any],
+        sort_field: str,
+        last_sort_value: Optional[datetime],
+        last_id: Optional[Any],
+    ) -> Dict[str, Any]:
+        if last_sort_value is None or last_id is None:
+            return query
+
+        page_query = dict(query)
+        page_conditions = list(page_query.get("$and", []))
+        page_conditions.append(
+            {
+                "$or": [
+                    {sort_field: {"$lt": last_sort_value}},
+                    {sort_field: last_sort_value, "_id": {"$lt": last_id}},
+                ]
+            }
+        )
+        page_query["$and"] = page_conditions
+        return page_query
 
     @staticmethod
     async def _run_public_query_export_job(
@@ -1018,16 +1074,28 @@ class DataService:
                     + "\n"
                 )
 
-                batch_size = 1000
-                current = 1
+                collection = Data.get_motor_collection()
+                batch_size = DataService.PUBLIC_QUERY_EXPORT_BATCH_SIZE
+                sort_field = "collect_at" if "collect_at" in query else "created_at"
+                sort_spec = [(sort_field, -1), ("_id", -1)]
+                last_sort_value: Optional[datetime] = None
+                last_id: Optional[Any] = None
                 while True:
-                    docs = (
-                        await Data.find(query)
-                        .sort("-created_at")
-                        .skip(batch_size * (current - 1))
-                        .limit(batch_size)
-                        .to_list()
+                    page_query = DataService._build_public_query_page_filter(
+                        query=query,
+                        sort_field=sort_field,
+                        last_sort_value=last_sort_value,
+                        last_id=last_id,
                     )
+                    cursor = (
+                        collection.find(
+                            page_query,
+                            DataService.PUBLIC_QUERY_EXPORT_PROJECTION,
+                        )
+                        .sort(sort_spec)
+                        .limit(batch_size)
+                    )
+                    docs = await cursor.to_list(length=batch_size)
                     if not docs:
                         break
 
@@ -1036,17 +1104,19 @@ class DataService:
                     ] = []
                     for d in docs:
                         processed_count += 1
-                        created_at = getattr(d, "created_at", None)
-                        if created_at:
+                        statistic_time = DataService._doc_get(
+                            d, "collect_at"
+                        ) or DataService._doc_get(d, "created_at")
+                        if statistic_time:
                             min_time = (
-                                created_at
+                                statistic_time
                                 if min_time is None
-                                else min(min_time, created_at)
+                                else min(min_time, statistic_time)
                             )
                             max_time = (
-                                created_at
+                                statistic_time
                                 if max_time is None
-                                else max(max_time, created_at)
+                                else max(max_time, statistic_time)
                             )
 
                         for k, field in {
@@ -1055,18 +1125,20 @@ class DataService:
                             "galaxea": "urdf_galaxea",
                             "franka": "urdf_franka",
                         }.items():
-                            if getattr(d, field, None) == "PASS":
+                            if DataService._doc_get(d, field) == "PASS":
                                 urdf_distribution[k] += 1
 
-                        at = getattr(d, "layout", None)
+                        at = DataService._doc_get(d, "layout")
                         if at:
                             arm_distribution[at] = arm_distribution.get(at, 0) + 1
-                        es = getattr(d, "evaluate_status", None)
+                        es = DataService._doc_get(d, "evaluate_status")
                         if es in evaluate_distribution:
                             evaluate_distribution[es] += 1
 
                         item = DataService._build_public_query_item(d)
-                        items_with_meta.append((item, processed_count, d, created_at))
+                        items_with_meta.append(
+                            (item, processed_count, d, statistic_time)
+                        )
 
                     if params.vePFS and items_with_meta:
                         resolved_results = await DataService._resolve_public_query_vepfs_items_with_queue(
@@ -1129,7 +1201,9 @@ class DataService:
                                 }
                             )
                             next_progress_log_threshold += 10000
-                    current += 1
+                    last_doc = docs[-1]
+                    last_sort_value = DataService._doc_get(last_doc, sort_field)
+                    last_id = DataService._doc_id(last_doc)
 
                 time_range = None
                 if min_time and max_time:

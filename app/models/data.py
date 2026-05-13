@@ -243,4 +243,15 @@ class Data(Document):
                 ("offline_dispatch_lease_expire_at", 1),
                 ("created_at", 1),
             ],
+            IndexModel(
+                [
+                    ("is_lumos", 1),
+                    ("task_usage_type", 1),
+                    ("baseline0", 1),
+                    ("baseline1", 1),
+                    ("collect_at", -1),
+                    ("_id", -1),
+                ],
+                name="idx_public_query_lumos_usage_baseline_collect_id",
+            ),
         ]
