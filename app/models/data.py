@@ -83,6 +83,7 @@ class Data(Document):
     data_type: str = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
+    mode: Optional[str] = Field(None, description="模式")
     workstation: Optional[str] = Field(None, description="工位号")
     computer_sn: Optional[str] = Field(None, description="主机号")
 

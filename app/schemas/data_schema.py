@@ -23,6 +23,7 @@ class DataCreate(BaseModel):
     data_type: str = Field(
         default="UMI", description="数据类型(UMI,MOS,...)", example="UMI"
     )
+    mode: Optional[str] = Field(None, description="模式")
     evaluate_status: str = Field(
         default="UNKNOW",
         description="多臂合并总结果：PASS, FAIL, UNKNOW",
@@ -347,6 +348,7 @@ class DataRead(BaseModel):
     data_type: Optional[str] = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
+    mode: Optional[str] = Field(None, description="模式")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
     out_task_id: Optional[str] = Field(
