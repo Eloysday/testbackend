@@ -23,6 +23,7 @@ class DataCreate(BaseModel):
     data_type: str = Field(
         default="UMI", description="数据类型(UMI,MOS,...)", example="UMI"
     )
+    mode: Optional[str] = Field(None, description="模式")
     evaluate_status: str = Field(
         default="UNKNOW",
         description="多臂合并总结果：PASS, FAIL, UNKNOW",
@@ -291,6 +292,7 @@ class EvaluateDispatchPullItem(BaseModel):
     id: PydanticObjectId = Field(..., description="数据id")
     session_path: str = Field(..., description="数据路径")
     tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
+    device_type: Optional[str] = Field(None, description="设备类型/夹爪类型")
     created_at: datetime = Field(..., description="创建时间（UTC）")
     collect_at: Optional[datetime] = Field(None, description="采集时间（UTC）")
 
@@ -347,6 +349,7 @@ class DataRead(BaseModel):
     data_type: Optional[str] = Field(
         default="UMI", description="数据类型(UMI,...)", example="UMI"
     )
+    mode: Optional[str] = Field(None, description="模式")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     status: Optional[str] = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
     out_task_id: Optional[str] = Field(

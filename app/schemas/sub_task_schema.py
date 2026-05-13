@@ -145,6 +145,9 @@ class TaskWithDetails(BaseModel):
         None, description="设备类型", example="Portable"
     )
     task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    instant_evaluation_enabled: bool = Field(
+        default=True, description="是否开启即时评估"
+    )
     data_source: Optional[str] = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
@@ -293,6 +296,9 @@ class SubTaskTinyOut(BaseModel):
     )
     current_upload_tos_count: int = Field(
         default=0, description="已上传TOS的数据条数", example="1000"
+    )
+    instant_evaluation_enabled: bool = Field(
+        default=True, description="是否开启即时评估"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")

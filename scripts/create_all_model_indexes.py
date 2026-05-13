@@ -93,6 +93,17 @@ INDEX_SPECS = {
             "name": "upload_tos_1_offline_dispatch_status_1_offline_dispatch_retry_count_1_offline_dispatch_lease_expire_at_1_created_at_1",
         },
         {
+            "key": {
+                "is_lumos": 1,
+                "task_usage_type": 1,
+                "baseline0": 1,
+                "baseline1": 1,
+                "collect_at": -1,
+                "_id": -1,
+            },
+            "name": "idx_public_query_lumos_usage_baseline_collect_id",
+        },
+        {
             "key": {"tenant_id": 1, "session_path": 1},
             "name": "uniq_normal_tenant_session_path",
             "unique": True,

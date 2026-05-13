@@ -278,6 +278,7 @@ class SubTaskService:
                             "status": "$task_doc.status",
                             "tag_ids": "$task_doc.tag_ids",
                             "task_type": "$task_doc.task_type",
+                            "instant_evaluation_enabled": "$task_doc.instant_evaluation_enabled",
                             "data_source": "$task_doc.data_source",
                             "tenant_id": "$task_doc.tenant_id",
                             "dispatch_status": "$task_doc.dispatch_status",
@@ -477,6 +478,7 @@ class SubTaskService:
                     "task_data_count": "$task_doc.data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "instant_evaluation_enabled": "$task_doc.instant_evaluation_enabled",
                     "data_source": "$task_doc.data_source",
                     "task_status": "$task_doc.status",
                     "subtask_status": "$status",
@@ -669,6 +671,7 @@ class SubTaskService:
                     "task_data_count": "$task_doc.data_count",
                     "tag_ids": "$task_doc.tag_ids",
                     "task_type": "$task_doc.task_type",
+                    "instant_evaluation_enabled": "$task_doc.instant_evaluation_enabled",
                     "data_source": "$task_doc.data_source",
                     "subtask_status": "$status",
                     "task_status": "$task_doc.status",
@@ -838,6 +841,7 @@ class SubTaskService:
                     "$addFields": {
                         "status": "$status",
                         "task_status": "$task_doc.status",
+                        "instant_evaluation_enabled": "$task_doc.instant_evaluation_enabled",
                     }
                 },
                 {"$set": {"id": "$_id"}},
@@ -873,6 +877,7 @@ class SubTaskService:
                     "$addFields": {
                         "status": "$status",
                         "task_status": "$task_doc.status",
+                        "instant_evaluation_enabled": "$task_doc.instant_evaluation_enabled",
                     }
                 },
                 {"$set": {"id": "$_id"}},
