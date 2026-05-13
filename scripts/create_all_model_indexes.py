@@ -80,7 +80,7 @@ INDEX_SPECS = {
                 "offline_dispatch_lease_expire_at": 1,
                 "created_at": 1,
             },
-            "name": "is_lumos_1_upload_tos_1_offline_dispatch_status_1_offline_dispatch_retry_count_1_offline_dispatch_lease_expire_at_1_created_at_1",
+            "name": "idx_lumos_offline_dispatch",
         },
         {
             "key": {
@@ -102,6 +102,26 @@ INDEX_SPECS = {
                 "_id": -1,
             },
             "name": "idx_public_query_lumos_usage_baseline_collect_id",
+        },
+        {
+            "key": {
+                "is_lumos": 1,
+                "task_usage_type": 1,
+                "evaluate_status": 1,
+                "collect_at": -1,
+                "_id": -1,
+            },
+            "name": "idx_public_query_lumos_usage_eval_collect_id",
+        },
+        {
+            "key": {
+                "out_task_id": 1,
+                "is_lumos": 1,
+                "task_usage_type": 1,
+                "collect_at": -1,
+                "_id": -1,
+            },
+            "name": "idx_public_query_out_task_lumos_usage_collect_id",
         },
         {
             "key": {"tenant_id": 1, "session_path": 1},
@@ -243,8 +263,16 @@ def resolve_database_name(client):
 
 def ensure_indexes(collection, index_specs):
     existing_names = set()
+    existing_equivalent_specs = {}
     for idx in collection.list_indexes():
         existing_names.add(idx["name"])
+        key = tuple(idx.get("key", {}).items())
+        options = {
+            option: idx[option]
+            for option in ("unique", "partialFilterExpression", "sparse")
+            if option in idx
+        }
+        existing_equivalent_specs[(key, repr(sorted(options.items())))] = idx["name"]
 
     created = 0
     skipped = 0
@@ -256,6 +284,26 @@ def ensure_indexes(collection, index_specs):
 
         if index_name in existing_names:
             print("  skip:", index_name)
+            skipped += 1
+            continue
+
+        equivalent_key = (
+            tuple(index_keys),
+            repr(
+                sorted(
+                    {
+                        option: spec[option]
+                        for option in ("unique", "partialFilterExpression", "sparse")
+                        if option in spec
+                    }.items()
+                )
+            ),
+        )
+        equivalent_name = existing_equivalent_specs.get(equivalent_key)
+        if equivalent_name:
+            print(
+                "  skip equivalent:", index_name, "already exists as", equivalent_name
+            )
             skipped += 1
             continue
 
