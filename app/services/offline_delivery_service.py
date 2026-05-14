@@ -4,13 +4,13 @@ import shutil
 import string
 import tempfile
 import zipfile
-from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from beanie import PydanticObjectId
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
+from pymongo import ReturnDocument
 
 from app.models.delivery import DeliveryResult
 from app.models.offline_delivery import (
@@ -39,16 +39,21 @@ from app.utils.tos_util2 import LOCAL_WORK_DIR, tos_delivery2
 
 class OfflineDeliveryService:
     ORDER_PREFIX = "FD"
+    STATUS_PENDING = "PENDING"
+    STATUS_PROCESSING = "PROCESSING"
+    STATUS_SUCCESS = "SUCCESS"
+    STATUS_FAILED = "FAILED"
+    DEDUP_QUERY_BUFFER = 100
 
     @staticmethod
     def _generate_order_id() -> str:
-        beijing_now = datetime.now()
+        now = datetime.now()
         random_suffix = "".join(
             random.choices(string.ascii_uppercase + string.digits, k=4)
         )
         return (
             f"{OfflineDeliveryService.ORDER_PREFIX}"
-            f"{beijing_now.strftime('%Y%m%d%H%M%S')}{random_suffix}"
+            f"{now.strftime('%Y%m%d%H%M%S')}{random_suffix}"
         )
 
     @staticmethod
@@ -208,6 +213,7 @@ class OfflineDeliveryService:
                     "mobile": 1,
                     "task_names": 1,
                     "valid_total_count": 1,
+                    "delivery_status": 1,
                     "created_by": 1,
                     "created_at": 1,
                 }
@@ -223,6 +229,7 @@ class OfflineDeliveryService:
                 }
             },
         ]
+
         aggregation_result = await OfflineDelivery.aggregate(pipeline).to_list(length=1)
         result = aggregation_result[0] if aggregation_result else {}
         docs = result.get("paginated_results", [])
@@ -253,16 +260,20 @@ class OfflineDeliveryService:
         if not codes:
             return {}
         scenes = await Scene.find(
-            {"tenant_id": tenant_id, "code": {"$in": codes}, "status": {"$ne": "DELETE"}}
+            {
+                "tenant_id": tenant_id,
+                "code": {"$in": codes},
+                "status": {"$ne": "DELETE"},
+            }
         ).to_list()
         return {scene.code: scene.name for scene in scenes}
 
     @staticmethod
-    async def _load_history_session_paths(
+    async def _load_history_session_paths_by_out_task_id(
         tenant_id: PydanticObjectId, history_order_ids: list[str]
-    ) -> set[str]:
+    ) -> dict[str, set[str]]:
         if not history_order_ids:
-            return set()
+            return {}
         records = await OfflineDeliveryRecord.find(
             {
                 "tenant_id": tenant_id,
@@ -270,7 +281,33 @@ class OfflineDeliveryService:
                 "status": "NORMAL",
             }
         ).to_list()
-        return {record.session_path for record in records}
+        history_session_paths_by_out_task_id: dict[str, set[str]] = {}
+        for record in records:
+            history_session_paths_by_out_task_id.setdefault(
+                record.out_task_id, set()
+            ).add(record.session_path)
+        return history_session_paths_by_out_task_id
+
+    @staticmethod
+    def _select_valid_session_paths(
+        candidate_paths: list[str],
+        excluded_session_paths: set[str],
+        planned_count: int,
+    ) -> tuple[list[str], int]:
+        if planned_count <= 0:
+            return [], 0
+
+        selected_paths: list[str] = []
+        filtered_count = 0
+        for path in candidate_paths:
+            if path in excluded_session_paths:
+                filtered_count += 1
+                continue
+            selected_paths.append(path)
+            if len(selected_paths) >= planned_count:
+                break
+
+        return selected_paths, filtered_count
 
     @staticmethod
     async def _build_preview_payload(
@@ -290,7 +327,7 @@ class OfflineDeliveryService:
             ]
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"以下任务不存在或不属于当前组织: {', '.join(missing_ids)}",
+                detail="以下任务不存在或不属于当前组织: " + ", ".join(missing_ids),
             )
 
         scene_name_map = await OfflineDeliveryService._load_scene_name_map(
@@ -300,8 +337,10 @@ class OfflineDeliveryService:
                 for item in request.tasks
             ],
         )
-        history_session_paths = await OfflineDeliveryService._load_history_session_paths(
-            tenant_id, request.history_order_ids
+        history_session_paths_by_out_task_id = (
+            await OfflineDeliveryService._load_history_session_paths_by_out_task_id(
+                tenant_id, request.history_order_ids
+            )
         )
 
         task_results: list[OfflineDeliveryPreviewTaskResult] = []
@@ -334,29 +373,37 @@ class OfflineDeliveryService:
                     ),
                 )
 
+            task_history_session_paths = history_session_paths_by_out_task_id.get(
+                out_task_id, set()
+            )
+            need_to_query = (
+                item.planned_count
+                + len(task_history_session_paths)
+                + OfflineDeliveryService.DEDUP_QUERY_BUFFER
+            )
             candidate_paths = await DataService.find_pass_data_by_out_task_id(
                 out_task_id=out_task_id,
                 tenant_id=tenant_id,
-                limit=item.planned_count,
+                limit=need_to_query,
             )
-            selected_paths = candidate_paths[: item.planned_count]
+            selected_paths, per_task_filtered = (
+                OfflineDeliveryService._select_valid_session_paths(
+                    candidate_paths=candidate_paths,
+                    excluded_session_paths=task_history_session_paths,
+                    planned_count=item.planned_count,
+                )
+            )
 
-            # session_path去重过滤，过滤掉的有效数据存入deduped_paths准备交付
-            deduped_paths = [
-                path for path in selected_paths if path not in history_session_paths
-            ]
-
-            task_scene_name = scene_name_map.get(task.scene_type, None)
-            per_task_filtered = len(selected_paths) - len(deduped_paths)
+            task_scene_name = scene_name_map.get(task.scene_type)
             task_results.append(
                 OfflineDeliveryPreviewTaskResult(
                     task_id=task.id,
                     out_task_id=out_task_id,
                     task_name=task.name,
                     scene_name=task_scene_name,
-                    planned_count=len(selected_paths),
+                    planned_count=item.planned_count,
                     filtered_count=per_task_filtered,
-                    valid_count=len(deduped_paths),
+                    valid_count=len(selected_paths),
                 )
             )
             task_plans.append(
@@ -365,14 +412,14 @@ class OfflineDeliveryService:
                     out_task_id=out_task_id,
                     task_name=task.name,
                     scene_name=task_scene_name,
-                    planned_count=len(selected_paths),
+                    planned_count=item.planned_count,
                 )
             )
-            selected_session_paths_by_task[out_task_id] = deduped_paths
-            final_session_paths.extend(deduped_paths)
-            planned_total_count += len(selected_paths)
+            selected_session_paths_by_task[out_task_id] = selected_paths
+            final_session_paths.extend(selected_paths)
+            planned_total_count += item.planned_count
             filtered_count += per_task_filtered
-            valid_total_count += len(deduped_paths)
+            valid_total_count += len(selected_paths)
 
         preview = OfflineDeliveryPreviewRead(
             company=request.company,
@@ -407,9 +454,8 @@ class OfflineDeliveryService:
         return StorageService.build_public_url(config, object_key)
 
     @staticmethod
-    async def _build_total_zip_and_upload(
+    def _build_total_zip_and_upload_sync(
         *,
-        tenant_id: PydanticObjectId,
         order_id: str,
         zip_packages: list,
         tos_config,
@@ -441,8 +487,9 @@ class OfflineDeliveryService:
                         )
 
                     local_zip = work_dir / filename
-                    await StorageService.download_object_to_local(
-                        tenant_id=tenant_id,
+                    provider = StorageService._get_provider(tos_config.storage_type)
+                    provider.download_object_to_local(
+                        config=tos_config,
                         bucket=bucket,
                         object_key=object_key,
                         output_path=local_zip,
@@ -455,9 +502,14 @@ class OfflineDeliveryService:
             else:
                 bucket = tos_config.tos_dis_bucket
                 prefix = (tos_config.tos_dis_bucket_prefix or "").strip("/")
-            object_key = f"{prefix}/{order_id}/{order_id}.zip" if prefix else f"{order_id}/{order_id}.zip"
-            await StorageService.upload_local_file(
-                tenant_id=tenant_id,
+            object_key = (
+                f"{prefix}/{order_id}/{order_id}.zip"
+                if prefix
+                else f"{order_id}/{order_id}.zip"
+            )
+            provider = StorageService._get_provider(tos_config.storage_type)
+            provider.upload_local_file(
+                config=tos_config,
                 local_path=str(total_zip_path),
                 bucket=bucket,
                 object_key=object_key,
@@ -470,10 +522,138 @@ class OfflineDeliveryService:
             shutil.rmtree(work_dir, ignore_errors=True)
 
     @staticmethod
+    async def _build_total_zip_and_upload(
+        *,
+        order_id: str,
+        zip_packages: list,
+        tos_config,
+    ) -> Optional[str]:
+        return await asyncio.to_thread(
+            OfflineDeliveryService._build_total_zip_and_upload_sync,
+            order_id=order_id,
+            zip_packages=zip_packages,
+            tos_config=tos_config,
+        )
+
+    @staticmethod
+    async def _mark_processing(
+        delivery_id: PydanticObjectId,
+    ) -> Optional[OfflineDelivery]:
+        now = datetime.now(timezone.utc)
+        collection = OfflineDelivery.get_motor_collection()
+        updated = await collection.find_one_and_update(
+            {
+                "_id": delivery_id,
+                "status": "NORMAL",
+                "delivery_status": {
+                    "$in": [
+                        OfflineDeliveryService.STATUS_PENDING,
+                        OfflineDeliveryService.STATUS_FAILED,
+                    ]
+                },
+            },
+            {
+                "$set": {
+                    "delivery_status": OfflineDeliveryService.STATUS_PROCESSING,
+                    "delivery_message": "后台正在打包",
+                    "task_started_at": now,
+                    "task_finished_at": None,
+                    "updated_at": now,
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+        if updated is None:
+            return None
+        return OfflineDelivery.model_validate(updated)
+
+    @staticmethod
+    async def _run_delivery_job(delivery_id: PydanticObjectId) -> None:
+        delivery_doc = await OfflineDeliveryService._mark_processing(delivery_id)
+        if not delivery_doc:
+            return
+
+        try:
+            records = await OfflineDeliveryRecord.find(
+                {
+                    "offline_delivery_id": delivery_id,
+                    "tenant_id": delivery_doc.tenant_id,
+                    "status": "NORMAL",
+                }
+            ).to_list()
+            final_session_paths = [record.session_path for record in records]
+            if not final_session_paths:
+                finished_at = datetime.now(timezone.utc)
+                delivery_doc.delivery_status = OfflineDeliveryService.STATUS_SUCCESS
+                delivery_doc.delivery_message = "无可交付数据"
+                delivery_doc.task_finished_at = finished_at
+                delivery_doc.updated_at = finished_at
+                await delivery_doc.save()
+                return
+
+            task_info_map: dict[str, dict[str, str]] = {}
+            for record in records:
+                if record.out_task_id not in task_info_map:
+                    task_info_map[record.out_task_id] = {
+                        "out_task_id": record.out_task_id,
+                        "name": record.task_name,
+                    }
+            task_info_list = list(task_info_map.values())
+
+            tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
+                delivery_doc.tenant_id,
+                [item["out_task_id"] for item in task_info_list],
+            )
+            tos_result = await asyncio.to_thread(
+                tos_delivery2,
+                delivery_doc.order_id,
+                final_session_paths,
+                tos_config,
+                task_info_list,
+                False,
+            )
+            if not tos_result.get("success"):
+                raise RuntimeError(
+                    f"线下交付打包失败: {tos_result.get('msg', '未知错误')}"
+                )
+
+            delivery_result: DeliveryResult = (
+                DeliveryService._build_delivery_result_from_zip(tos_result)
+            )
+            download_url = await OfflineDeliveryService._build_total_zip_and_upload(
+                order_id=delivery_doc.order_id,
+                zip_packages=delivery_result.zip_packages or [],
+                tos_config=tos_config,
+            )
+            if not download_url and delivery_result.zip_packages:
+                download_url = delivery_result.zip_packages[0].cdn_url
+
+            finished_at = datetime.now(timezone.utc)
+            delivery_doc.delivery_result = delivery_result
+            delivery_doc.download_url = download_url
+            delivery_doc.delivery_status = OfflineDeliveryService.STATUS_SUCCESS
+            delivery_doc.delivery_message = "交付包已生成"
+            delivery_doc.task_finished_at = finished_at
+            delivery_doc.updated_at = finished_at
+            await delivery_doc.save()
+        except Exception as e:
+            failed_doc = await OfflineDelivery.get(delivery_id)
+            if failed_doc:
+                finished_at = datetime.now(timezone.utc)
+                failed_doc.delivery_status = OfflineDeliveryService.STATUS_FAILED
+                failed_doc.delivery_message = str(e)
+                failed_doc.task_finished_at = finished_at
+                failed_doc.updated_at = finished_at
+                await failed_doc.save()
+        finally:
+            shutil.rmtree(LOCAL_WORK_DIR / delivery_doc.order_id, ignore_errors=True)
+
+    @staticmethod
     async def create(
         tenant_id: PydanticObjectId,
         request: OfflineDeliveryCreateRequest,
         created_by: Optional[str],
+        background_tasks: BackgroundTasks,
     ) -> OfflineDeliveryRead:
         preview, task_plans, selected_session_paths_by_task, final_session_paths = (
             await OfflineDeliveryService._build_preview_payload(tenant_id, request)
@@ -491,6 +671,8 @@ class OfflineDeliveryService:
             filtered_count=preview.filtered_count,
             valid_total_count=preview.valid_total_count,
             history_order_ids=request.history_order_ids,
+            delivery_status=OfflineDeliveryService.STATUS_PENDING,
+            delivery_message="订单已创建，等待后台处理",
             status="NORMAL",
             created_by=created_by,
         )
@@ -517,47 +699,16 @@ class OfflineDeliveryService:
                     )
             if records:
                 await OfflineDeliveryRecord.insert_many(records)
-
-                tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
-                    tenant_id,
-                    [plan.out_task_id for plan in task_plans],
+                background_tasks.add_task(
+                    OfflineDeliveryService._run_delivery_job, delivery_doc.id
                 )
-                task_info_list = [
-                    {"out_task_id": plan.out_task_id, "name": plan.task_name}
-                    for plan in task_plans
-                ]
-                tos_result = await asyncio.to_thread(
-                    tos_delivery2,
-                    order_id,
-                    final_session_paths,
-                    tos_config,
-                    task_info_list,
-                    False,
-                )
-                if not tos_result.get("success"):
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail=f"线下交付打包失败: {tos_result.get('msg', '未知错误')}",
-                    )
-
-                delivery_result: DeliveryResult = (
-                    DeliveryService._build_delivery_result_from_zip(tos_result)
-                )
-                download_url = await OfflineDeliveryService._build_total_zip_and_upload(
-                    tenant_id=tenant_id,
-                    order_id=order_id,
-                    zip_packages=delivery_result.zip_packages or [],
-                    tos_config=tos_config,
-                )
-                if not download_url and delivery_result.zip_packages:
-                    download_url = delivery_result.zip_packages[0].cdn_url
-
-                delivery_doc.delivery_result = delivery_result
-                delivery_doc.download_url = download_url
-                delivery_doc.updated_at = datetime.now(timezone.utc)
-                await delivery_doc.save()
-
-                shutil.rmtree(LOCAL_WORK_DIR / order_id, ignore_errors=True)
+        else:
+            finished_at = datetime.now(timezone.utc)
+            delivery_doc.delivery_status = OfflineDeliveryService.STATUS_SUCCESS
+            delivery_doc.delivery_message = "去重后无可交付数据"
+            delivery_doc.task_finished_at = finished_at
+            delivery_doc.updated_at = finished_at
+            await delivery_doc.save()
 
         return OfflineDeliveryRead.model_validate(delivery_doc)
 

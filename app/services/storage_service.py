@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 from beanie import PydanticObjectId
@@ -90,7 +91,8 @@ class StorageService:
     ) -> None:
         config = await StorageService.resolve_config(tenant_id)
         provider = StorageService._get_provider(config.storage_type)
-        provider.download_object_to_local(
+        await asyncio.to_thread(
+            provider.download_object_to_local,
             config=config,
             bucket=bucket,
             object_key=object_key,
@@ -107,7 +109,8 @@ class StorageService:
     ) -> None:
         config = await StorageService.resolve_config(tenant_id)
         provider = StorageService._get_provider(config.storage_type)
-        provider.upload_local_file(
+        await asyncio.to_thread(
+            provider.upload_local_file,
             config=config,
             local_path=local_path,
             bucket=bucket,

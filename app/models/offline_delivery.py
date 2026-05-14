@@ -19,7 +19,7 @@ class OfflineDelivery(Document):
     order_id: str = Field(..., description="线下交付订单编号")
     tenant_id: PydanticObjectId = Field(..., description="组织ID")
     company: str = Field(..., description="客户公司名称")
-    mobile: str = Field(..., description="客户手机号/联系电话")
+    mobile: str = Field(..., description="客户手机号")
     email: Optional[str] = Field(None, description="客户邮箱")
     task_plans: list[OfflineDeliveryTaskPlan] = Field(
         default_factory=list, description="本次交付任务计划"
@@ -30,9 +30,15 @@ class OfflineDelivery(Document):
     history_order_ids: list[str] = Field(
         default_factory=list, description="参与去重的历史订单编号"
     )
+    delivery_status: str = Field(
+        default="PENDING", description="交付处理状态：PENDING/PROCESSING/SUCCESS/FAILED"
+    )
+    delivery_message: Optional[str] = Field(None, description="处理进度或失败原因")
     download_url: Optional[str] = Field(None, description="总包下载地址")
     delivery_result: Optional[DeliveryResult] = Field(None, description="打包结果明细")
-    status: str = Field(default="NORMAL", description="订单状态")
+    task_started_at: Optional[datetime] = Field(None, description="异步任务开始时间")
+    task_finished_at: Optional[datetime] = Field(None, description="异步任务结束时间")
+    status: str = Field(default="NORMAL", description="订单业务状态")
     created_by: Optional[str] = Field(None, description="创建人")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -44,6 +50,7 @@ class OfflineDelivery(Document):
             [("tenant_id", 1), ("company", 1)],
             [("tenant_id", 1), ("mobile", 1)],
             [("tenant_id", 1), ("status", 1), ("created_at", -1)],
+            [("tenant_id", 1), ("delivery_status", 1), ("created_at", -1)],
         ]
 
 

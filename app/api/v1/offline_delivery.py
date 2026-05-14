@@ -1,7 +1,7 @@
 from typing import Optional
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.api.v1.auth import current_active_user
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/offline_delivery", tags=["线下交付"])
     "/tasks",
     response_model=ResponseModel[PaginationModel[OfflineDeliveryTaskListItem]],
     dependencies=[Depends(require_permissions("delivery:list"))],
-    summary="评测合格任务数据池"
+    summary="评测合格任务数据池",
 )
 async def list_available_tasks(
     current: int = Query(1, ge=1),
@@ -49,7 +49,7 @@ async def list_available_tasks(
     "/history_orders",
     response_model=ResponseModel[PaginationModel[OfflineDeliveryHistoryItem]],
     dependencies=[Depends(require_permissions("delivery:list"))],
-    summary="历史交付订单列表"
+    summary="历史交付订单列表",
 )
 async def list_history_orders(
     current: int = Query(1, ge=1),
@@ -83,7 +83,7 @@ async def list_history_orders(
     "/preview",
     response_model=ResponseModel[OfflineDeliveryPreviewRead],
     dependencies=[Depends(require_permissions("delivery:preview"))],
-    summary="线下交付去重预检查"
+    summary="线下交付去重预检查",
 )
 async def preview_offline_delivery(
     request: OfflineDeliveryCreateRequest,
@@ -105,10 +105,11 @@ async def preview_offline_delivery(
     "/",
     response_model=ResponseModel[OfflineDeliveryRead],
     dependencies=[Depends(require_permissions("delivery:add"))],
-    summary="创建线下交付订单"
+    summary="创建线下交付订单",
 )
 async def create_offline_delivery(
     request: OfflineDeliveryCreateRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(current_active_user),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
@@ -120,8 +121,9 @@ async def create_offline_delivery(
             tenant_id=request.tenant_id,
             request=request,
             created_by=current_user.email,
+            background_tasks=background_tasks,
         )
-        return ResponseModel.ok(result)
+        return ResponseModel.ok(result, msg="线下交付任务已创建，后台正在处理")
     except HTTPException as e:
         return ResponseModel.err(str(e.detail), code=e.status_code)
     except Exception as e:
@@ -132,7 +134,7 @@ async def create_offline_delivery(
     "/{delivery_id}",
     response_model=ResponseModel[OfflineDeliveryRead],
     dependencies=[Depends(require_permissions("delivery:read"))],
-    summary="线下交付订单详情"
+    summary="线下交付订单详情",
 )
 async def get_offline_delivery(
     delivery_id: PydanticObjectId,
@@ -151,7 +153,7 @@ async def get_offline_delivery(
     "/by-order/{order_id}",
     response_model=ResponseModel[OfflineDeliveryRead],
     dependencies=[Depends(require_permissions("delivery:read"))],
-    summary="按订单编号查询线下交付订单"
+    summary="按订单编号查询线下交付订单",
 )
 async def get_offline_delivery_by_order_id(
     order_id: str,
@@ -170,7 +172,7 @@ async def get_offline_delivery_by_order_id(
     "/",
     response_model=ResponseModel[PaginationModel[OfflineDeliveryRead]],
     dependencies=[Depends(require_permissions("delivery:list"))],
-    summary="线下交付订单分页列表"
+    summary="线下交付订单分页列表",
 )
 async def list_offline_deliveries(
     current: int = Query(1, ge=1),
@@ -200,7 +202,7 @@ async def list_offline_deliveries(
     "/{delivery_id}/records",
     response_model=ResponseModel[PaginationModel[OfflineDeliveryRecordRead]],
     dependencies=[Depends(require_permissions("delivery:list"))],
-    summary="线下交付明细分页列表"
+    summary="线下交付明细分页列表",
 )
 async def list_offline_delivery_records(
     delivery_id: PydanticObjectId,
