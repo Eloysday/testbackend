@@ -254,4 +254,33 @@ class Data(Document):
                 ],
                 name="idx_public_query_lumos_usage_baseline_collect_id",
             ),
+            IndexModel(
+                [
+                    ("tenant_id", 1),
+                    ("status", 1),
+                    ("task_usage_type", 1),
+                    ("collect_at", -1),
+                    ("created_at", -1),
+                ],
+                name="idx_stats_tenant_status_usage_collect_created",
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", 1),
+                    ("status", 1),
+                    ("task_usage_type", 1),
+                    ("project_id", 1),
+                ],
+                name="idx_stats_tenant_status_usage_project",
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", 1),
+                    ("status", 1),
+                    ("task_usage_type", 1),
+                    ("sub_task_id", 1),
+                    ("baseline0", 1),
+                ],
+                name="idx_stats_tenant_status_usage_subtask_baseline0",
+            ),
         ]

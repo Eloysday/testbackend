@@ -35,6 +35,16 @@ INDEX_SPECS = {
     "sub_task": [
         {"key": {"task_id": 1}, "name": "task_id_1"},
         {"key": {"tag_ids": 1}, "name": "tag_ids_1"},
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "start_date": 1,
+                "user": 1,
+                "task_id": 1,
+            },
+            "name": "idx_stats_tenant_status_start_user_task",
+        },
     ],
     "data": [
         {"key": {"task_id": 1}, "name": "task_id_1"},
@@ -122,6 +132,35 @@ INDEX_SPECS = {
                 "_id": -1,
             },
             "name": "idx_public_query_out_task_lumos_usage_collect_id",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "task_usage_type": 1,
+                "collect_at": -1,
+                "created_at": -1,
+            },
+            "name": "idx_stats_tenant_status_usage_collect_created",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "task_usage_type": 1,
+                "project_id": 1,
+            },
+            "name": "idx_stats_tenant_status_usage_project",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "task_usage_type": 1,
+                "sub_task_id": 1,
+                "baseline0": 1,
+            },
+            "name": "idx_stats_tenant_status_usage_subtask_baseline0",
         },
         {
             "key": {"tenant_id": 1, "session_path": 1},

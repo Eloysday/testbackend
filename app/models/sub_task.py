@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 from typing import Optional, List
 from beanie import Document, PydanticObjectId
 from pydantic import Field, BaseModel
+from pymongo import IndexModel
 
 
 class Bg(BaseModel):
@@ -40,4 +41,14 @@ class SubTask(Document):
         indexes = [
             "task_id",
             "tag_ids",
+            IndexModel(
+                [
+                    ("tenant_id", 1),
+                    ("status", 1),
+                    ("start_date", 1),
+                    ("user", 1),
+                    ("task_id", 1),
+                ],
+                name="idx_stats_tenant_status_start_user_task",
+            ),
         ]

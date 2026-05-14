@@ -24,7 +24,10 @@ from app.utils.utc_util import (
 
 
 class StatisticsService:
-    EXCLUDE_TEST_TASK_FILTER = {"task_usage_type": {"$ne": "TEST"}}
+    ACTIVE_PROD_DATA_FILTER = {
+        "status": "NORMAL",
+        "task_usage_type": "PROD",
+    }
 
     @staticmethod
     def _round_pass_rate(value: float) -> float:
@@ -38,8 +41,7 @@ class StatisticsService:
         tenant_id: Optional[PydanticObjectId] = None,
     ) -> StatisticsOverviewInfo:
         filter_conditions = {
-            "status": {"$ne": "DELETE"},
-            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+            **StatisticsService.ACTIVE_PROD_DATA_FILTER,
         }
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
@@ -222,8 +224,7 @@ class StatisticsService:
         end_datetime = date_to_utc_end(end_date)
 
         filter_conditions = {
-            "status": {"$ne": "DELETE"},
-            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+            **StatisticsService.ACTIVE_PROD_DATA_FILTER,
         }
         filter_conditions["$and"] = filter_conditions.get("$and", []) + [
             {
@@ -367,9 +368,8 @@ class StatisticsService:
             },
         ]
         data_filter = {
-            "status": {"$ne": "DELETE"},
             "baseline0": "PASS",
-            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+            **StatisticsService.ACTIVE_PROD_DATA_FILTER,
         }
         if tenant_id:
             data_filter["tenant_id"] = tenant_id
@@ -408,8 +408,7 @@ class StatisticsService:
             raise ValueError("out_task_id 不能为空")
 
         match_conditions = {
-            "status": {"$ne": "DELETE"},
-            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+            **StatisticsService.ACTIVE_PROD_DATA_FILTER,
             "out_task_id": out_task_id.strip(),
             "upload_tos": True,
         }
@@ -473,8 +472,7 @@ class StatisticsService:
     ) -> TodayAvgDurationInfo:
         start_dt, end_dt = today_utc_range()
         filter_conditions = {
-            "status": {"$ne": "DELETE"},
-            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+            **StatisticsService.ACTIVE_PROD_DATA_FILTER,
             "duration": {"$ne": None},
         }
         filter_conditions["$and"] = filter_conditions.get("$and", []) + [
@@ -530,8 +528,7 @@ class StatisticsService:
         tenant_id: Optional[PydanticObjectId] = None,
     ) -> List[ProjectDataCountInfo]:
         filter_conditions = {
-            "status": {"$ne": "DELETE"},
-            **StatisticsService.EXCLUDE_TEST_TASK_FILTER,
+            **StatisticsService.ACTIVE_PROD_DATA_FILTER,
         }
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
