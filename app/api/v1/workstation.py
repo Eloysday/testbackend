@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Query, Path, Body, HTTPException
 from app.schemas.workstation_schema import (
     WorkstationCreate,
     WorkstationUpdate,
+    WorkstationVersionReport,
     WorkstationRead,
     WorkstationTinyOut,
 )
@@ -10,7 +11,11 @@ from app.services.workstation_service import WorkstationService
 from beanie import PydanticObjectId
 from app.schemas.response import ResponseModel, PaginationModel
 from app.core.permissions import require_permissions
-from app.core.dal import get_tenant_id_or_None, get_tenant_id_allow_anonymous
+from app.core.dal import (
+    get_tenant_id,
+    get_tenant_id_or_None,
+    get_tenant_id_allow_anonymous,
+)
 
 router = APIRouter(prefix="/workstation", tags=["工位管理"])
 
@@ -87,6 +92,29 @@ async def filter_workstations(
             kw=kw,
         )
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.post(
+    "/version",
+    summary="上报工位版本号",
+    description="登录态接口，按当前用户组织更新工位的即时评估版本号和采集端版本号。",
+    response_model=ResponseModel[WorkstationRead],
+)
+async def report_workstation_version(
+    data: WorkstationVersionReport = Body(
+        ...,
+        description="工位号、即时评估版本号、采集端版本号",
+    ),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        workstation = await WorkstationService.update_workstation_versions(
+            tenant_id=tenant_id,
+            data=data,
+        )
+        return ResponseModel.ok(workstation)
     except Exception as e:
         return ResponseModel.err(str(e))
 

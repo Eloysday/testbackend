@@ -7,6 +7,7 @@ from app.models.workstation import (
 from app.schemas.workstation_schema import (
     WorkstationCreate,
     WorkstationUpdate,
+    WorkstationVersionReport,
     WorkstationRead,
     WorkstationTinyOut,
 )
@@ -18,6 +19,13 @@ from natsort import natsorted
 
 
 class WorkstationService:
+    @staticmethod
+    def _normalize_optional_version(value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
     @staticmethod
     async def create_workstation(
         workstation_data: WorkstationCreate,
@@ -132,6 +140,50 @@ class WorkstationService:
         update_data["updated_at"] = datetime.utcnow()
         await workstation.set(update_data)
         return workstation
+
+    @staticmethod
+    async def update_workstation_versions(
+        tenant_id: PydanticObjectId, data: WorkstationVersionReport
+    ) -> WorkstationRead:
+        workstation_sn = data.workstation.strip()
+        if not workstation_sn:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="工位号不能为空",
+            )
+
+        workstation = await Workstation.find_one(
+            Workstation.sn == workstation_sn, Workstation.tenant_id == tenant_id
+        )
+        if not workstation:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="工位未找到"
+            )
+
+        update_data = data.model_dump(exclude={"workstation"}, exclude_unset=True)
+        if "baseline0_version" in update_data:
+            update_data["baseline0_version"] = (
+                WorkstationService._normalize_optional_version(
+                    update_data["baseline0_version"]
+                )
+            )
+        if "collector_version" in update_data:
+            update_data["collector_version"] = (
+                WorkstationService._normalize_optional_version(
+                    update_data["collector_version"]
+                )
+            )
+        if not update_data:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="未提交版本号",
+            )
+
+        update_data["updated_at"] = datetime.utcnow()
+        await workstation.set(update_data)
+        for key, value in update_data.items():
+            setattr(workstation, key, value)
+        return WorkstationRead.model_validate(workstation)
 
     @staticmethod
     async def delete_workstation(workstation_id: PydanticObjectId) -> bool:
