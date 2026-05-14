@@ -450,7 +450,7 @@ async def delete_task(
 @router.put(
     "/close/{task_id}",
     summary="关闭任务",
-    description="关闭指定任务。权限要求：`task:update`",
+    description="关闭指定任务。权限要求：`task:status`",
     response_model=ResponseModel[str],
 )
 async def close_task(
@@ -460,7 +460,7 @@ async def close_task(
         example="64b2f9a8d65f9a0012345678",
     ),
     data: TaskCloseRequest = Body(default_factory=TaskCloseRequest),
-    user=Depends(require_permissions("task:update")),
+    user=Depends(require_permissions("task:status")),
 ):
     try:
         r = await TaskService.close_task(task_id, data.close_reason)
@@ -474,7 +474,7 @@ async def close_task(
 @router.put(
     "/reopen/{task_id}",
     summary="重新打开任务",
-    description="重新打开指定任务。权限要求：`task:update`",
+    description="重新打开指定任务。权限要求：`task:status`",
     response_model=ResponseModel[str],
 )
 async def reopen_task(
@@ -483,7 +483,7 @@ async def reopen_task(
         description="任务id",
         example="64b2f9a8d65f9a0012345678",
     ),
-    user=Depends(require_permissions("task:update")),
+    user=Depends(require_permissions("task:status")),
 ):
     try:
         r = await TaskService.reopen_task(task_id)
