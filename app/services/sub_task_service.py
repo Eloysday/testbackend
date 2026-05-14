@@ -1022,10 +1022,20 @@ class SubTaskService:
         return True
 
     @staticmethod
-    async def close_subtasks_by_task(task_id: PydanticObjectId) -> int:
+    async def close_subtasks_by_task(
+        task_id: PydanticObjectId, close_reason: Optional[str] = None
+    ) -> int:
         res = await SubTask.find(
-            {"task_id": task_id, "status": {"$ne": "DELETE"}}
-        ).update_many({"$set": {"status": "CLOSE", "updated_at": datetime.utcnow()}})
+            {"task_id": task_id, "status": {"$nin": ["DELETE", "CLOSE"]}}
+        ).update_many(
+            {
+                "$set": {
+                    "status": "CLOSE",
+                    "close_reason": close_reason,
+                    "updated_at": datetime.utcnow(),
+                }
+            }
+        )
         return res.modified_count
 
     @staticmethod
