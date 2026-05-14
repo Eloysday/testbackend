@@ -58,7 +58,7 @@ INDEX_SPECS = {
         {"key": {"is_lumos": 1}, "name": "is_lumos_1"},
         {
             "key": {"tenant_id": 1, "created_at": -1},
-            "name": "tenant_id_1_created_at_-1",
+            "name": "idx_tenant_created_at",
         },
         {
             "key": {"tenant_id": 1, "collect_at": -1},
@@ -177,7 +177,7 @@ INDEX_SPECS = {
     "public_query_export_record": [
         {
             "key": {"tenant_id": 1, "created_at": -1},
-            "name": "tenant_id_1_created_at_-1",
+            "name": "idx_tenant_created_at",
         },
         {"key": {"status": 1, "created_at": -1}, "name": "status_1_created_at_-1"},
     ],

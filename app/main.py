@@ -93,10 +93,12 @@ def _format_validation_error_message(exc: RequestValidationError) -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
+    skip_indexes = not settings.auto_create_indexes
     logger.info(
-        "🚀 Application started successfully! debug={} skip_indexes={}",
+        "🚀 Application started successfully! debug={} auto_create_indexes={} skip_indexes={}",
         settings.debug,
-        not settings.debug,
+        settings.auto_create_indexes,
+        skip_indexes,
     )
 
     client = AsyncIOMotorClient(settings.mongo_url, uuidRepresentation="standard")
@@ -130,7 +132,7 @@ async def lifespan(app: FastAPI):
             Ticket,
             TicketNotifyState,
         ],
-        skip_indexes=not settings.debug,
+        skip_indexes=skip_indexes,
     )
     logger.info("Database initialized.")
     pending_notify_task = asyncio.create_task(TicketService.run_pending_notify_loop())

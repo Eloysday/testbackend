@@ -218,7 +218,10 @@ class Data(Document):
             "task_type",
             "task_usage_type",
             "is_lumos",
-            [("tenant_id", 1), ("created_at", -1)],
+            IndexModel(
+                [("tenant_id", 1), ("created_at", -1)],
+                name="idx_tenant_created_at",
+            ),
             [("tenant_id", 1), ("collect_at", -1)],
             [("out_task_id", 1), ("tenant_id", 1)],
             [("task_id", 1), ("tenant_id", 1)],

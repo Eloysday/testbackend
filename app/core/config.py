@@ -6,6 +6,7 @@ class Settings(BaseSettings):
 
     app_name: str = "lumos_fastumi_manager"
     debug: bool = False
+    auto_create_indexes: bool = False
     host: str = "0.0.0.0"
     port: int = 8001
     mongo_url: str = "mongodb://mongo:27017/lumos_fastumi_manager"

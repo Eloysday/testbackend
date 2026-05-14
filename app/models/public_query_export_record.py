@@ -3,6 +3,7 @@ from typing import Optional, Literal, Any
 
 from beanie import Document, PydanticObjectId
 from pydantic import Field
+from pymongo import IndexModel
 
 
 class PublicQueryExportRecord(Document):
@@ -33,6 +34,9 @@ class PublicQueryExportRecord(Document):
     class Settings:
         name = "public_query_export_record"
         indexes = [
-            [("tenant_id", 1), ("created_at", -1)],
+            IndexModel(
+                [("tenant_id", 1), ("created_at", -1)],
+                name="idx_tenant_created_at",
+            ),
             [("status", 1), ("created_at", -1)],
         ]
