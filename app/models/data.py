@@ -175,6 +175,16 @@ class Data(Document):
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
     urdf_franka_reason: Optional[str] = Field(None, description="franka urdf失败原因")
+    urdf_x5a_parallel: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_x5a_parallel_reason: Optional[str] = Field(
+        None, description="x5a parallel urdf失败原因"
+    )
+    urdf_xarm6: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_xarm6_reason: Optional[str] = Field(None, description="xarm6 urdf失败原因")
     layout: Optional[str] = Field(
         None, description="单双臂：dual/single", example="dual"
     )

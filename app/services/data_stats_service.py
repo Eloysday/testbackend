@@ -19,6 +19,8 @@ EMPTY_STATS: Dict[str, int] = {
     "current_urdf_realman_pass_data_count": 0,
     "current_urdf_galaxea_pass_data_count": 0,
     "current_urdf_franka_pass_data_count": 0,
+    "current_urdf_x5a_parallel_pass_data_count": 0,
+    "current_urdf_xarm6_pass_data_count": 0,
     "current_upload_tos_count": 0,
 }
 
@@ -122,6 +124,18 @@ class DataStatsService:
                     },
                     "current_urdf_franka_pass_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$urdf_franka", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_x5a_parallel_pass_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$urdf_x5a_parallel", "PASS"]},
+                                1,
+                                0,
+                            ]
+                        }
+                    },
+                    "current_urdf_xarm6_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_xarm6", "PASS"]}, 1, 0]}
                     },
                     "current_upload_tos_count": {
                         "$sum": {"$cond": [{"$eq": ["$upload_tos", True]}, 1, 0]}
@@ -232,6 +246,18 @@ class DataStatsService:
                     },
                     "current_urdf_franka_pass_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$urdf_franka", "PASS"]}, 1, 0]}
+                    },
+                    "current_urdf_x5a_parallel_pass_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$urdf_x5a_parallel", "PASS"]},
+                                1,
+                                0,
+                            ]
+                        }
+                    },
+                    "current_urdf_xarm6_pass_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$urdf_xarm6", "PASS"]}, 1, 0]}
                     },
                     "current_upload_tos_count": {
                         "$sum": {"$cond": [{"$eq": ["$upload_tos", True]}, 1, 0]}

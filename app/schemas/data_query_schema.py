@@ -9,12 +9,14 @@ class UrdfEvaluationQuery(BaseModel):
         "realman",
         "galaxea",
         "franka",
+        "x5a_parallel",
+        "xarm6",
     }
 
     urdf_type_query: List[str] = Field(
         ...,
-        description="URDF类型列表，可选：acone、realman、galaxea、franka",
-        example=["acone", "realman"],
+        description="URDF类型列表，可选：acone、realman、galaxea、franka、x5a_parallel、xarm6",
+        example=["acone", "xarm6"],
     )
     passed: bool = Field(
         ...,
@@ -193,9 +195,21 @@ class QualityInfo(BaseModel):
         None, description="离线评估失败原因列表"
     )
     urdf_acone: Optional[str] = Field(None, description="URDF Acone评估结果")
+    urdf_acone_reason: Optional[str] = Field(None, description="URDF Acone失败原因")
     urdf_realman: Optional[str] = Field(None, description="URDF Realman评估结果")
+    urdf_realman_reason: Optional[str] = Field(None, description="URDF Realman失败原因")
     urdf_galaxea: Optional[str] = Field(None, description="URDF Galaxea评估结果")
+    urdf_galaxea_reason: Optional[str] = Field(None, description="URDF Galaxea失败原因")
     urdf_franka: Optional[str] = Field(None, description="URDF Franka评估结果")
+    urdf_franka_reason: Optional[str] = Field(None, description="URDF Franka失败原因")
+    urdf_x5a_parallel: Optional[str] = Field(
+        None, description="URDF X5A Parallel评估结果"
+    )
+    urdf_x5a_parallel_reason: Optional[str] = Field(
+        None, description="URDF X5A Parallel失败原因"
+    )
+    urdf_xarm6: Optional[str] = Field(None, description="URDF XArm6评估结果")
+    urdf_xarm6_reason: Optional[str] = Field(None, description="URDF XArm6失败原因")
     baseline0: Optional[str] = Field(None, description="即时评估结果")
     baseline0_bad_reasons: Optional[List[str]] = Field(
         None, description="即时评估失败原因列表"

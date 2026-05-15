@@ -80,6 +80,10 @@ class DataService:
         "urdf_galaxea_reason": 1,
         "urdf_franka": 1,
         "urdf_franka_reason": 1,
+        "urdf_x5a_parallel": 1,
+        "urdf_x5a_parallel_reason": 1,
+        "urdf_xarm6": 1,
+        "urdf_xarm6_reason": 1,
         "baseline0": 1,
         "baseline0_bad_reason_detail": 1,
         "baseline0_bad_reasons": 1,
@@ -894,6 +898,8 @@ class DataService:
                 "realman": "urdf_realman",
                 "galaxea": "urdf_galaxea",
                 "franka": "urdf_franka",
+                "x5a_parallel": "urdf_x5a_parallel",
+                "xarm6": "urdf_xarm6",
             }
             for cond in params.urdf_evaluation:
                 and_conditions = []
@@ -954,6 +960,12 @@ class DataService:
                 "urdf_galaxea_reason": DataService._doc_get(d, "urdf_galaxea_reason"),
                 "urdf_franka": DataService._doc_get(d, "urdf_franka"),
                 "urdf_franka_reason": DataService._doc_get(d, "urdf_franka_reason"),
+                "urdf_x5a_parallel": DataService._doc_get(d, "urdf_x5a_parallel"),
+                "urdf_x5a_parallel_reason": DataService._doc_get(
+                    d, "urdf_x5a_parallel_reason"
+                ),
+                "urdf_xarm6": DataService._doc_get(d, "urdf_xarm6"),
+                "urdf_xarm6_reason": DataService._doc_get(d, "urdf_xarm6_reason"),
                 "baseline0": DataService._doc_get(d, "baseline0"),
                 "baseline0_bad_reason_detail": DataService._doc_get(
                     d, "baseline0_bad_reason_detail"
@@ -1038,6 +1050,8 @@ class DataService:
                 "realman": 0,
                 "galaxea": 0,
                 "franka": 0,
+                "x5a_parallel": 0,
+                "xarm6": 0,
             }
             evaluate_distribution: Dict[str, int] = {
                 "PASS": 0,
@@ -1124,6 +1138,8 @@ class DataService:
                             "realman": "urdf_realman",
                             "galaxea": "urdf_galaxea",
                             "franka": "urdf_franka",
+                            "x5a_parallel": "urdf_x5a_parallel",
+                            "xarm6": "urdf_xarm6",
                         }.items():
                             if DataService._doc_get(d, field) == "PASS":
                                 urdf_distribution[k] += 1
@@ -1827,6 +1843,10 @@ class DataService:
                 "urdf_galaxea_reason",
                 "urdf_franka",
                 "urdf_franka_reason",
+                "urdf_x5a_parallel",
+                "urdf_x5a_parallel_reason",
+                "urdf_xarm6",
+                "urdf_xarm6_reason",
                 "layout",
                 "merged_status",
                 "failure_reason",

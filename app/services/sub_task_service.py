@@ -531,6 +531,12 @@ class SubTaskService:
             result["task_current_urdf_franka_pass_data_count"] = task_stats[
                 "current_urdf_franka_pass_data_count"
             ]
+            result["task_current_urdf_x5a_parallel_pass_data_count"] = task_stats[
+                "current_urdf_x5a_parallel_pass_data_count"
+            ]
+            result["task_current_urdf_xarm6_pass_data_count"] = task_stats[
+                "current_urdf_xarm6_pass_data_count"
+            ]
             result["task_current_upload_tos_count"] = task_stats[
                 "current_upload_tos_count"
             ]
@@ -723,6 +729,12 @@ class SubTaskService:
             ]
             result["task_current_urdf_franka_pass_data_count"] = task_stats[
                 "current_urdf_franka_pass_data_count"
+            ]
+            result["task_current_urdf_x5a_parallel_pass_data_count"] = task_stats[
+                "current_urdf_x5a_parallel_pass_data_count"
+            ]
+            result["task_current_urdf_xarm6_pass_data_count"] = task_stats[
+                "current_urdf_xarm6_pass_data_count"
             ]
             result["task_current_upload_tos_count"] = task_stats[
                 "current_upload_tos_count"

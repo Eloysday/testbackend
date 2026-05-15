@@ -76,6 +76,12 @@ class DataCreate(BaseModel):
     urdf_franka: Optional[str] = Field(
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
+    urdf_x5a_parallel: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_xarm6: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
     layout: Optional[str] = Field(
         None, description="单双臂：dual/single", example="dual"
     )
@@ -259,6 +265,16 @@ class DataEvaluateUpdate(BaseModel):
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
     urdf_franka_reason: Optional[str] = Field(None, description="franka urdf失败原因")
+    urdf_x5a_parallel: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_x5a_parallel_reason: Optional[str] = Field(
+        None, description="x5a parallel urdf失败原因"
+    )
+    urdf_xarm6: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_xarm6_reason: Optional[str] = Field(None, description="xarm6 urdf失败原因")
     layout: Optional[str] = Field(
         None, description="单双臂：dual/single", example="dual"
     )
@@ -381,6 +397,16 @@ class DataRead(BaseModel):
         None, description="PASS, FAIL, UNKNOW", example="PASS"
     )
     urdf_franka_reason: Optional[str] = Field(None, description="franka urdf失败原因")
+    urdf_x5a_parallel: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_x5a_parallel_reason: Optional[str] = Field(
+        None, description="x5a parallel urdf失败原因"
+    )
+    urdf_xarm6: Optional[str] = Field(
+        None, description="PASS, FAIL, UNKNOW", example="PASS"
+    )
+    urdf_xarm6_reason: Optional[str] = Field(None, description="xarm6 urdf失败原因")
     upload_tos: Optional[bool] = Field(
         None, description="是否已上传火山云tos", example="true/false"
     )
