@@ -122,4 +122,45 @@ class Task(Document):
                 unique=True,
                 partialFilterExpression={"out_task_id": {"$type": "string"}},
             ),
+            IndexModel(
+                [("tenant_id", ASCENDING), ("status", ASCENDING), ("created_at", -1)],
+                name="idx_task_tenant_status_created",
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", ASCENDING),
+                    ("status", ASCENDING),
+                    ("project_id", ASCENDING),
+                    ("created_at", -1),
+                ],
+                name="idx_task_tenant_status_project_created",
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", ASCENDING),
+                    ("status", ASCENDING),
+                    ("task_type", ASCENDING),
+                    ("created_at", -1),
+                ],
+                name="idx_task_tenant_status_type_created",
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", ASCENDING),
+                    ("status", ASCENDING),
+                    ("dispatch_status", ASCENDING),
+                    ("created_at", -1),
+                ],
+                name="idx_task_tenant_status_dispatch_created",
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", ASCENDING),
+                    ("status", ASCENDING),
+                    ("assigned_supervisor_emails", ASCENDING),
+                    ("dispatch_status", ASCENDING),
+                    ("created_at", -1),
+                ],
+                name="idx_task_tenant_status_supervisor_dispatch_created",
+            ),
         ]

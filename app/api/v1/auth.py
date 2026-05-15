@@ -149,7 +149,11 @@ async def login_with_profile(
 ):
     try:
         form.username = (form.username or "").strip()
-        user_manager._validate_password_format(form.password)
+        form.password = (form.password or "").strip()
+        if not form.password:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED, "Invalid email or password"
+            )
         user = await user_manager.authenticate(form)
         if not user:
             raise HTTPException(

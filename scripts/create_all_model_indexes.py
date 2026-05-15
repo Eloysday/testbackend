@@ -31,6 +31,37 @@ INDEX_SPECS = {
             "unique": True,
             "partialFilterExpression": {"out_task_id": {"$type": "string"}},
         },
+        {
+            "key": {"tenant_id": 1, "status": 1, "created_at": -1},
+            "name": "idx_task_tenant_status_created",
+        },
+        {
+            "key": {"tenant_id": 1, "status": 1, "project_id": 1, "created_at": -1},
+            "name": "idx_task_tenant_status_project_created",
+        },
+        {
+            "key": {"tenant_id": 1, "status": 1, "task_type": 1, "created_at": -1},
+            "name": "idx_task_tenant_status_type_created",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "dispatch_status": 1,
+                "created_at": -1,
+            },
+            "name": "idx_task_tenant_status_dispatch_created",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "assigned_supervisor_emails": 1,
+                "dispatch_status": 1,
+                "created_at": -1,
+            },
+            "name": "idx_task_tenant_status_supervisor_dispatch_created",
+        },
     ],
     "sub_task": [
         {"key": {"task_id": 1}, "name": "task_id_1"},
@@ -195,6 +226,14 @@ INDEX_SPECS = {
             "key": {"status": 1, "lease_expire_at": 1, "created_at": 1},
             "name": "status_1_lease_expire_at_1_created_at_1",
         },
+    ],
+    "statistics_cache": [
+        {
+            "key": {"tenant_id": 1, "cache_key": 1},
+            "name": "uniq_tenant_cache_key",
+            "unique": True,
+        },
+        {"key": {"generated_at": -1}, "name": "generated_at_-1"},
     ],
     "delivery": [
         {"key": {"company": 1, "tenant_id": 1}, "name": "company_1_tenant_id_1"},

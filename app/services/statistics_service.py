@@ -1,8 +1,11 @@
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable, List, Optional, Tuple
 from app.models.data import (
     Data,
 )
+from app.models.statistics_cache import StatisticsCache
 from app.models.sub_task import SubTask
+from app.models.tenant import Tenant
 from app.schemas.statistics_schema import (
     StatisticsOverviewInfo,
     DailyStatisticsInfo,
@@ -12,15 +15,27 @@ from app.schemas.statistics_schema import (
     ProjectDataCountInfo,
     TaskUploadSummaryInfo,
 )
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import pytz
 from beanie import PydanticObjectId
+from pydantic import BaseModel
+from pymongo.errors import DuplicateKeyError
+from app.core.logging_config import logger
 from app.utils.utc_util import (
     date_to_utc_start,
     date_to_utc_end,
     date_to_utc_range,
     today_utc_range,
 )
+
+
+@dataclass(frozen=True)
+class StatisticsCacheSpec:
+    endpoint: str
+    cache_key: str
+    params: dict[str, Any]
+    builder: Callable[[Optional[PydanticObjectId]], Awaitable[Any]]
+    parser: Callable[[Any], Any]
 
 
 class StatisticsService:
@@ -32,6 +47,207 @@ class StatisticsService:
     @staticmethod
     def _round_pass_rate(value: float) -> float:
         return round(value, 4)
+
+    @staticmethod
+    def _home_dates() -> tuple[date, date, date]:
+        today = datetime.now(pytz.timezone("Asia/Shanghai")).date()
+        return today, today - timedelta(days=1), today - timedelta(days=7)
+
+    @staticmethod
+    def home_statistics_cache_specs() -> list[StatisticsCacheSpec]:
+        today, yesterday, start_date = StatisticsService._home_dates()
+        return [
+            StatisticsCacheSpec(
+                endpoint="overview",
+                cache_key="home_overview_total",
+                params={"target_date": None, "start_date": None, "end_date": None},
+                builder=lambda tenant_id: StatisticsService.get_statistics_overview(
+                    tenant_id=tenant_id
+                ),
+                parser=StatisticsOverviewInfo.model_validate,
+            ),
+            StatisticsCacheSpec(
+                endpoint="overview",
+                cache_key="home_overview_today",
+                params={
+                    "target_date": today,
+                    "start_date": None,
+                    "end_date": None,
+                },
+                builder=lambda tenant_id: StatisticsService.get_statistics_overview(
+                    target_date=today,
+                    tenant_id=tenant_id,
+                ),
+                parser=StatisticsOverviewInfo.model_validate,
+            ),
+            StatisticsCacheSpec(
+                endpoint="overview",
+                cache_key="home_overview_yesterday",
+                params={
+                    "target_date": yesterday,
+                    "start_date": None,
+                    "end_date": None,
+                },
+                builder=lambda tenant_id: StatisticsService.get_statistics_overview(
+                    target_date=yesterday,
+                    tenant_id=tenant_id,
+                ),
+                parser=StatisticsOverviewInfo.model_validate,
+            ),
+            StatisticsCacheSpec(
+                endpoint="today_avg_duration",
+                cache_key="home_today_avg_duration",
+                params={},
+                builder=lambda tenant_id: StatisticsService.get_today_avg_duration(
+                    tenant_id=tenant_id
+                ),
+                parser=TodayAvgDurationInfo.model_validate,
+            ),
+            StatisticsCacheSpec(
+                endpoint="progress_by_date",
+                cache_key="home_progress_today",
+                params={
+                    "target_date": today,
+                    "start_date": None,
+                    "end_date": None,
+                },
+                builder=lambda tenant_id: StatisticsService.get_progress_by_date(
+                    target_date=today,
+                    tenant_id=tenant_id,
+                ),
+                parser=DateProgressInfo.model_validate,
+            ),
+            StatisticsCacheSpec(
+                endpoint="daily_total",
+                cache_key="home_daily_7d",
+                params={"start_date": start_date, "end_date": today},
+                builder=lambda tenant_id: StatisticsService.get_daily_statistics(
+                    start_date=start_date,
+                    end_date=today,
+                    tenant_id=tenant_id,
+                ),
+                parser=lambda payload: [
+                    DailyStatisticsInfo.model_validate(item) for item in payload
+                ],
+            ),
+            StatisticsCacheSpec(
+                endpoint="project_total_counts",
+                cache_key="home_project_total_counts",
+                params={},
+                builder=lambda tenant_id: StatisticsService.get_project_total_counts(
+                    tenant_id=tenant_id
+                ),
+                parser=lambda payload: [
+                    ProjectDataCountInfo.model_validate(item) for item in payload
+                ],
+            ),
+        ]
+
+    @staticmethod
+    def get_home_statistics_cache_spec(
+        endpoint: str,
+        **params: Any,
+    ) -> Optional[StatisticsCacheSpec]:
+        for spec in StatisticsService.home_statistics_cache_specs():
+            if spec.endpoint != endpoint:
+                continue
+            if all(params.get(key) == value for key, value in spec.params.items()):
+                return spec
+        return None
+
+    @staticmethod
+    def _serialize_cache_payload(data: Any) -> Any:
+        if isinstance(data, BaseModel):
+            return data.model_dump(mode="json")
+        if isinstance(data, list):
+            return [StatisticsService._serialize_cache_payload(item) for item in data]
+        return data
+
+    @staticmethod
+    async def _upsert_cache(
+        cache_key: str,
+        tenant_id: Optional[PydanticObjectId],
+        data: Any,
+    ) -> datetime:
+        # 与现有 created_at/updated_at 展示链路保持一致：前端按 UTC 字符串转本地时间。
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        payload = StatisticsService._serialize_cache_payload(data)
+        cache = await StatisticsCache.find_one(
+            {"tenant_id": tenant_id, "cache_key": cache_key}
+        )
+        if cache:
+            cache.payload = payload
+            cache.generated_at = now
+            cache.updated_at = now
+            await cache.save()
+            return now
+
+        try:
+            await StatisticsCache(
+                tenant_id=tenant_id,
+                cache_key=cache_key,
+                payload=payload,
+                generated_at=now,
+                created_at=now,
+                updated_at=now,
+            ).insert()
+        except DuplicateKeyError:
+            cache = await StatisticsCache.find_one(
+                {"tenant_id": tenant_id, "cache_key": cache_key}
+            )
+            if cache:
+                cache.payload = payload
+                cache.generated_at = now
+                cache.updated_at = now
+                await cache.save()
+        return now
+
+    @staticmethod
+    async def _get_or_build_cached(
+        cache_key: str,
+        tenant_id: Optional[PydanticObjectId],
+        builder: Callable[[], Awaitable[Any]],
+        parser: Callable[[Any], Any],
+    ) -> Tuple[Any, datetime]:
+        cache = await StatisticsCache.find_one(
+            {"tenant_id": tenant_id, "cache_key": cache_key}
+        )
+        if cache:
+            return parser(cache.payload), cache.generated_at
+
+        data = await builder()
+        generated_at = await StatisticsService._upsert_cache(
+            cache_key=cache_key,
+            tenant_id=tenant_id,
+            data=data,
+        )
+        return data, generated_at
+
+    @staticmethod
+    async def get_cached_home_statistics(
+        spec: StatisticsCacheSpec,
+        tenant_id: Optional[PydanticObjectId],
+    ) -> Tuple[Any, datetime]:
+        return await StatisticsService._get_or_build_cached(
+            cache_key=spec.cache_key,
+            tenant_id=tenant_id,
+            builder=lambda: spec.builder(tenant_id),
+            parser=spec.parser,
+        )
+
+    @staticmethod
+    async def get_home_cached_or_build(
+        endpoint: str,
+        tenant_id: Optional[PydanticObjectId],
+        fallback_builder: Callable[[], Awaitable[Any]],
+        **params: Any,
+    ) -> Tuple[Any, Optional[datetime]]:
+        spec = StatisticsService.get_home_statistics_cache_spec(endpoint, **params)
+        if spec:
+            return await StatisticsService.get_cached_home_statistics(spec, tenant_id)
+
+        data = await fallback_builder()
+        return data, None
 
     @staticmethod
     async def get_statistics_overview(
@@ -63,24 +279,7 @@ class StatisticsService:
                 time_filter = date_range_filter
 
         if time_filter:
-            filter_conditions["$and"] = filter_conditions.get("$and", []) + [
-                {
-                    "$or": [
-                        {"collect_at": time_filter},
-                        {
-                            "$and": [
-                                {
-                                    "$or": [
-                                        {"collect_at": {"$exists": False}},
-                                        {"collect_at": None},
-                                    ]
-                                },
-                                {"created_at": time_filter},
-                            ]
-                        },
-                    ]
-                }
-            ]
+            filter_conditions["collect_at"] = time_filter
 
         pipeline = [
             {"$match": filter_conditions},
@@ -225,30 +424,8 @@ class StatisticsService:
 
         filter_conditions = {
             **StatisticsService.ACTIVE_PROD_DATA_FILTER,
+            "collect_at": {"$gte": start_datetime, "$lt": end_datetime},
         }
-        filter_conditions["$and"] = filter_conditions.get("$and", []) + [
-            {
-                "$or": [
-                    {"collect_at": {"$gte": start_datetime, "$lt": end_datetime}},
-                    {
-                        "$and": [
-                            {
-                                "$or": [
-                                    {"collect_at": {"$exists": False}},
-                                    {"collect_at": None},
-                                ]
-                            },
-                            {
-                                "created_at": {
-                                    "$gte": start_datetime,
-                                    "$lt": end_datetime,
-                                }
-                            },
-                        ]
-                    },
-                ]
-            }
-        ]
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
         if user_filter is not None:
@@ -257,16 +434,11 @@ class StatisticsService:
         pipeline = [
             {"$match": filter_conditions},
             {
-                "$addFields": {
-                    "statistic_time": {"$ifNull": ["$collect_at", "$created_at"]}
-                }
-            },
-            {
                 "$group": {
                     "_id": {
                         "$dateToString": {
                             "format": "%Y-%m-%d",
-                            "date": "$statistic_time",
+                            "date": "$collect_at",
                             "timezone": "Asia/Shanghai",
                         }
                     },
@@ -313,6 +485,7 @@ class StatisticsService:
         daily_stats_list = [DailyStatisticsInfo.model_validate(doc) for doc in results]
         return daily_stats_list
 
+    @staticmethod
     async def get_progress_by_date(
         target_date: Optional[date] = None,
         start_date: Optional[date] = None,
@@ -474,25 +647,8 @@ class StatisticsService:
         filter_conditions = {
             **StatisticsService.ACTIVE_PROD_DATA_FILTER,
             "duration": {"$ne": None},
+            "collect_at": {"$gte": start_dt, "$lt": end_dt},
         }
-        filter_conditions["$and"] = filter_conditions.get("$and", []) + [
-            {
-                "$or": [
-                    {"collect_at": {"$gte": start_dt, "$lt": end_dt}},
-                    {
-                        "$and": [
-                            {
-                                "$or": [
-                                    {"collect_at": {"$exists": False}},
-                                    {"collect_at": None},
-                                ]
-                            },
-                            {"created_at": {"$gte": start_dt, "$lt": end_dt}},
-                        ]
-                    },
-                ]
-            }
-        ]
         if tenant_id:
             filter_conditions["tenant_id"] = tenant_id
 
@@ -568,3 +724,44 @@ class StatisticsService:
         ]
         results = await Data.aggregate(pipeline).to_list()
         return [ProjectDataCountInfo.model_validate(r) for r in results]
+
+    @staticmethod
+    async def refresh_home_statistics_cache_for_tenant(
+        tenant_id: Optional[PydanticObjectId],
+    ) -> None:
+        for spec in StatisticsService.home_statistics_cache_specs():
+            data = await spec.builder(tenant_id)
+            await StatisticsService._upsert_cache(
+                spec.cache_key,
+                tenant_id,
+                data,
+            )
+
+    @staticmethod
+    async def refresh_home_statistics_cache() -> None:
+        tenants = await Tenant.find({"status": {"$ne": "DELETE"}}).to_list()
+        logger.info(
+            "首页统计缓存刷新开始: tenant_count={} include_global=1", len(tenants)
+        )
+        success_count = 0
+
+        try:
+            await StatisticsService.refresh_home_statistics_cache_for_tenant(None)
+            success_count += 1
+        except Exception:
+            logger.exception("首页统计全局缓存刷新失败")
+
+        for tenant in tenants:
+            try:
+                await StatisticsService.refresh_home_statistics_cache_for_tenant(
+                    tenant.id
+                )
+                success_count += 1
+            except Exception:
+                logger.exception("首页统计缓存刷新失败: tenant_id={}", tenant.id)
+
+        logger.info(
+            "首页统计缓存刷新完成: success_count={} total_target_count={}",
+            success_count,
+            len(tenants) + 1,
+        )

@@ -889,11 +889,50 @@ class TaskService:
                     deadline_end, time.max, tzinfo=timezone.utc
                 )
             match_conditions["deadline"] = deadline_condition
+        if data_count_min is not None or data_count_max is not None:
+            data_count_condition: dict[str, Any] = {}
+            if data_count_min is not None:
+                data_count_condition["$gte"] = data_count_min
+            if data_count_max is not None:
+                data_count_condition["$lte"] = data_count_max
+            match_conditions["data_count"] = data_count_condition
 
         match_conditions["status"] = {"$ne": "DELETE"}
+        normalized_task_statuses = TaskService._normalize_task_filter_statuses(
+            task_statuses
+        )
+        requires_enriched_filter = any(
+            value is not None
+            for value in (
+                complete,
+                current_data_count_min,
+                current_data_count_max,
+                current_pass_data_count_min,
+                current_pass_data_count_max,
+                current_pass_rate_min,
+                current_pass_rate_max,
+                current_offline_pass_rate_min,
+                current_offline_pass_rate_max,
+                current_evaluate_pass_rate_min,
+                current_evaluate_pass_rate_max,
+            )
+        ) or bool(normalized_task_statuses)
 
-        pipeline = [
+        base_sort_pipeline = [
             {"$match": match_conditions},
+            {"$sort": {"group_id": 1, "created_at": -1}},
+            {
+                "$group": {
+                    "_id": "$group_id",
+                    "max_time": {"$max": "$created_at"},
+                    "docs": {"$push": "$$ROOT"},
+                }
+            },
+            {"$sort": {"max_time": -1}},
+            {"$unwind": "$docs"},
+            {"$replaceRoot": {"newRoot": "$docs"}},
+        ]
+        detail_lookup_pipeline = [
             {
                 "$lookup": {
                     "from": "project",
@@ -975,19 +1014,22 @@ class TaskService:
                     "_id",
                 ]
             },
-            {"$sort": {"group_id": 1, "created_at": -1}},
-            {
-                "$group": {
-                    "_id": "$group_id",
-                    "max_time": {"$max": "$created_at"},
-                    "docs": {"$push": "$$ROOT"},
-                }
-            },
-            {"$sort": {"max_time": -1}},
-            {"$unwind": "$docs"},
-            {"$replaceRoot": {"newRoot": "$docs"}},
         ]
-        docs = await Task.aggregate(pipeline).to_list()
+        if requires_enriched_filter:
+            docs = await Task.aggregate(
+                base_sort_pipeline + detail_lookup_pipeline
+            ).to_list()
+            total = None
+        else:
+            total = await Task.find(match_conditions).count()
+            docs = await Task.aggregate(
+                base_sort_pipeline
+                + [
+                    {"$skip": size * (current - 1)},
+                    {"$limit": size},
+                ]
+                + detail_lookup_pipeline
+            ).to_list()
         subtask_meta_map = await TaskService._aggregate_subtask_meta(
             [doc["id"] for doc in docs]
         )
@@ -1001,9 +1043,6 @@ class TaskService:
             [doc["id"] for doc in docs],
         )
         enriched_docs = []
-        normalized_task_statuses = TaskService._normalize_task_filter_statuses(
-            task_statuses
-        )
         today = today_local_date()
         for doc in docs:
             stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
@@ -1093,8 +1132,11 @@ class TaskService:
                 continue
             enriched_docs.append(doc)
 
-        total = len(enriched_docs)
-        paginated_docs_data = enriched_docs[size * (current - 1) : size * current]
+        if requires_enriched_filter:
+            total = len(enriched_docs)
+            paginated_docs_data = enriched_docs[size * (current - 1) : size * current]
+        else:
+            paginated_docs_data = enriched_docs
         all_supervisor_emails = list(
             {
                 email

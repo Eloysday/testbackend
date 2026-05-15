@@ -1,8 +1,11 @@
+from datetime import datetime, timezone
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from app.core.delivery_archive import delivery_archive_job
 from app.core.logging_config import logger
+from app.services.statistics_service import StatisticsService
 from app.services.task_service import TaskService
 
 scheduler = AsyncIOScheduler()
@@ -31,8 +34,22 @@ def start_scheduler():
         coalesce=True,
     )
 
+    scheduler.add_job(
+        StatisticsService.refresh_home_statistics_cache,
+        trigger=IntervalTrigger(minutes=5),
+        id="home_statistics_cache_refresh",
+        name="首页统计缓存刷新任务",
+        replace_existing=True,
+        next_run_time=datetime.now(timezone.utc),
+        misfire_grace_time=300,
+        max_instances=1,
+        coalesce=True,
+    )
+
     scheduler.start()
-    logger.info("定时任务调度器已启动，已注册Delivery归档和任务逾期标记任务")
+    logger.info(
+        "定时任务调度器已启动，已注册Delivery归档、任务逾期标记和首页统计缓存刷新任务"
+    )
 
 
 def shutdown_scheduler():

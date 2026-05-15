@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Generic, TypeVar, Optional, List
 from pydantic import BaseModel, Field
 
@@ -8,10 +9,18 @@ class ResponseModel(BaseModel, Generic[T]):
     code: int = Field(0, description="业务状态码，0=成功")
     data: Optional[T] = Field(None, description="业务数据")
     msg: str = Field("success", description="提示信息")
+    generated_at: Optional[datetime] = Field(
+        None, description="数据生成时间，统计缓存接口返回"
+    )
 
     @classmethod
-    def ok(cls, data: Optional[T] = None, msg: str = "success") -> "ResponseModel[T]":
-        return cls(code=0, data=data, msg=msg)
+    def ok(
+        cls,
+        data: Optional[T] = None,
+        msg: str = "success",
+        generated_at: Optional[datetime] = None,
+    ) -> "ResponseModel[T]":
+        return cls(code=0, data=data, msg=msg, generated_at=generated_at)
 
     @classmethod
     def err(cls, msg: str = "error", code: int = -1) -> "ResponseModel[T]":

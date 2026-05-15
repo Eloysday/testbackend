@@ -23,6 +23,7 @@ from app.models.tos_config import TOSConfig
 from app.models.delivery import Delivery, DeliveryRecord
 from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.public_query_vepfs_download_task import PublicQueryVepfsDownloadTask
+from app.models.statistics_cache import StatisticsCache
 from app.models.tag import Tag
 from app.models.team import Team
 from app.models.task_dispatch_binding import TaskDispatchBinding
@@ -122,6 +123,7 @@ async def lifespan(app: FastAPI):
             DeliveryRecord,
             PublicQueryExportRecord,
             PublicQueryVepfsDownloadTask,
+            StatisticsCache,
             Tag,
             Team,
             TaskDispatchBinding,

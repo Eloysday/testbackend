@@ -32,13 +32,20 @@ async def overview(
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
 ):
     try:
-        data = await StatisticsService.get_statistics_overview(
+        data, generated_at = await StatisticsService.get_home_cached_or_build(
+            "overview",
+            tenant_id=tenant_id,
+            fallback_builder=lambda: StatisticsService.get_statistics_overview(
+                target_date=target_date,
+                start_date=start_date,
+                end_date=end_date,
+                tenant_id=tenant_id,
+            ),
             target_date=target_date,
             start_date=start_date,
             end_date=end_date,
-            tenant_id=tenant_id,
         )
-        return ResponseModel.ok(data)
+        return ResponseModel.ok(data, generated_at=generated_at)
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -57,13 +64,28 @@ async def daily_total(
     user_filter=Depends(get_user_filter),
 ):
     try:
-        data = await StatisticsService.get_daily_statistics(
-            start_date=start_date,
-            end_date=end_date,
-            tenant_id=tenant_id,
-            user_filter=user_filter,
-        )
-        return ResponseModel.ok(data)
+        if user_filter is None:
+            data, generated_at = await StatisticsService.get_home_cached_or_build(
+                "daily_total",
+                tenant_id=tenant_id,
+                fallback_builder=lambda: StatisticsService.get_daily_statistics(
+                    start_date=start_date,
+                    end_date=end_date,
+                    tenant_id=tenant_id,
+                    user_filter=user_filter,
+                ),
+                start_date=start_date,
+                end_date=end_date,
+            )
+        else:
+            data = await StatisticsService.get_daily_statistics(
+                start_date=start_date,
+                end_date=end_date,
+                tenant_id=tenant_id,
+                user_filter=user_filter,
+            )
+            generated_at = None
+        return ResponseModel.ok(data, generated_at=generated_at)
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -82,13 +104,20 @@ async def progress_by_date(
     user=Depends(require_permissions("statistics:daily_total")),
 ):
     try:
-        data = await StatisticsService.get_progress_by_date(
+        data, generated_at = await StatisticsService.get_home_cached_or_build(
+            "progress_by_date",
+            tenant_id=tenant_id,
+            fallback_builder=lambda: StatisticsService.get_progress_by_date(
+                target_date=target_date,
+                start_date=start_date,
+                end_date=end_date,
+                tenant_id=tenant_id,
+            ),
             target_date=target_date,
             start_date=start_date,
             end_date=end_date,
-            tenant_id=tenant_id,
         )
-        return ResponseModel.ok(data)
+        return ResponseModel.ok(data, generated_at=generated_at)
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -104,8 +133,14 @@ async def today_avg_duration(
     user=Depends(require_permissions("statistics:daily_total")),
 ):
     try:
-        data = await StatisticsService.get_today_avg_duration(tenant_id)
-        return ResponseModel.ok(data)
+        data, generated_at = await StatisticsService.get_home_cached_or_build(
+            "today_avg_duration",
+            tenant_id=tenant_id,
+            fallback_builder=lambda: StatisticsService.get_today_avg_duration(
+                tenant_id
+            ),
+        )
+        return ResponseModel.ok(data, generated_at=generated_at)
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -121,8 +156,14 @@ async def project_total_counts(
     user=Depends(require_permissions("statistics:daily_total")),
 ):
     try:
-        data = await StatisticsService.get_project_total_counts(tenant_id)
-        return ResponseModel.ok(data)
+        data, generated_at = await StatisticsService.get_home_cached_or_build(
+            "project_total_counts",
+            tenant_id=tenant_id,
+            fallback_builder=lambda: StatisticsService.get_project_total_counts(
+                tenant_id
+            ),
+        )
+        return ResponseModel.ok(data, generated_at=generated_at)
     except Exception as e:
         return ResponseModel.err(str(e))
 
