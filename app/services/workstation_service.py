@@ -15,10 +15,61 @@ from app.schemas.response import PaginationModel
 from datetime import datetime
 from app.core.logging_config import logger
 from fastapi import HTTPException, status
-from natsort import natsorted
 
 
 class WorkstationService:
+    @staticmethod
+    def _natural_sort_pipeline(
+        filter_dict: dict,
+        size: int,
+        current: int,
+    ) -> list[dict]:
+        return [
+            {"$match": filter_dict},
+            {
+                "$addFields": {
+                    "id": "$_id",
+                    "sn_sort_text": {
+                        "$convert": {
+                            "input": "$sn",
+                            "to": "string",
+                            "onError": "",
+                            "onNull": "",
+                        }
+                    },
+                }
+            },
+            {
+                "$addFields": {
+                    "sn_is_number": {
+                        "$regexMatch": {
+                            "input": "$sn_sort_text",
+                            "regex": r"^[0-9]+$",
+                        }
+                    },
+                    "sn_num": {
+                        "$convert": {
+                            "input": "$sn_sort_text",
+                            "to": "int",
+                            "onError": None,
+                            "onNull": None,
+                        }
+                    },
+                }
+            },
+            {
+                "$sort": {
+                    "sn_is_number": -1,
+                    "sn_num": 1,
+                    "sn_sort_text": 1,
+                    "_id": 1,
+                }
+            },
+            {"$skip": size * (current - 1)},
+            {"$limit": size},
+            {"$unset": ["sn_sort_text", "sn_is_number", "sn_num"]},
+        ]
+
     @staticmethod
     def _normalize_optional_version(value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -84,16 +135,11 @@ class WorkstationService:
             ]
 
         total = await Workstation.find(filter_dict).count()
-        docs = (
-            await Workstation.find(filter_dict)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("sn", 1)])
-            .to_list()
-        )
-        sorted_docs = natsorted(docs, key=lambda x: x.sn)
+        docs = await Workstation.aggregate(
+            WorkstationService._natural_sort_pipeline(filter_dict, size, current)
+        ).to_list()
         items: List[WorkstationRead] = [
-            WorkstationRead.model_validate(doc) for doc in sorted_docs
+            WorkstationRead.model_validate(doc) for doc in docs
         ]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
@@ -114,16 +160,11 @@ class WorkstationService:
             ]
 
         total = await Workstation.find(filter_dict).count()
-        docs = (
-            await Workstation.find(filter_dict)
-            .skip(size * (current - 1))
-            .limit(size)
-            .sort([("sn", 1)])
-            .to_list()
-        )
-        sorted_docs = natsorted(docs, key=lambda x: x.sn)
+        docs = await Workstation.aggregate(
+            WorkstationService._natural_sort_pipeline(filter_dict, size, current)
+        ).to_list()
         items: List[WorkstationTinyOut] = [
-            WorkstationTinyOut.model_validate(doc) for doc in sorted_docs
+            WorkstationTinyOut.model_validate(doc) for doc in docs
         ]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
