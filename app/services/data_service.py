@@ -124,6 +124,14 @@ class DataService:
     LIST_DATA_INDEX_NAME = "idx_normal_tenant_collect_id"
 
     @staticmethod
+    def _is_missing_hint_index_error(exc: Exception) -> bool:
+        message = str(exc)
+        return (
+            DataService.LIST_DATA_INDEX_NAME in message
+            or "hint provided does not correspond to an existing index" in message
+        )
+
+    @staticmethod
     async def _fill_computer_sn_from_workstation(
         data: Dict[str, Any],
     ) -> Dict[str, Any]:
@@ -2289,7 +2297,7 @@ class DataService:
                     fetch_page(),
                 )
             except Exception as exc:
-                if DataService.LIST_DATA_INDEX_NAME not in str(exc):
+                if not DataService._is_missing_hint_index_error(exc):
                     raise
                 logger.warning(
                     "data list index hint unavailable, fallback without hint: {}",
