@@ -158,6 +158,10 @@ class TaskWithDetails(BaseModel):
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",
     )
+    upload_config_ids: Optional[List[PydanticObjectId]] = Field(
+        None,
+        description="上传配置ID列表；为空时使用租户默认配置",
+    )
     task_status: Optional[str] = Field(None, description="任务状态")
     expected_day_count: Optional[int] = Field(
         None, description="预期每日采集数", example="200"

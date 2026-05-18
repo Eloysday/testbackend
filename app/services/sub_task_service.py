@@ -35,6 +35,27 @@ from fastapi import HTTPException, status
 
 class SubTaskService:
     @staticmethod
+    async def _fill_default_upload_config_ids(
+        tenant_id: PydanticObjectId, results: list[dict]
+    ) -> None:
+        if not results or all(result.get("upload_config_ids") for result in results):
+            return
+        try:
+            default_config = await TOSConfigService.resolve_secret_config(tenant_id)
+            default_config_id = getattr(default_config, "config_id", None)
+        except Exception as exc:
+            logger.warning(
+                "查询默认上传配置失败，today_tasks 返回空 upload_config_ids | "
+                f"tenant_id={tenant_id} error={exc}"
+            )
+            return
+        if not default_config_id:
+            return
+        for result in results:
+            if not result.get("upload_config_ids"):
+                result["upload_config_ids"] = [default_config_id]
+
+    @staticmethod
     async def _ensure_task_and_subtask_editable(
         task: Optional[Task] = None,
         subtask: Optional[SubTask] = None,
@@ -480,6 +501,7 @@ class SubTaskService:
                     "task_type": "$task_doc.task_type",
                     "instant_evaluation_enabled": "$task_doc.instant_evaluation_enabled",
                     "data_source": "$task_doc.data_source",
+                    "upload_config_ids": "$task_doc.upload_config_ids",
                     "task_status": "$task_doc.status",
                     "subtask_status": "$status",
                     "_id": 0,
@@ -559,6 +581,7 @@ class SubTaskService:
                 result.get("video_id"),
                 public_base_url=public_base_url,
             )
+        await SubTaskService._fill_default_upload_config_ids(tenant_id, results)
         items = [TaskWithDetails.model_validate(r) for r in results]
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
@@ -679,6 +702,7 @@ class SubTaskService:
                     "task_type": "$task_doc.task_type",
                     "instant_evaluation_enabled": "$task_doc.instant_evaluation_enabled",
                     "data_source": "$task_doc.data_source",
+                    "upload_config_ids": "$task_doc.upload_config_ids",
                     "subtask_status": "$status",
                     "task_status": "$task_doc.status",
                     "_id": 0,
@@ -758,6 +782,7 @@ class SubTaskService:
                 result.get("video_id"),
                 public_base_url=public_base_url,
             )
+        await SubTaskService._fill_default_upload_config_ids(tenant_id, results)
         items = [TaskWithDetails.model_validate(r) for r in results]
         if include_tag_detail:
             tag_ids_all: List[PydanticObjectId] = []
