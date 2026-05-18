@@ -5,7 +5,7 @@ import shutil
 import zipfile
 import uuid
 import hashlib  # 新增：MD5计算
-from typing import List, Optional, Dict, Tuple, Set
+from typing import Callable, List, Optional, Dict, Tuple, Set
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import tos
@@ -63,6 +63,8 @@ class TOSDeliveryUtil:
         manage_workers: int = 50,  # 新增：管理操作并发数（重命名/删除）
         auto_cleanup: bool = True,
         task_info: Optional[Dict[str, str]] = None,
+        task_result_callback: Optional[Callable[[Dict], None]] = None,
+        session_taskid_map: Optional[Dict[str, str]] = None,
     ):
         self.ak = access_key or os.getenv("TOS_AK")
         self.sk = secret_key or os.getenv("TOS_SK")
@@ -78,6 +80,10 @@ class TOSDeliveryUtil:
         self.manage_workers = manage_workers  # 管理操作并发
         self.auto_cleanup = auto_cleanup
         self.task_info = task_info or {}
+        self.task_result_callback = task_result_callback
+        self.session_taskid_map = {
+            key.rstrip("/"): value for key, value in (session_taskid_map or {}).items()
+        }
 
         self._validate_config()
         self.client = self._init_tos_client()
@@ -109,6 +115,11 @@ class TOSDeliveryUtil:
 
     def _extract_taskid(self, session_path: str) -> str:
         """从路径中提取taskid"""
+        # 新任务ID会带租户代号后缀，例如 task_20260428H138Aa_LUMOSSZ_xxx。
+        # 先按带后缀的格式提取，避免被旧规则截断成 20260428H138Aa。
+        match = re.search(r"task_([A-Za-z0-9]+_[A-Z0-9]{2,15})(?:/|_)", session_path)
+        if match:
+            return match.group(1)
         match = re.search(r"task_([A-Za-z0-9]+)_[^/]+", session_path)
         if match:
             return match.group(1)
@@ -116,6 +127,12 @@ class TOSDeliveryUtil:
         if match:
             return match.group(1)
         raise ValueError(f"无法从路径 {session_path} 中提取taskid")
+
+    def _resolve_taskid_for_session(self, session_path: str) -> str:
+        mapped_taskid = self.session_taskid_map.get(session_path.rstrip("/"))
+        if mapped_taskid:
+            return mapped_taskid
+        return self._extract_taskid(session_path)
 
     def _generate_random_id(self) -> str:
         """生成8位随机字符串"""
@@ -145,6 +162,9 @@ class TOSDeliveryUtil:
             name = name[:-1].rstrip(" ._-")
         if not name:
             name = taskid
+
+        if name == safe_taskid:
+            return name, name != original_name
         return f"{name}_{suffix}", name != original_name
 
     def _get_zip_filename(self, taskid: str, used_names: Set[str]) -> str:
@@ -296,7 +316,8 @@ class TOSDeliveryUtil:
         try:
             logger.info(f"📦 开始打包 {taskid} → {zip_filename} ...")
 
-            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
+            # 交付包主要是 mp4 等已压缩文件，继续 DEFLATED 基本不省空间但非常耗 CPU。
+            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_STORED) as zipf:
                 for random_dir in task_dir.iterdir():
                     if random_dir.is_dir():
                         for file_path in random_dir.rglob("*"):
@@ -308,10 +329,10 @@ class TOSDeliveryUtil:
                 f.stat().st_size for f in task_dir.rglob("*") if f.is_file()
             )
             zip_size = zip_path.stat().st_size
-            ratio = (1 - zip_size / original_size) * 100 if original_size > 0 else 0
 
             logger.info(
-                f"✅ 打包完成 {zip_filename} | 原大小: {original_size / 1024 / 1024:.1f}MB | 压缩率: {ratio:.1f}%"
+                f"✅ 打包完成 {zip_filename} | 原大小: {original_size / 1024 / 1024:.1f}MB "
+                f"| zip大小: {zip_size / 1024 / 1024:.1f}MB | 模式: 仅打包不压缩"
             )
 
             return zip_path, zip_name
@@ -337,6 +358,43 @@ class TOSDeliveryUtil:
         except Exception as e:
             logger.error(f"清理失败 {delivery_dir}: {str(e)}")
             return False
+
+    def _cleanup_task_local_files(
+        self, delivery_dir: Path, taskid: str, zip_path: Optional[Path] = None
+    ) -> None:
+        """清理单个任务的本地原始文件和zip包。"""
+        try:
+            delivery_root = delivery_dir.resolve()
+            task_dir = (delivery_dir / taskid).resolve()
+
+            if task_dir.exists():
+                task_dir.relative_to(delivery_root)
+                shutil.rmtree(task_dir)
+                logger.info(f"🧹 已清理任务原始数据: {task_dir}")
+
+            if zip_path:
+                resolved_zip = zip_path.resolve()
+                if resolved_zip.exists():
+                    resolved_zip.relative_to(delivery_root)
+                    resolved_zip.unlink()
+                    logger.info(f"🧹 已清理任务zip包: {resolved_zip}")
+        except ValueError:
+            logger.error(
+                f"任务清理路径安全检查失败: taskid={taskid}, zip_path={zip_path}"
+            )
+        except Exception as e:
+            logger.warning(f"任务本地文件清理失败: taskid={taskid}, error={e}")
+
+    def _notify_task_result(self, result: Dict) -> None:
+        """通知上层持久化单个任务包结果。"""
+        if not self.task_result_callback:
+            return
+        try:
+            self.task_result_callback(result)
+        except Exception as e:
+            logger.error(
+                f"交付任务结果回调失败: taskid={result.get('taskid')} error={e}"
+            )
 
     # ==================== 新增：重命名和删除功能 ====================
 
@@ -515,8 +573,8 @@ class TOSDeliveryUtil:
 
     def batch_process_folders(
         self, folder_paths: List[str], delivery_id: str
-    ) -> Tuple[Path, Dict, int, int, List[Tuple], float, float]:
-        """批量处理流程（原有逻辑）"""
+    ) -> Tuple[Path, Dict, int, int, List[Tuple], List[Tuple], float, float]:
+        """批量处理流程：按任务下载、打包、上传，完成后及时释放本地空间。"""
         if not folder_paths:
             raise ValueError("文件夹路径列表不能为空")
 
@@ -525,7 +583,7 @@ class TOSDeliveryUtil:
             shutil.rmtree(delivery_dir)
         delivery_dir.mkdir(parents=True, exist_ok=True)
 
-        download_tasks = []
+        download_tasks_by_task = {}
         taskid_map = {}
         unexist_data = []
 
@@ -534,7 +592,7 @@ class TOSDeliveryUtil:
         for folder in folder_paths:
             folder = folder.rstrip("/") + "/"
             try:
-                current_taskid = self._extract_taskid(folder)
+                current_taskid = self._resolve_taskid_for_session(folder)
             except ValueError:
                 logger.error(f"无法解析taskid: {folder}")
                 unexist_data.append(folder)
@@ -554,6 +612,7 @@ class TOSDeliveryUtil:
 
             if current_taskid not in taskid_map:
                 taskid_map[current_taskid] = {}
+                download_tasks_by_task[current_taskid] = []
             taskid_map[current_taskid][random_id] = []
 
             display_name = self.task_info.get(current_taskid, current_taskid)
@@ -562,89 +621,120 @@ class TOSDeliveryUtil:
             )
 
             for obj in objects:
-                download_tasks.append((current_taskid, random_id, obj.key, folder))
+                download_tasks_by_task[current_taskid].append(
+                    (random_id, obj.key, folder)
+                )
                 taskid_map[current_taskid][random_id].append(obj.key)
 
-        if not download_tasks:
+        if not download_tasks_by_task:
             raise RuntimeError("无可用文件进行处理")
 
-        total_files = len(download_tasks)
+        total_files = sum(len(tasks) for tasks in download_tasks_by_task.values())
         logger.info(f"📋 扫描完成：{total_files}个文件，{len(taskid_map)}个taskid")
 
-        # 下载
-        logger.info(f"⬇️ 开始下载：并发数 {self.download_workers}")
-        download_start = time.time()
         success_count = 0
         failed_keys = []
-
-        with ThreadPoolExecutor(max_workers=self.download_workers) as executor:
-            future_to_task = {
-                executor.submit(
-                    self._download_single_file,
-                    taskid,
-                    random_id,
-                    src_key,
-                    session_path,
-                    delivery_dir,
-                ): (taskid, random_id, src_key)
-                for taskid, random_id, src_key, session_path in download_tasks
-            }
-
-            completed = 0
-            for future in as_completed(future_to_task):
-                taskid, random_id, src_key = future_to_task[future]
-                try:
-                    success, msg = future.result()
-                    if success:
-                        success_count += 1
-                    else:
-                        failed_keys.append(src_key)
-                except Exception:
-                    failed_keys.append(src_key)
-
-                completed += 1
-                if completed % 100 == 0 or completed == total_files:
-                    progress = (completed / total_files) * 100
-                    logger.info(
-                        f"📥 下载进度：{completed}/{total_files} ({progress:.1f}%)"
-                    )
-
-        download_time = time.time() - download_start
-        logger.info(
-            f"✅ 下载完成：成功 {success_count}/{total_files}，耗时 {download_time:.2f}秒"
-        )
-
-        # 打包
-        logger.info("📦 开始打包阶段...")
-        zip_files = []
-        used_names = set()
-
-        for taskid in taskid_map.keys():
-            result = self._create_zip_for_taskid(delivery_dir, taskid, used_names)
-            if result:
-                zip_path, zip_name = result
-                zip_files.append((taskid, zip_path, zip_name))
-
-        if not zip_files:
-            raise RuntimeError("所有打包任务失败")
-
-        # 上传
-        logger.info(f"⬆️ 开始上传：{len(zip_files)}个zip包")
-        upload_start = time.time()
         uploaded_zips = []
         failed_zips = []
+        download_time = 0.0
+        upload_time = 0.0
+        used_names = set()
+        processed_files = 0
+        task_count = len(download_tasks_by_task)
 
-        with ThreadPoolExecutor(max_workers=self.upload_workers) as executor:
-            future_to_zip = {}
-            for taskid, zip_path, zip_name in zip_files:
+        for task_index, (taskid, task_download_tasks) in enumerate(
+            download_tasks_by_task.items(), start=1
+        ):
+            display_name = self.task_info.get(taskid, taskid)
+            logger.info(
+                f"🚚 开始处理任务 {task_index}/{task_count}: "
+                f"{taskid}({display_name}) file_count={len(task_download_tasks)}"
+            )
+
+            logger.info(f"⬇️ 开始下载任务 {taskid}：并发数 {self.download_workers}")
+            task_download_start = time.time()
+            task_success_count = 0
+
+            with ThreadPoolExecutor(max_workers=self.download_workers) as executor:
+                future_to_task = {
+                    executor.submit(
+                        self._download_single_file,
+                        taskid,
+                        random_id,
+                        src_key,
+                        session_path,
+                        delivery_dir,
+                    ): (random_id, src_key)
+                    for random_id, src_key, session_path in task_download_tasks
+                }
+
+                completed = 0
+                for future in as_completed(future_to_task):
+                    _, src_key = future_to_task[future]
+                    try:
+                        success, msg = future.result()
+                        if success:
+                            success_count += 1
+                            task_success_count += 1
+                        else:
+                            failed_keys.append(src_key)
+                    except Exception:
+                        failed_keys.append(src_key)
+
+                    completed += 1
+                    processed_files += 1
+                    if completed % 100 == 0 or completed == len(task_download_tasks):
+                        task_progress = (completed / len(task_download_tasks)) * 100
+                        total_progress = (processed_files / total_files) * 100
+                        logger.info(
+                            f"📥 任务下载进度 {taskid}: "
+                            f"{completed}/{len(task_download_tasks)} ({task_progress:.1f}%), "
+                            f"总进度 {processed_files}/{total_files} ({total_progress:.1f}%)"
+                        )
+
+            task_download_time = time.time() - task_download_start
+            download_time += task_download_time
+            logger.info(
+                f"✅ 任务下载完成 {taskid}: 成功 {task_success_count}/{len(task_download_tasks)}，"
+                f"耗时 {task_download_time:.2f}秒"
+            )
+
+            zip_path = None
+            try:
+                logger.info(f"📦 开始打包任务 {taskid}")
+                result = self._create_zip_for_taskid(delivery_dir, taskid, used_names)
+                if not result:
+                    failed_zips.append((taskid, "", 0, taskid, "打包失败"))
+                    self._notify_task_result(
+                        {
+                            "success": False,
+                            "taskid": taskid,
+                            "filename": f"{taskid}.zip",
+                            "zip_name": taskid,
+                            "dst_key": "",
+                            "size": 0,
+                            "session_count": len(taskid_map.get(taskid, {})),
+                            "file_count": sum(
+                                len(files)
+                                for files in taskid_map.get(taskid, {}).values()
+                            ),
+                            "error": "打包失败",
+                        }
+                    )
+                    continue
+
+                zip_path, zip_name = result
                 dst_key = f"{self.distribute_prefix}/{delivery_id}/{zip_path.name}"
-                future = executor.submit(self._upload_single_zip, zip_path, dst_key)
-                future_to_zip[future] = (taskid, dst_key, zip_path, zip_name)
+                zip_size = zip_path.stat().st_size if zip_path.exists() else 0
+                file_count = sum(
+                    len(files) for files in taskid_map.get(taskid, {}).values()
+                )
 
-            for future in as_completed(future_to_zip):
-                taskid, dst_key, zip_path, zip_name = future_to_zip[future]
+                logger.info(f"⬆️ 开始上传任务zip {taskid}: {zip_path.name}")
+                task_upload_start = time.time()
                 try:
-                    success, msg = future.result()
+                    success, msg = self._upload_single_zip(zip_path, dst_key)
+                    upload_time += time.time() - task_upload_start
                     if success:
                         cdn_url = f"{self.cdn_domain}/{dst_key}"
                         uploaded_zips.append(
@@ -652,35 +742,61 @@ class TOSDeliveryUtil:
                                 taskid,
                                 dst_key,
                                 cdn_url,
-                                zip_path.stat().st_size,
+                                zip_size,
                                 zip_name,
                                 len(taskid_map[taskid]),
                             )
                         )
                         logger.info(f"✅ 上传成功: {zip_path.name}")
+                        self._notify_task_result(
+                            {
+                                "success": True,
+                                "taskid": taskid,
+                                "filename": zip_path.name,
+                                "zip_name": zip_name,
+                                "dst_key": dst_key,
+                                "cdn_url": cdn_url,
+                                "size": zip_size,
+                                "session_count": len(taskid_map[taskid]),
+                                "file_count": file_count,
+                            }
+                        )
                     else:
-                        failed_zips.append(
-                            (
-                                taskid,
-                                dst_key,
-                                zip_path.stat().st_size if zip_path.exists() else 0,
-                                zip_name,
-                                msg,
-                            )
+                        failed_zips.append((taskid, dst_key, zip_size, zip_name, msg))
+                        self._notify_task_result(
+                            {
+                                "success": False,
+                                "taskid": taskid,
+                                "filename": zip_path.name,
+                                "zip_name": zip_name,
+                                "dst_key": dst_key,
+                                "size": zip_size,
+                                "session_count": len(taskid_map[taskid]),
+                                "file_count": file_count,
+                                "error": msg,
+                            }
                         )
                 except Exception as e:
-                    failed_zips.append(
-                        (
-                            taskid,
-                            dst_key,
-                            zip_path.stat().st_size if zip_path.exists() else 0,
-                            zip_name,
-                            str(e),
-                        )
-                    )
+                    upload_time += time.time() - task_upload_start
+                    failed_zips.append((taskid, dst_key, zip_size, zip_name, str(e)))
                     logger.error(f"上传异常: {zip_path.name} - {str(e)}")
+                    self._notify_task_result(
+                        {
+                            "success": False,
+                            "taskid": taskid,
+                            "filename": zip_path.name,
+                            "zip_name": zip_name,
+                            "dst_key": dst_key,
+                            "size": zip_size,
+                            "session_count": len(taskid_map[taskid]),
+                            "file_count": file_count,
+                            "error": str(e),
+                        }
+                    )
+            finally:
+                if self.auto_cleanup:
+                    self._cleanup_task_local_files(delivery_dir, taskid, zip_path)
 
-        upload_time = time.time() - upload_start
         total_failed = len(unexist_data) + len(failed_keys) + len(failed_zips)
 
         return (
@@ -777,13 +893,12 @@ class TOSDeliveryUtil:
             failed_count=failed_count,
         )
 
-        if self.auto_cleanup and uploaded_zips:
+        if self.auto_cleanup:
             cleanup_success = self._cleanup_local_dir(delivery_dir, delivery_id)
             delivery_info["local_cleaned"] = cleanup_success
         else:
             delivery_info["local_cleaned"] = False
-            if not self.auto_cleanup:
-                delivery_info["local_path"] = str(delivery_dir)
+            delivery_info["local_path"] = str(delivery_dir)
 
         # 输出结果
         logger.info("\n🎉 交付完成！")
@@ -1091,6 +1206,8 @@ def tos_delivery2(
     tos_config: TOSConfigSecretResolved,
     task_info_list: Optional[List[Dict]] = None,
     auto_cleanup: bool = True,
+    task_result_callback: Optional[Callable[[Dict], None]] = None,
+    session_taskid_map: Optional[Dict[str, str]] = None,
 ) -> Dict:
     """
     标准交付流程：下载→打包→上传
@@ -1117,6 +1234,8 @@ def tos_delivery2(
             upload_workers=20,
             auto_cleanup=auto_cleanup,
             task_info=task_info,
+            task_result_callback=task_result_callback,
+            session_taskid_map=session_taskid_map,
         )
         return util.process_delivery(session_path_list, delivery_id)
     except Exception as e:

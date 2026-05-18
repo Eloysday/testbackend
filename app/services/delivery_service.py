@@ -36,6 +36,7 @@ from app.utils.utc_util import date_to_utc_start, date_to_utc_end
 # TOS发布线程池
 TOS_THREAD_POOL = ThreadPoolExecutor(max_workers=20)
 MAX_DELIVERY_REMARK_READ_LENGTH = 5000
+INTERRUPTED_DELIVERY_RETRY_ERROR = "交付任务异常中断，等待重试"
 
 
 class DeliveryService:
@@ -218,7 +219,14 @@ class DeliveryService:
                 f"订单 {delivery_id} 阶段2：执行 TOS 发布（共 {len(all_record_ids)} 条）"
             )
 
-            all_paths = await DeliveryService._get_paths_by_record_ids(all_record_ids)
+            all_items = await DeliveryService._get_delivery_items_by_record_ids(
+                all_record_ids
+            )
+            all_paths = [item["session_path"] for item in all_items]
+            session_taskid_map = {
+                item["session_path"].rstrip("/"): item["out_task_id"]
+                for item in all_items
+            }
             tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
                 delivery.tenant_id,
                 [product.out_task_id for product in delivery.products],
@@ -229,12 +237,22 @@ class DeliveryService:
             tos_success_msg = ""
             try:
                 # 在线程池中执行并等待结果
-                loop = asyncio.get_event_loop()
+                loop = asyncio.get_running_loop()
                 if is_zip:
                     task_info_list = [
                         {"out_task_id": p.out_task_id, "name": p.name}
                         for p in delivery.products
                     ]
+
+                    def task_result_callback(task_result: Dict):
+                        future = asyncio.run_coroutine_threadsafe(
+                            DeliveryService._persist_zip_task_result(
+                                delivery_id, all_record_ids, task_result
+                            ),
+                            loop,
+                        )
+                        future.result()
+
                     tos_result = await loop.run_in_executor(
                         TOS_THREAD_POOL,
                         DeliveryService._sync_tos_delivery_zip,
@@ -242,6 +260,8 @@ class DeliveryService:
                         all_paths,
                         tos_config,
                         task_info_list,
+                        task_result_callback,
+                        session_taskid_map,
                     )
                 else:
                     tos_result = await loop.run_in_executor(
@@ -325,7 +345,15 @@ class DeliveryService:
 
             else:
                 # TOS 失败：更新所有记录为 tos_failed（可重试）
-                await DeliveryRecord.find({"_id": {"$in": all_record_ids}}).update_many(
+                latest_delivery = await Delivery.get(delivery_id)
+                if latest_delivery:
+                    delivery = latest_delivery
+                await DeliveryRecord.find(
+                    {
+                        "_id": {"$in": all_record_ids},
+                        "delivery_status": {"$ne": "published"},
+                    }
+                ).update_many(
                     {
                         "$set": {
                             "delivery_status": "tos_failed",
@@ -354,6 +382,9 @@ class DeliveryService:
             logger.error(f"后台交付异常 {delivery_id}: {e} {traceback.format_exc()}")
             delivery = await Delivery.get(delivery_id)
             if delivery:
+                await DeliveryService._mark_pending_records_as_tos_failed(
+                    delivery_id, INTERRUPTED_DELIVERY_RETRY_ERROR
+                )
                 delivery.delivery_status = "failed"
                 delivery.finish_time = datetime.now(timezone.utc)
                 delivery.remark = f"执行异常: {str(e)[:200]}"
@@ -472,6 +503,17 @@ class DeliveryService:
         return [r.session_path for r in records]
 
     @staticmethod
+    async def _get_delivery_items_by_record_ids(
+        record_ids: List[PydanticObjectId],
+    ) -> List[Dict[str, str]]:
+        """根据Record ID查询交付数据路径及任务ID，打包时优先使用库里的out_task_id。"""
+        records = await DeliveryRecord.find({"_id": {"$in": record_ids}}).to_list()
+        return [
+            {"session_path": r.session_path, "out_task_id": r.out_task_id}
+            for r in records
+        ]
+
+    @staticmethod
     def _sync_tos_delivery(
         delivery_id: str, session_paths: List[str], tos_config
     ) -> Dict:
@@ -491,6 +533,8 @@ class DeliveryService:
         session_paths: List[str],
         tos_config,
         task_info_list: Optional[List[Dict]] = None,
+        task_result_callback=None,
+        session_taskid_map: Optional[Dict[str, str]] = None,
     ) -> Dict:
         """
         同步TOS发布（打包模式，在线程池中执行）
@@ -498,7 +542,13 @@ class DeliveryService:
         """
         try:
             result = tos_delivery2(
-                delivery_id, session_paths, tos_config, task_info_list, True
+                delivery_id,
+                session_paths,
+                tos_config,
+                task_info_list,
+                True,
+                task_result_callback,
+                session_taskid_map,
             )
             return result
         except Exception as e:
@@ -540,6 +590,134 @@ class DeliveryService:
             failed_packages=failed_packages,
             package_total_size_mb=tos_result.get("package_total_size_mb", 0),
         )
+
+    @staticmethod
+    def _empty_delivery_result() -> DeliveryResult:
+        return DeliveryResult(
+            total_time_sec=0,
+            total_files=0,
+            failed_count=0,
+            success_files=0,
+            zip_packages=[],
+            failed_packages=[],
+            package_total_size_mb=0,
+        )
+
+    @staticmethod
+    def _normalize_delivery_result(
+        delivery_result: Optional[DeliveryResult],
+    ) -> DeliveryResult:
+        if not delivery_result:
+            return DeliveryService._empty_delivery_result()
+        if isinstance(delivery_result, dict):
+            return DeliveryResult.model_validate(delivery_result)
+        return delivery_result
+
+    @staticmethod
+    def _refresh_delivery_result_summary(result: DeliveryResult) -> None:
+        result.zip_packages = result.zip_packages or []
+        result.failed_packages = result.failed_packages or []
+        result.success_files = sum(item.file_count for item in result.zip_packages)
+        result.total_files = result.success_files
+        result.failed_count = len(result.failed_packages)
+        result.package_total_size_mb = round(
+            sum(item.size_mb for item in result.zip_packages), 2
+        )
+
+    @staticmethod
+    def _get_delivery_product_name(delivery: Delivery, out_task_id: str) -> str:
+        for product in delivery.products or []:
+            if product.out_task_id == out_task_id:
+                return product.name
+        return out_task_id
+
+    @staticmethod
+    async def _persist_zip_task_result(
+        delivery_id: PydanticObjectId,
+        record_ids: List[PydanticObjectId],
+        task_result: Dict,
+    ) -> None:
+        """持久化单个任务包结果，用于支持打包过程中断后的恢复。"""
+        taskid = task_result.get("taskid")
+        if not taskid:
+            return
+
+        delivery = await Delivery.get(delivery_id)
+        if not delivery:
+            logger.warning(f"交付任务结果回调找不到订单: delivery_id={delivery_id}")
+            return
+
+        now = datetime.now(timezone.utc)
+        record_filter = {"_id": {"$in": record_ids}, "out_task_id": taskid}
+        result = DeliveryService._normalize_delivery_result(delivery.delivery_result)
+        result.zip_packages = [
+            item for item in (result.zip_packages or []) if item.out_task_id != taskid
+        ]
+        result.failed_packages = [
+            item
+            for item in (result.failed_packages or [])
+            if item.out_task_id != taskid
+        ]
+
+        if task_result.get("success"):
+            await DeliveryRecord.find(record_filter).update_many(
+                {
+                    "$set": {
+                        "delivery_status": "published",
+                        "published_at": now,
+                        "tos_error": None,
+                    }
+                }
+            )
+            result.zip_packages.append(
+                DeliveryZipResult(
+                    out_task_id=taskid,
+                    filename=task_result.get("filename") or f"{taskid}.zip",
+                    name=task_result.get("name")
+                    or DeliveryService._get_delivery_product_name(delivery, taskid),
+                    cdn_url=task_result.get("cdn_url") or "",
+                    size_mb=round((task_result.get("size") or 0) / 1024 / 1024, 2),
+                    session_count=task_result.get("session_count") or 0,
+                    file_count=task_result.get("file_count") or 0,
+                )
+            )
+            logger.info(
+                f"交付任务包已落库: delivery_id={delivery_id} taskid={taskid} success=True"
+            )
+        else:
+            error = task_result.get("error") or "任务包交付失败"
+            await DeliveryRecord.find(record_filter).update_many(
+                {
+                    "$set": {
+                        "delivery_status": "tos_failed",
+                        "tos_error": error,
+                        "failed_at": now,
+                    }
+                }
+            )
+            result.failed_packages.append(
+                DeliveryFailedZipResult(
+                    out_task_id=taskid,
+                    filename=task_result.get("filename") or f"{taskid}.zip",
+                    name=task_result.get("name")
+                    or DeliveryService._get_delivery_product_name(delivery, taskid),
+                    size_mb=round((task_result.get("size") or 0) / 1024 / 1024, 2),
+                    error=error,
+                )
+            )
+            logger.info(
+                f"交付任务包已落库: delivery_id={delivery_id} taskid={taskid} success=False"
+            )
+
+        DeliveryService._refresh_delivery_result_summary(result)
+        delivery.delivery_result = result
+        delivery.delivery_result_stage = "NORMAL"
+        delivery.total_count = max(
+            delivery.total_count or 0,
+            sum(item.session_count for item in result.zip_packages),
+        )
+        delivery.updated_at = now
+        await delivery.save()
 
     @staticmethod
     def _merge_delivery_result_from_zip(
@@ -629,6 +807,35 @@ class DeliveryService:
             )
 
     @staticmethod
+    async def _mark_pending_records_as_tos_failed(
+        delivery_id: PydanticObjectId,
+        error: str,
+        out_task_id: Optional[str] = None,
+    ) -> int:
+        filter_dict = {"delivery_id": delivery_id, "delivery_status": "pending"}
+        if out_task_id:
+            filter_dict["out_task_id"] = out_task_id
+
+        pending_count = await DeliveryRecord.find(filter_dict).count()
+        if pending_count <= 0:
+            return 0
+
+        await DeliveryRecord.find(filter_dict).update_many(
+            {
+                "$set": {
+                    "delivery_status": "tos_failed",
+                    "tos_error": error,
+                    "failed_at": datetime.now(timezone.utc),
+                }
+            }
+        )
+        logger.warning(
+            f"交付 pending 记录已转为可重试失败: delivery_id={delivery_id} "
+            f"out_task_id={out_task_id or 'ALL'} count={pending_count}"
+        )
+        return pending_count
+
+    @staticmethod
     def _summarize_product_results(product_results: List[Dict]) -> List[Dict]:
         summary = []
         for item in product_results:
@@ -665,25 +872,28 @@ class DeliveryService:
         out_task_id: Optional[str] = None,
     ) -> DeliveryRead:
         """
-        重试 TOS 发布（针对之前 TOS 失败但记录已写入的情况）
-        状态要求：delivery_status=failed 且存在 tos_failed 的记录
+        重试 TOS 发布。
+        支持重试 tos_failed，也支持接管异常中断遗留的 pending 记录。
         """
         delivery = await Delivery.get(delivery_id)
         if not delivery:
             raise HTTPException(404, "交付订单不存在")
 
-        # 检查是否有可重试的记录
-        failed_filter = {"delivery_id": delivery_id, "delivery_status": "tos_failed"}
+        if delivery.delivery_status == "running":
+            await DeliveryService._mark_pending_records_as_tos_failed(
+                delivery_id, INTERRUPTED_DELIVERY_RETRY_ERROR, out_task_id
+            )
+
+        retry_filter = {
+            "delivery_id": delivery_id,
+            "delivery_status": {"$in": ["tos_failed", "pending"]},
+        }
         if out_task_id:
-            failed_filter["out_task_id"] = out_task_id
-        failed_records = await DeliveryRecord.find(failed_filter).to_list()
+            retry_filter["out_task_id"] = out_task_id
+        failed_records = await DeliveryRecord.find(retry_filter).to_list()
 
         if not failed_records:
-            raise HTTPException(400, "没有匹配的TOS失败待重试记录")
-
-        # 检查是否正在执行
-        if delivery.delivery_status == "running":
-            raise HTTPException(409, "该订单正在执行中")
+            raise HTTPException(400, "没有匹配的TOS失败或中断待重试记录")
 
         # 更新状态为 running
         delivery.delivery_status = "running"
@@ -720,6 +930,9 @@ class DeliveryService:
 
             paths = [r.session_path for r in failed_records]
             record_ids = [r.id for r in failed_records]
+            session_taskid_map = {
+                r.session_path.rstrip("/"): r.out_task_id for r in failed_records
+            }
 
             logger.info(
                 f"订单 {delivery_id} TOS 重试：共 {len(paths)} 条，"
@@ -731,12 +944,22 @@ class DeliveryService:
             )
 
             # 执行 TOS
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             if is_zip:
                 task_info_list = [
                     {"out_task_id": p.out_task_id, "name": p.name}
                     for p in delivery.products
                 ]
+
+                def task_result_callback(task_result: Dict):
+                    future = asyncio.run_coroutine_threadsafe(
+                        DeliveryService._persist_zip_task_result(
+                            delivery_id, record_ids, task_result
+                        ),
+                        loop,
+                    )
+                    future.result()
+
                 tos_result = await loop.run_in_executor(
                     TOS_THREAD_POOL,
                     DeliveryService._sync_tos_delivery_zip,
@@ -744,6 +967,8 @@ class DeliveryService:
                     paths,
                     tos_config,
                     task_info_list,
+                    task_result_callback,
+                    session_taskid_map,
                 )
             else:
                 tos_result = await loop.run_in_executor(
@@ -791,7 +1016,10 @@ class DeliveryService:
 
                 # 检查是否还有失败的记录
                 remaining_failed = await DeliveryRecord.find(
-                    {"delivery_id": delivery_id, "delivery_status": "tos_failed"}
+                    {
+                        "delivery_id": delivery_id,
+                        "delivery_status": {"$in": ["tos_failed", "pending"]},
+                    }
                 ).count()
 
                 if is_zip:
@@ -812,9 +1040,24 @@ class DeliveryService:
                 logger.success(f"订单 {delivery_id} TOS 重试成功")
 
             else:
-                # 仍然失败，保持 tos_failed 状态，记录重试次数
-                await DeliveryRecord.find({"_id": {"$in": record_ids}}).update_many(
-                    {"$inc": {"retry_count": 1}}
+                # 仍然失败，统一置为 tos_failed，记录重试次数
+                latest_delivery = await Delivery.get(delivery_id)
+                if latest_delivery:
+                    delivery = latest_delivery
+                await DeliveryRecord.find(
+                    {
+                        "_id": {"$in": record_ids},
+                        "delivery_status": {"$ne": "published"},
+                    }
+                ).update_many(
+                    {
+                        "$set": {
+                            "delivery_status": "tos_failed",
+                            "tos_error": tos_result.get("msg") or "TOS重试失败",
+                            "failed_at": datetime.now(timezone.utc),
+                        },
+                        "$inc": {"retry_count": 1},
+                    }
                 )
 
                 delivery.delivery_status = "failed"
@@ -830,6 +1073,9 @@ class DeliveryService:
             logger.error(f"TOS重试异常 {delivery_id}: {e}")
             delivery = await Delivery.get(delivery_id)
             if delivery:
+                await DeliveryService._mark_pending_records_as_tos_failed(
+                    delivery_id, INTERRUPTED_DELIVERY_RETRY_ERROR, out_task_id
+                )
                 delivery.delivery_status = "failed"
                 delivery.remark = f"TOS重试异常: {str(e)[:200]}"
                 await delivery.save()
