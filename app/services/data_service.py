@@ -1826,7 +1826,11 @@ class DataService:
         }
         if is_lumos_config:
             update_data["is_lumos"] = True
-        if bool(config.is_default):
+        should_sync_legacy_upload_fields = bool(config.is_default) or (
+            upload_payload.get("upload_tos") is True
+            and getattr(existing, "upload_tos", None) is not True
+        )
+        if should_sync_legacy_upload_fields:
             for key in [
                 "tos_bucket",
                 "upload_tos",
