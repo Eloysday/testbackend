@@ -18,6 +18,11 @@ MANUAL_INDEXES = {
         name="idx_normal_tenant_collect_created_at",
         partialFilterExpression={"status": "NORMAL"},
     ),
+    "idx_normal_tenant_collect_id": IndexModel(
+        [("tenant_id", 1), ("collect_at", -1), ("_id", -1)],
+        name="idx_normal_tenant_collect_id",
+        partialFilterExpression={"status": "NORMAL"},
+    ),
 }
 
 
@@ -295,5 +300,15 @@ class Data(Document):
                     ("baseline0", 1),
                 ],
                 name="idx_stats_tenant_status_usage_subtask_baseline0",
+            ),
+            IndexModel(
+                [("tenant_id", 1), ("collect_at", -1), ("created_at", -1)],
+                name="idx_normal_tenant_collect_created_at",
+                partialFilterExpression={"status": "NORMAL"},
+            ),
+            IndexModel(
+                [("tenant_id", 1), ("collect_at", -1), ("_id", -1)],
+                name="idx_normal_tenant_collect_id",
+                partialFilterExpression={"status": "NORMAL"},
             ),
         ]

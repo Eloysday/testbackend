@@ -5,6 +5,7 @@ import os
 import shutil
 import socket
 import tempfile
+import time
 from pathlib import Path
 from beanie import PydanticObjectId
 from app.models.data import (
@@ -92,6 +93,35 @@ class DataService:
         "left_fusion": 1,
         "right_fusion": 1,
     }
+    LIST_DATA_PROJECTION = {
+        "_id": 1,
+        "task_id": 1,
+        "sub_task_id": 1,
+        "project_id": 1,
+        "workstation": 1,
+        "computer_sn": 1,
+        "user": 1,
+        "collect_at": 1,
+        "created_at": 1,
+        "bg": 1,
+        "session_path": 1,
+        "tos_bucket": 1,
+        "duration": 1,
+        "evaluate_status": 1,
+        "data_type": 1,
+        "mode": 1,
+        "tenant_id": 1,
+        "status": 1,
+        "out_task_id": 1,
+        "scene_type": 1,
+        "task_type": 1,
+        "task_usage_type": 1,
+        "data_source": 1,
+        "baseline0": 1,
+        "baseline1": 1,
+    }
+    LIST_DATA_SORT = [("collect_at", -1), ("_id", -1)]
+    LIST_DATA_INDEX_NAME = "idx_normal_tenant_collect_id"
 
     @staticmethod
     async def _fill_computer_sn_from_workstation(
@@ -2225,16 +2255,81 @@ class DataService:
         elif user_filter is not None:
             filter_dict["user"] = user_filter
 
-        total = await Data.find(filter_dict).count()
-
         try:
-            paginated_docs = (
-                await Data.find(filter_dict)
-                .sort([("collect_at", -1), ("created_at", -1)])
-                .skip(size * (current - 1))
-                .limit(size)
-                .to_list()
-            )
+            collection = Data.get_motor_collection()
+            skip_count = size * (current - 1)
+            started_at = time.perf_counter()
+
+            async def count_total() -> tuple[int, float]:
+                count_started_at = time.perf_counter()
+                count = await collection.count_documents(filter_dict)
+                return count, time.perf_counter() - count_started_at
+
+            async def fetch_page() -> tuple[list[dict], float]:
+                find_started_at = time.perf_counter()
+                cursor = (
+                    collection.find(filter_dict, DataService.LIST_DATA_PROJECTION)
+                    .sort(DataService.LIST_DATA_SORT)
+                    .skip(skip_count)
+                    .limit(size)
+                )
+                if filter_dict.get("status") == "NORMAL" and filter_dict.get(
+                    "tenant_id"
+                ):
+                    cursor = cursor.hint(DataService.LIST_DATA_INDEX_NAME)
+                docs = await cursor.to_list(length=size)
+                return docs, time.perf_counter() - find_started_at
+
+            try:
+                (
+                    (total, count_elapsed),
+                    (paginated_docs, find_elapsed),
+                ) = await asyncio.gather(
+                    count_total(),
+                    fetch_page(),
+                )
+            except Exception as exc:
+                if DataService.LIST_DATA_INDEX_NAME not in str(exc):
+                    raise
+                logger.warning(
+                    "data list index hint unavailable, fallback without hint: {}",
+                    exc,
+                )
+
+                async def fetch_page_without_hint() -> tuple[list[dict], float]:
+                    find_started_at = time.perf_counter()
+                    cursor = (
+                        collection.find(filter_dict, DataService.LIST_DATA_PROJECTION)
+                        .sort(DataService.LIST_DATA_SORT)
+                        .skip(skip_count)
+                        .limit(size)
+                    )
+                    docs = await cursor.to_list(length=size)
+                    return docs, time.perf_counter() - find_started_at
+
+                (
+                    (total, count_elapsed),
+                    (paginated_docs, find_elapsed),
+                ) = await asyncio.gather(
+                    count_total(),
+                    fetch_page_without_hint(),
+                )
+            total_elapsed = time.perf_counter() - started_at
+            if total_elapsed >= 1:
+                logger.info(
+                    "data list query slow: current={} size={} total={} "
+                    "count_elapsed={:.3f}s find_elapsed={:.3f}s total_elapsed={:.3f}s "
+                    "filter_keys={}",
+                    current,
+                    size,
+                    total,
+                    count_elapsed,
+                    find_elapsed,
+                    total_elapsed,
+                    sorted(filter_dict.keys()),
+                )
+            for doc in paginated_docs:
+                doc["id"] = doc.pop("_id")
             items: List[DataRead] = [
                 DataRead.model_validate(doc) for doc in paginated_docs
             ]

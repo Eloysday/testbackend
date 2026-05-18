@@ -204,6 +204,11 @@ INDEX_SPECS = {
             "name": "idx_normal_tenant_collect_created_at",
             "partialFilterExpression": {"status": "NORMAL"},
         },
+        {
+            "key": {"tenant_id": 1, "collect_at": -1, "_id": -1},
+            "name": "idx_normal_tenant_collect_id",
+            "partialFilterExpression": {"status": "NORMAL"},
+        },
     ],
     "public_query_export_record": [
         {
