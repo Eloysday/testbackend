@@ -34,7 +34,6 @@ class OfflineDelivery(Document):
         default="PENDING", description="交付处理状态：PENDING/PROCESSING/SUCCESS/FAILED"
     )
     delivery_message: Optional[str] = Field(None, description="处理进度或失败原因")
-    download_url: Optional[str] = Field(None, description="总包下载地址")
     delivery_result: Optional[DeliveryResult] = Field(None, description="打包结果明细")
     task_started_at: Optional[datetime] = Field(None, description="异步任务开始时间")
     task_finished_at: Optional[datetime] = Field(None, description="异步任务结束时间")
