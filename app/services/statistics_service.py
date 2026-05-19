@@ -43,6 +43,7 @@ class StatisticsService:
         "status": "NORMAL",
         "task_usage_type": "PROD",
     }
+    HOME_STATISTICS_CACHE_MAX_AGE = timedelta(minutes=6)
 
     @staticmethod
     def _round_pass_rate(value: float) -> float:
@@ -213,7 +214,30 @@ class StatisticsService:
             {"tenant_id": tenant_id, "cache_key": cache_key}
         )
         if cache:
-            return parser(cache.payload), cache.generated_at
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            generated_at = cache.generated_at
+            if generated_at.tzinfo is not None:
+                generated_at = generated_at.astimezone(timezone.utc).replace(
+                    tzinfo=None
+                )
+            if now - generated_at <= StatisticsService.HOME_STATISTICS_CACHE_MAX_AGE:
+                return parser(cache.payload), cache.generated_at
+
+            try:
+                data = await builder()
+                refreshed_at = await StatisticsService._upsert_cache(
+                    cache_key=cache_key,
+                    tenant_id=tenant_id,
+                    data=data,
+                )
+                return data, refreshed_at
+            except Exception:
+                logger.exception(
+                    "首页统计缓存过期重建失败，返回旧缓存: cache_key={} tenant_id={}",
+                    cache_key,
+                    tenant_id,
+                )
+                return parser(cache.payload), cache.generated_at
 
         data = await builder()
         generated_at = await StatisticsService._upsert_cache(
@@ -788,8 +812,11 @@ class StatisticsService:
     async def refresh_home_statistics_cache_for_tenant(
         tenant_id: Optional[PydanticObjectId],
     ) -> None:
+        prepared_payloads = []
         for spec in StatisticsService.home_statistics_cache_specs():
-            data = await spec.builder(tenant_id)
+            prepared_payloads.append((spec, await spec.builder(tenant_id)))
+
+        for spec, data in prepared_payloads:
             await StatisticsService._upsert_cache(
                 spec.cache_key,
                 tenant_id,

@@ -60,7 +60,7 @@ class AuditService:
         return data
 
     @staticmethod
-    async def _extract_request_body(request: Request) -> Optional[dict[str, Any]]:
+    async def _extract_request_body(request: Request) -> Optional[Any]:
         content_type = (request.headers.get("content-type") or "").lower()
         content_length = request.headers.get("content-length")
 

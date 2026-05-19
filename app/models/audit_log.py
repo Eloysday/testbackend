@@ -12,7 +12,7 @@ class AuditLog(Document):
     method: str = Field(..., description="HTTP 方法")
     path: str = Field(..., description="请求路径")
     query_params: dict[str, Any] = Field(default_factory=dict, description="查询参数")
-    request_body: Optional[dict[str, Any]] = Field(None, description="请求体（已脱敏）")
+    request_body: Optional[Any] = Field(None, description="请求体（已脱敏）")
     status_code: int = Field(..., description="响应状态码")
     success: bool = Field(..., description="是否成功")
     duration_ms: int = Field(..., description="请求耗时(毫秒)")
