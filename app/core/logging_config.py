@@ -27,12 +27,11 @@ logger.add(
     diagnose=False,
 )
 
-# 文件输出（按天切割）
+# 文件输出（按天切割，不压缩）
 logger.add(
     LOG_DIR / "app_{time:YYYYMMDD}.log",
     rotation="00:00",  # 每天创建新文件
     retention="30 days",  # 保留30天
-    compression="zip",  # 自动压缩过期日志
     format=LOG_FORMAT,
     level="INFO",
     enqueue=True,
