@@ -119,7 +119,7 @@ class StatisticsService:
             ),
             StatisticsCacheSpec(
                 endpoint="daily_total",
-                cache_key="home_daily_7d",
+                cache_key="home_daily_7d_v2",
                 params={"start_date": start_date, "end_date": today},
                 builder=lambda tenant_id: StatisticsService.get_daily_statistics(
                     start_date=start_date,
@@ -443,15 +443,69 @@ class StatisticsService:
                         }
                     },
                     "total_data_count": {"$sum": 1},
-                    "total_passed_data_count": {
+                    "total_unevaluated_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$or": [
+                                        {"$eq": ["$baseline1", None]},
+                                        {"$eq": ["$baseline1", ""]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
+                    },
+                    "total_instant_passed_data_count": {
                         "$sum": {"$cond": [{"$eq": ["$baseline0", "PASS"]}, 1, 0]}
                     },
-                    "total_data_duration": {"$sum": "$duration"},
-                    "total_passed_data_duration": {
+                    "total_offline_passed_data_count": {
+                        "$sum": {"$cond": [{"$eq": ["$baseline1", "PASS"]}, 1, 0]}
+                    },
+                    "total_evaluate_passed_data_count": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
+                    },
+                    "total_data_duration": {"$sum": {"$ifNull": ["$duration", 0]}},
+                    "total_instant_passed_data_duration": {
                         "$sum": {
                             "$cond": [
                                 {"$eq": ["$baseline0", "PASS"]},
-                                "$duration",
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "total_offline_passed_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {"$eq": ["$baseline1", "PASS"]},
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
+                    },
+                    "total_evaluate_passed_data_duration": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$and": [
+                                        {"$eq": ["$baseline1", "PASS"]},
+                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                    ]
+                                },
+                                {"$ifNull": ["$duration", 0]},
                                 0,
                             ]
                         }
@@ -474,9 +528,14 @@ class StatisticsService:
                     "_id": 0,
                     "statistic_date": "$_id",
                     "total_data_count": 1,
-                    "total_passed_data_count": 1,
+                    "total_unevaluated_data_count": 1,
+                    "total_instant_passed_data_count": 1,
+                    "total_offline_passed_data_count": 1,
+                    "total_evaluate_passed_data_count": 1,
                     "total_data_duration": 1,
-                    "total_passed_data_duration": 1,
+                    "total_instant_passed_data_duration": 1,
+                    "total_offline_passed_data_duration": 1,
+                    "total_evaluate_passed_data_duration": 1,
                 }
             },
             {"$sort": {"statistic_date": 1}},

@@ -3,19 +3,6 @@ from pydantic import BaseModel, Field
 from typing import Optional
 
 
-class StatisticsInfo(BaseModel):
-    total_data_count: int = Field(..., description="已采集的数据条数", example=1000)
-    total_passed_data_count: int = Field(
-        ..., description="已评估通过的数据条数", example=1000
-    )
-    total_data_duration: int = Field(
-        ..., description="已采集的数据总时长(秒)", example=1000
-    )
-    total_passed_data_duration: int = Field(
-        ..., description="已评估通过的数据总时长(秒)", example=1000
-    )
-
-
 class StatisticsOverviewInfo(BaseModel):
     total_data_count: int = Field(..., description="总数据量", example=1000)
     total_unevaluated_data_count: int = Field(
@@ -51,8 +38,31 @@ class StatisticsOverviewInfo(BaseModel):
     )
 
 
-class DailyStatisticsInfo(StatisticsInfo):
+class DailyStatisticsInfo(BaseModel):
     statistic_date: date = Field(..., description="日期")
+    total_data_count: int = Field(..., description="总数据量", example=1000)
+    total_unevaluated_data_count: int = Field(
+        default=0, description="未评估总量（baseline1 为空）", example=200
+    )
+    total_instant_passed_data_count: int = Field(
+        default=0, description="即时评估通过总量", example=800
+    )
+    total_offline_passed_data_count: int = Field(
+        default=0, description="离线评估通过总量", example=750
+    )
+    total_evaluate_passed_data_count: int = Field(
+        default=0, description="最终评估通过总量", example=700
+    )
+    total_data_duration: int = Field(..., description="总时长(秒)", example=1000)
+    total_instant_passed_data_duration: int = Field(
+        default=0, description="即时评估通过总时长(秒)", example=800
+    )
+    total_offline_passed_data_duration: int = Field(
+        default=0, description="离线评估通过总时长(秒)", example=750
+    )
+    total_evaluate_passed_data_duration: int = Field(
+        default=0, description="最终评估通过总时长(秒)", example=700
+    )
 
 
 class TaskProgressInfo(BaseModel):
