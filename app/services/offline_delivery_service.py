@@ -9,7 +9,11 @@ from beanie import PydanticObjectId
 from fastapi import BackgroundTasks, HTTPException, status
 from pymongo import ReturnDocument
 
-from app.models.delivery import DeliveryResult
+from app.models.delivery import (
+    DeliveryFailedZipResult,
+    DeliveryResult,
+    DeliveryZipResult,
+)
 from app.models.offline_delivery import (
     OfflineDelivery,
     OfflineDeliveryRecord,
@@ -90,7 +94,6 @@ class OfflineDeliveryService:
                                         {"$eq": ["$evaluate_status", "PASS"]},
                                     ]
                                 },
-                                "session_path": {"$regex": "^all_raw_data"},
                             }
                         },
                         {"$group": {"_id": "$session_path"}},
@@ -445,7 +448,6 @@ class OfflineDeliveryService:
         )
         return preview
 
-
     @staticmethod
     async def _mark_processing(
         delivery_id: PydanticObjectId,
@@ -510,18 +512,35 @@ class OfflineDeliveryService:
                         "name": record.task_name,
                     }
             task_info_list = list(task_info_map.values())
+            session_taskid_map = {
+                record.session_path.rstrip("/"): record.out_task_id
+                for record in records
+            }
 
             tos_config = await TOSConfigService.resolve_secret_config_for_out_task_ids(
                 delivery_doc.tenant_id,
                 [item["out_task_id"] for item in task_info_list],
             )
+            loop = asyncio.get_running_loop()
+
+            def task_result_callback(task_result: dict[str, Any]) -> None:
+                future = asyncio.run_coroutine_threadsafe(
+                    OfflineDeliveryService._persist_zip_task_result(
+                        delivery_id, task_result
+                    ),
+                    loop,
+                )
+                future.result()
+
             tos_result = await asyncio.to_thread(
                 tos_delivery2,
                 delivery_doc.order_id,
                 final_session_paths,
                 tos_config,
                 task_info_list,
-                False,
+                True,
+                task_result_callback,
+                session_taskid_map,
             )
             if not tos_result.get("success"):
                 raise RuntimeError(
@@ -531,11 +550,21 @@ class OfflineDeliveryService:
             delivery_result: DeliveryResult = (
                 DeliveryService._build_delivery_result_from_zip(tos_result)
             )
+            failed_task_errors = DeliveryService._get_failed_package_errors(tos_result)
 
             finished_at = datetime.now(timezone.utc)
+            latest_doc = await OfflineDelivery.get(delivery_id)
+            if latest_doc:
+                delivery_doc = latest_doc
             delivery_doc.delivery_result = delivery_result
-            delivery_doc.delivery_status = OfflineDeliveryService.STATUS_SUCCESS
-            delivery_doc.delivery_message = "交付包已生成"
+            if failed_task_errors:
+                delivery_doc.delivery_status = OfflineDeliveryService.STATUS_FAILED
+                delivery_doc.delivery_message = (
+                    f"交付部分成功，失败任务数={len(failed_task_errors)}"
+                )
+            else:
+                delivery_doc.delivery_status = OfflineDeliveryService.STATUS_SUCCESS
+                delivery_doc.delivery_message = "交付包已生成"
             delivery_doc.task_finished_at = finished_at
             delivery_doc.updated_at = finished_at
             await delivery_doc.save()
@@ -552,15 +581,110 @@ class OfflineDeliveryService:
             shutil.rmtree(LOCAL_WORK_DIR / delivery_doc.order_id, ignore_errors=True)
 
     @staticmethod
+    def _get_offline_delivery_task_name(
+        delivery: OfflineDelivery, out_task_id: str
+    ) -> str:
+        for task_plan in delivery.task_plans or []:
+            if task_plan.out_task_id == out_task_id:
+                return task_plan.task_name
+        return out_task_id
+
+    @staticmethod
+    async def _persist_zip_task_result(
+        delivery_id: PydanticObjectId,
+        task_result: dict[str, Any],
+    ) -> None:
+        """持久化线下交付单个任务包结果，和线上打包交付保持同一回写节奏。"""
+        taskid = task_result.get("taskid")
+        if not taskid:
+            return
+
+        delivery = await OfflineDelivery.get(delivery_id)
+        if not delivery:
+            return
+
+        now = datetime.now(timezone.utc)
+        record_filter = {
+            "offline_delivery_id": delivery_id,
+            "out_task_id": taskid,
+            "status": "NORMAL",
+        }
+        result = DeliveryService._normalize_delivery_result(delivery.delivery_result)
+        result.zip_packages = [
+            item for item in (result.zip_packages or []) if item.out_task_id != taskid
+        ]
+        result.failed_packages = [
+            item
+            for item in (result.failed_packages or [])
+            if item.out_task_id != taskid
+        ]
+
+        if task_result.get("success"):
+            await OfflineDeliveryRecord.find(record_filter).update_many(
+                {
+                    "$set": {
+                        "delivery_status": "published",
+                        "published_at": now,
+                        "tos_error": None,
+                    }
+                }
+            )
+            result.zip_packages.append(
+                DeliveryZipResult(
+                    out_task_id=taskid,
+                    filename=task_result.get("filename") or f"{taskid}.zip",
+                    name=task_result.get("name")
+                    or OfflineDeliveryService._get_offline_delivery_task_name(
+                        delivery, taskid
+                    ),
+                    cdn_url=task_result.get("cdn_url") or "",
+                    size_mb=round((task_result.get("size") or 0) / 1024 / 1024, 2),
+                    session_count=task_result.get("session_count") or 0,
+                    file_count=task_result.get("file_count") or 0,
+                )
+            )
+        else:
+            error = task_result.get("error") or "任务包交付失败"
+            await OfflineDeliveryRecord.find(record_filter).update_many(
+                {
+                    "$set": {
+                        "delivery_status": "tos_failed",
+                        "tos_error": error,
+                        "failed_at": now,
+                    }
+                }
+            )
+            result.failed_packages.append(
+                DeliveryFailedZipResult(
+                    out_task_id=taskid,
+                    filename=task_result.get("filename") or f"{taskid}.zip",
+                    name=task_result.get("name")
+                    or OfflineDeliveryService._get_offline_delivery_task_name(
+                        delivery, taskid
+                    ),
+                    size_mb=round((task_result.get("size") or 0) / 1024 / 1024, 2),
+                    error=error,
+                )
+            )
+
+        DeliveryService._refresh_delivery_result_summary(result)
+        delivery.delivery_result = result
+        delivery.updated_at = now
+        await delivery.save()
+
+    @staticmethod
     async def create(
         tenant_id: PydanticObjectId,
         request: OfflineDeliveryCreateRequest,
         created_by: Optional[str],
         background_tasks: BackgroundTasks,
     ) -> OfflineDeliveryRead:
-        preview, task_plans, selected_session_paths_by_task, final_session_paths = (
-            await OfflineDeliveryService._build_preview_payload(tenant_id, request)
-        )
+        (
+            preview,
+            task_plans,
+            selected_session_paths_by_task,
+            final_session_paths,
+        ) = await OfflineDeliveryService._build_preview_payload(tenant_id, request)
         order_id = OfflineDeliveryService._generate_order_id()
 
         delivery_doc = OfflineDelivery(

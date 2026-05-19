@@ -97,7 +97,9 @@ class OfflineDeliveryPreviewRead(BaseModel):
     company: str = Field(..., description="客户公司名称")
     mobile: str = Field(..., description="客户手机号")
     email: Optional[EmailStr] = Field(None, description="客户邮箱")
-    history_order_ids: list[str] = Field(default_factory=list, description="历史订单编号")
+    history_order_ids: list[str] = Field(
+        default_factory=list, description="历史订单编号"
+    )
     planned_total_count: int = Field(..., description="本次计划交付总量")
     filtered_count: int = Field(..., description="去重过滤数量")
     valid_total_count: int = Field(..., description="最终有效交付数量")
@@ -124,7 +126,9 @@ class OfflineDeliveryRead(BaseModel):
     planned_total_count: int = Field(..., description="本次计划交付总量")
     filtered_count: int = Field(..., description="去重过滤数量")
     valid_total_count: int = Field(..., description="最终有效交付数量")
-    history_order_ids: list[str] = Field(default_factory=list, description="历史订单编号")
+    history_order_ids: list[str] = Field(
+        default_factory=list, description="历史订单编号"
+    )
     delivery_status: str = Field(..., description="交付处理状态")
     delivery_message: Optional[str] = Field(None, description="处理进度或失败原因")
     delivery_result: Optional[DeliveryResult] = Field(None, description="打包结果明细")
@@ -151,4 +155,9 @@ class OfflineDeliveryRecordRead(BaseModel):
     scene_name: Optional[str] = Field(None, description="场景名称")
     session_path: str = Field(..., description="会话路径")
     status: str = Field(..., description="状态")
+    delivery_status: str = Field(..., description="交付状态")
+    tos_error: Optional[str] = Field(None, description="TOS失败错误信息")
+    published_at: Optional[datetime] = Field(None, description="TOS发布时间")
+    failed_at: Optional[datetime] = Field(None, description="TOS失败时间")
+    retry_count: int = Field(..., description="TOS重试次数")
     created_at: datetime = Field(..., description="创建时间")

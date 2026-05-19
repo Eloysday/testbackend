@@ -227,15 +227,3 @@ def tos_delivery(
         )
     except Exception as e:
         return {"success": False, "msg": str(e)}
-
-
-# ==================== 运行示例 ====================
-# if __name__ == "__main__":
-#     # 执行交付
-#     DELIVERY_ID = "DEL20260305005"
-#     FOLDER_PATHS = [
-#         "all_raw_data/20260210/task_20260209K039_Add_water_to_the_small_bowl_2/background_01/multi_sessions_20260210_091401/session_010",
-#         "all_raw_data/20260129/task_20250128O023_Transfer_and_align_the_water_cup/background_01/multi_sessions_20260129_090045/session_002",
-#         "all_raw_data/20260203/task_20260108L004_Weigh_the_liquid_place_a_funnel_on_the_flask_and_transfer_the_liquid_from_the_graduated_cylinder_to_the_flask_20260203_1/background_01/multi_sessions_20260203_092254/session_001",
-#     ]
-#     tos_delivery(DELIVERY_ID, FOLDER_PATHS)

@@ -2606,7 +2606,6 @@ class DataService:
                         "out_task_id": out_task_id.strip(),
                         "evaluate_status": "PASS",
                         "baseline1": "PASS",
-                        "session_path": {"$regex": "^all_raw_data"},
                         "status": "NORMAL",
                     }
                 },
@@ -2635,7 +2634,6 @@ class DataService:
                 "out_task_id": out_task_id.strip(),
                 "evaluate_status": "PASS",
                 "baseline1": "PASS",
-                "session_path": {"$regex": "^all_raw_data"},
                 "status": "NORMAL",
             }
 

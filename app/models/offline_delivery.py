@@ -63,6 +63,14 @@ class OfflineDeliveryRecord(Document):
     scene_name: Optional[str] = Field(None, description="场景名称")
     session_path: str = Field(..., description="会话路径")
     status: str = Field(default="NORMAL", description="记录状态")
+    delivery_status: str = Field(
+        default="pending",
+        description="交付状态：pending-待交付/published-已交付/tos_failed-交付失败",
+    )
+    tos_error: Optional[str] = Field(None, description="TOS失败错误信息")
+    published_at: Optional[datetime] = Field(None, description="TOS发布时间")
+    failed_at: Optional[datetime] = Field(None, description="TOS失败时间")
+    retry_count: int = Field(default=0, description="TOS重试次数")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     class Settings:
