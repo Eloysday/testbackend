@@ -2,8 +2,11 @@ from fastapi import APIRouter, Depends, Query, Path, Body
 from app.schemas.role_schema import RoleCreate, RoleRead, RoleUpdate
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.role_service import RoleService
+from app.models.role import Role
 from app.core.permissions import require_superuser
 from app.core.permissions import require_permissions
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/role", tags=["角色管理"])
 
@@ -38,6 +41,43 @@ async def list_roles(
     try:
         roles = await RoleService.list_roles(size=size, current=current, kw=kw)
         return ResponseModel.ok(roles)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选角色",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`role:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+    dependencies=[Depends(require_permissions("role:filter"))],
+)
+async def filter_roles(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配角色编码/名称/描述"),
+):
+    try:
+        filter_dict = FilterOptionService.keyword_filter(
+            kw, ["code", "name", "description"]
+        )
+        docs = (
+            await Role.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                role,
+                label=f"{role.name}({role.code})",
+                value=role.code,
+                name=role.name,
+                code=role.code,
+                extra={"description": role.description},
+            )
+            for role in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

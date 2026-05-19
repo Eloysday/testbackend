@@ -14,14 +14,13 @@ from app.schemas.sub_task_schema import (
     SubTaskRead,
     TaskWithDetails,
     CopyDateRangeRequest,
-    SubTaskTinyOut,
     SubTaskCloseRequest,
 )
 from app.schemas.task_schema import (
     SubTaskWithDetails,
 )
 from typing import Optional, List
-from app.schemas.response import ResponseModel, PaginationModel
+from app.schemas.response import ResponseModel
 from app.services.sub_task_service import SubTaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
@@ -34,6 +33,10 @@ from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
 from app.core.logging_config import logger
 import traceback
 from app.services.tag_service import TagService
+from app.models.sub_task import SubTask
+from app.models.task import Task
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/subtask", tags=["任务排期"])
 
@@ -143,30 +146,81 @@ async def list_sub_tasks(
 @router.get(
     "/filter",
     summary="快速筛选排期",
-    description="支持关键字筛选，返回分页结构。权限要求：`subtask:list`",
-    response_model=ResponseModel[PaginationModel[SubTaskTinyOut]],
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`subtask:filter`",
+    response_model=ResponseModel[list[FilterOption]],
 )
 async def filter_subtask(
-    current: int = Query(1, ge=1, description="第几页"),
-    size: int = Query(20, ge=1, le=200, description="每页条数"),
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
     task_type: str = Query(None, description="任务类型", example="PRO"),
-    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
-    user=Depends(require_permissions("subtask:list")),
+    user=Depends(require_permissions("subtask:filter")),
     user_filter=Depends(get_user_filter),
 ):
     try:
-        data = await SubTaskService.filter_subtask(
-            tenant_id=tenant_id,
-            current=current,
-            size=size,
-            kw=kw,
-            task_type=task_type,
-            include_tag_detail=include_tag_detail,
-            user_filter=user_filter,
+        filter_dict = {
+            "tenant_id": tenant_id,
+            "status": {"$ne": "DELETE"},
+        }
+        if user_filter:
+            filter_dict["user"] = user_filter
+        if task_type:
+            task_docs = (
+                await Task.find(
+                    {
+                        "tenant_id": tenant_id,
+                        "status": {"$ne": "DELETE"},
+                        "task_type": task_type,
+                    }
+                )
+                .limit(200)
+                .to_list()
+            )
+            task_ids = [task.id for task in task_docs]
+            if not task_ids:
+                return ResponseModel.ok([])
+            filter_dict["task_id"] = {"$in": task_ids}
+        filter_dict.update(
+            FilterOptionService.keyword_filter(
+                kw, ["user", "workstation", "computer_sn"]
+            )
         )
-        return ResponseModel.ok(data)
+        docs = (
+            await SubTask.find(filter_dict)
+            .sort([("start_date", -1), ("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                subtask,
+                label=" / ".join(
+                    [
+                        item
+                        for item in [
+                            subtask.workstation,
+                            subtask.start_date.isoformat()
+                            if subtask.start_date
+                            else None,
+                            subtask.user,
+                        ]
+                        if item
+                    ]
+                ),
+                name=subtask.user,
+                code=subtask.workstation,
+                extra={
+                    "task_id": subtask.task_id,
+                    "user": subtask.user,
+                    "workstation": subtask.workstation,
+                    "computer_sn": subtask.computer_sn,
+                    "start_date": subtask.start_date,
+                    "status": subtask.status,
+                },
+            )
+            for subtask in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

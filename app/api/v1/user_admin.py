@@ -8,12 +8,15 @@ from app.schemas.user_schema import (
     AdminUpdateUserResponse,
 )
 from app.services.user_service import UserService
+from app.models.user import User
 from app.core.permissions import require_permissions
 from app.api.v1.auth import get_user_manager, UserManager
 from app.schemas.response import ResponseModel, PaginationModel
 from typing import List, Optional
 from beanie import PydanticObjectId
 from app.core.dal import get_user_tenant_id_or_None, get_tenant_id_or_None
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/admin/user", tags=["管理员账户管理"])
 
@@ -117,9 +120,14 @@ async def list_users(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
     size: int = Query(20, ge=1, le=200, description="每页条数", example=20),
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
-    team_leader: Optional[str] = Query(None, description="督导员邮箱，筛选其组内所有成员"),
+    team_leader: Optional[str] = Query(
+        None, description="督导员邮箱，筛选其组内所有成员"
+    ),
     role_code: Optional[str] = Query(None, description="根据角色查询用户"),
-    roles: Optional[List[str]] = Query(None, description="根据角色列表查询用户，支持重复传参，如: roles=collector&roles=group_leader"),
+    roles: Optional[List[str]] = Query(
+        None,
+        description="根据角色列表查询用户，支持重复传参，如: roles=collector&roles=group_leader",
+    ),
     used_for_assign: bool = Query(
         False,
         description="是否用于分配场景筛选",
@@ -128,7 +136,9 @@ async def list_users(
     user=Depends(require_permissions("user:list")),
 ):
     try:
-        role_list = [role.strip() for role in roles if role and role.strip()] if roles else None
+        role_list = (
+            [role.strip() for role in roles if role and role.strip()] if roles else None
+        )
         data = await UserService.list(
             size=size,
             current=current,
@@ -142,5 +152,53 @@ async def list_users(
             used_for_assign=used_for_assign,
         )
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选账户",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`user:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+)
+async def filter_users(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配邮箱/姓名/手机号"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("user:filter")),
+):
+    try:
+        filter_dict = {}
+        if tenant_id is not None:
+            filter_dict["tenant_id"] = tenant_id
+        filter_dict.update(
+            FilterOptionService.keyword_filter(kw, ["email", "nickname", "phone"])
+        )
+        docs = await User.find(filter_dict).sort(User.email).limit(limit).to_list()
+        items = [
+            FilterOptionService.option(
+                account,
+                label=(
+                    f"{account.nickname}({account.email})"
+                    if account.nickname
+                    else account.email
+                ),
+                value=account.email,
+                name=account.nickname,
+                code=account.email,
+                extra={
+                    "email": account.email,
+                    "phone": account.phone,
+                    "roles": account.roles,
+                    "tenant_id": account.tenant_id,
+                    "team_id": account.team_id,
+                    "company_id": account.company_id,
+                    "is_active": account.is_active,
+                },
+            )
+            for account in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))

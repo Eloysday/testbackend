@@ -2,11 +2,14 @@ from fastapi import APIRouter, Depends, Query, Path, Body, HTTPException
 from typing import Optional, List
 from beanie import PydanticObjectId
 
+from app.models.tag import Tag
 from app.schemas.tag_schema import TagCreate, TagRead, TagUpdate, TagTreeNode
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.tag_service import TagService
 from app.core.permissions import require_permissions
 from app.core.dal import get_tenant_id_or_None, get_tenant_id
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/tag", tags=["标签管理"])
 
@@ -56,6 +59,58 @@ async def list_tags(
             tenant_id=tenant_id, size=size, current=current, kw=kw, parent_id=parent_id
         )
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选标签",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`tag:filter`",
+    response_model=ResponseModel[List[FilterOption]],
+)
+async def filter_tags(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配标签名称/编码/路径"),
+    parent_id: Optional[PydanticObjectId] = Query(None, description="父级标签ID"),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("tag:filter")),
+):
+    try:
+        if not tenant_id:
+            raise HTTPException(status_code=400, detail="未指定 tenant_id")
+        filter_dict = {
+            "tenant_id": tenant_id,
+            "status": {"$ne": "DELETE"},
+        }
+        if parent_id is not None:
+            filter_dict["parent_id"] = parent_id
+        filter_dict.update(
+            FilterOptionService.keyword_filter(kw, ["name", "code", "path"])
+        )
+        docs = (
+            await Tag.find(filter_dict)
+            .sort([("level", 1), ("sort", 1), ("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                tag,
+                label=tag.path or tag.name,
+                name=tag.name,
+                code=tag.code,
+                extra={
+                    "parent_id": tag.parent_id,
+                    "path": tag.path,
+                    "level": tag.level,
+                    "sort": tag.sort,
+                    "status": tag.status,
+                },
+            )
+            for tag in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

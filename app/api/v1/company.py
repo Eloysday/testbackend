@@ -6,10 +6,13 @@ from app.schemas.company_schema import (
 )
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.company_service import CompanyService
+from app.models.company import Company
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from typing import Optional
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 
 router = APIRouter(prefix="/company", tags=["外包公司管理"])
@@ -60,6 +63,44 @@ async def list_companys(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选外包公司",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`company:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+)
+async def filter_companys(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配公司名称/备注"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user=Depends(require_permissions("company:filter")),
+):
+    try:
+        filter_dict = {
+            "tenant_id": tenant_id,
+            "status": {"$ne": "DELETE"},
+        }
+        filter_dict.update(FilterOptionService.keyword_filter(kw, ["name", "remark"]))
+        docs = (
+            await Company.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                company,
+                label=company.name,
+                name=company.name,
+                extra={"status": company.status, "remark": company.remark},
+            )
+            for company in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

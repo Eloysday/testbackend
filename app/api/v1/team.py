@@ -5,6 +5,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
 
 from app.core.dal import get_tenant_id, get_tenant_id_or_None, has_global_data_scope
 from app.core.permissions import require_permissions
+from app.models.team import Team
+from app.schemas.filter_schema import FilterOption
 from app.schemas.response import PaginationModel, ResponseModel
 from app.schemas.team_schema import (
     SetLeaderRequest,
@@ -13,6 +15,7 @@ from app.schemas.team_schema import (
     TeamUpdate,
 )
 from app.schemas.user_schema import UserCandidateRead
+from app.services.filter_option_service import FilterOptionService
 from app.services.team_service import TeamService
 
 router = APIRouter(prefix="/team", tags=["小组管理"])
@@ -79,6 +82,51 @@ async def list_teams(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选小组",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`team:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+)
+async def filter_teams(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配小组名/督导员/组长"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user=Depends(require_permissions("team:filter")),
+):
+    try:
+        filter_dict = {"tenant_id": tenant_id}
+        if _is_team_leader_user(user) and not has_global_data_scope(user):
+            filter_dict["team_leader_email"] = user.email
+        filter_dict.update(
+            FilterOptionService.keyword_filter(
+                kw, ["name", "team_leader_email", "group_leader_email"]
+            )
+        )
+        docs = (
+            await Team.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                team,
+                label=team.name,
+                name=team.name,
+                extra={
+                    "tenant_id": team.tenant_id,
+                    "team_leader_email": team.team_leader_email,
+                    "group_leader_email": team.group_leader_email,
+                },
+            )
+            for team in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 
@@ -184,9 +232,7 @@ async def set_leader(
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
-        team = await TeamService.set_leader(
-            team_id, data.team_leader_email, tenant_id
-        )
+        team = await TeamService.set_leader(team_id, data.team_leader_email, tenant_id)
         return ResponseModel.ok(team)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

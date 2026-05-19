@@ -5,17 +5,19 @@ from app.schemas.workstation_schema import (
     WorkstationUpdate,
     WorkstationVersionReport,
     WorkstationRead,
-    WorkstationTinyOut,
 )
 from app.services.workstation_service import WorkstationService
+from app.models.workstation import Workstation
 from beanie import PydanticObjectId
 from app.schemas.response import ResponseModel, PaginationModel
+from app.schemas.filter_schema import FilterOption
 from app.core.permissions import require_permissions
 from app.core.dal import (
     get_tenant_id,
     get_tenant_id_or_None,
     get_tenant_id_allow_anonymous,
 )
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/workstation", tags=["工位管理"])
 
@@ -72,26 +74,39 @@ async def list_workstations(
 @router.get(
     "/filter",
     summary="快速筛选工位",
-    description="支持关键字筛选，返回分页结构。",
-    response_model=ResponseModel[PaginationModel[WorkstationTinyOut]],
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`workstation:filter`",
+    response_model=ResponseModel[list[FilterOption]],
 )
 async def filter_workstations(
-    current: int = Query(1, ge=1, description="第几页"),
-    size: int = Query(20, ge=1, le=200, description="每页条数"),
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配 SN/名称等"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id_allow_anonymous),
+    user=Depends(require_permissions("workstation:filter")),
 ):
-    """
-    根据关键词筛选工位，仅返回 SN 与名称
-    """
     try:
-        data = await WorkstationService.filter_workstations(
-            tenant_id=tenant_id,
-            current=current,
-            size=size,
-            kw=kw,
+        filter_dict = {"tenant_id": tenant_id}
+        filter_dict.update(
+            FilterOptionService.keyword_filter(kw, ["sn", "name", "computer_sn"])
         )
-        return ResponseModel.ok(data)
+        docs = (
+            await Workstation.find(filter_dict).sort([("sn", 1)]).limit(limit).to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                workstation,
+                label=workstation.name or workstation.sn,
+                value=workstation.sn,
+                name=workstation.name,
+                code=workstation.sn,
+                extra={
+                    "sn": workstation.sn,
+                    "computer_sn": workstation.computer_sn,
+                    "if_quality_check": workstation.if_quality_check,
+                },
+            )
+            for workstation in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

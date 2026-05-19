@@ -6,7 +6,11 @@ from app.schemas.permission_schema import (
 )
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.permission_service import PermissionService
+from app.models.permission import Permission
 from app.core.permissions import require_superuser
+from app.core.permissions import require_permissions
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/permission", tags=["权限管理"])
 
@@ -43,6 +47,43 @@ async def list_permissions(
             size=size, current=current, kw=kw
         )
         return ResponseModel.ok(perms)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选权限",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`permission:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+    dependencies=[Depends(require_permissions("permission:filter"))],
+)
+async def filter_permissions(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配权限编码/名称/描述"),
+):
+    try:
+        filter_dict = FilterOptionService.keyword_filter(
+            kw, ["code", "name", "description"]
+        )
+        docs = (
+            await Permission.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                perm,
+                label=f"{perm.name}({perm.code})",
+                value=perm.code,
+                name=perm.name,
+                code=perm.code,
+                extra={"description": perm.description},
+            )
+            for perm in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

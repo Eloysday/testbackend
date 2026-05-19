@@ -6,10 +6,13 @@ from app.schemas.scene_schema import (
 )
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.scene_service import SceneService
+from app.models.scene import Scene
 from app.core.permissions import require_permissions
 from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from beanie import PydanticObjectId
 from typing import Optional
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/scene", tags=["场景管理"])
 
@@ -57,6 +60,46 @@ async def list_scenes(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
         return ResponseModel.ok(perms)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选场景",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`scene:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+    dependencies=[Depends(require_permissions("scene:filter"))],
+)
+async def filter_scenes(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配场景代号/名称"),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+):
+    try:
+        filter_dict = {
+            "tenant_id": tenant_id,
+            "status": {"$ne": "DELETE"},
+        }
+        filter_dict.update(FilterOptionService.keyword_filter(kw, ["code", "name"]))
+        docs = (
+            await Scene.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                scene,
+                label=f"{scene.code} {scene.name}",
+                value=scene.code,
+                name=scene.name,
+                code=scene.code,
+                extra={"status": scene.status},
+            )
+            for scene in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

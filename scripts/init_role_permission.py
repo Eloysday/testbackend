@@ -3,6 +3,8 @@ import json
 
 # BASE_URL = "http://192.168.1.106:8001/api/v1"
 BASE_URL = "http://127.0.0.1:8001/api/v1"
+# BASE_URL = "https://dataplatform.lumosbot.tech/api/v1"
+# BASE_URL = "https://dataplatform-qa.lumosbot.tech/api/v1"
 LOGIN_URL = f"{BASE_URL}/auth/login"
 PERMISSION_URL = f"{BASE_URL}/permission/"
 ROLE_URL = f"{BASE_URL}/role/"
@@ -132,6 +134,32 @@ PERMISSIONS_LIST = [
         "description": "删除诊断库条目",
     },
 ]
+
+FILTER_PERMISSIONS_LIST = [
+    {"code": "role:filter", "name": "角色筛选", "description": "角色轻量筛选"},
+    {"code": "permission:filter", "name": "权限筛选", "description": "权限轻量筛选"},
+    {"code": "project:filter", "name": "项目筛选", "description": "项目轻量筛选"},
+    {"code": "user:filter", "name": "用户筛选", "description": "用户轻量筛选"},
+    {"code": "workstation:filter", "name": "工位筛选", "description": "工位轻量筛选"},
+    {"code": "task:filter", "name": "任务筛选", "description": "任务轻量筛选"},
+    {"code": "subtask:filter", "name": "排期筛选", "description": "排期轻量筛选"},
+    {"code": "scene:filter", "name": "场景筛选", "description": "场景轻量筛选"},
+    {
+        "code": "company:filter",
+        "name": "外包公司筛选",
+        "description": "外包公司轻量筛选",
+    },
+    {"code": "tenant:filter", "name": "组织筛选", "description": "组织轻量筛选"},
+    {
+        "code": "tos-config:filter",
+        "name": "上传配置筛选",
+        "description": "上传配置轻量筛选",
+    },
+    {"code": "team:filter", "name": "小组筛选", "description": "小组轻量筛选"},
+    {"code": "tag:filter", "name": "标签筛选", "description": "标签轻量筛选"},
+]
+
+PERMISSIONS_LIST.extend(FILTER_PERMISSIONS_LIST)
 
 # 要创建的角色列表
 ROLES_LIST = [
@@ -451,6 +479,21 @@ ROLES_LIST = [
         ],
     },
 ]
+
+FILTER_PERMISSION_CODES = {item["code"] for item in FILTER_PERMISSIONS_LIST}
+FILTER_PERMISSION_MODULES = {code.rsplit(":", 1)[0] for code in FILTER_PERMISSION_CODES}
+
+for role in ROLES_LIST:
+    role_permissions = role.get("permissions", [])
+    role_permission_modules = {
+        permission.rsplit(":", 1)[0]
+        for permission in role_permissions
+        if ":" in permission
+    }
+    for module in sorted(FILTER_PERMISSION_MODULES & role_permission_modules):
+        filter_permission = f"{module}:filter"
+        if filter_permission not in role_permissions:
+            role_permissions.append(filter_permission)
 
 SCENE_LIST = [
     {"code": "O", "name": "办公室场景"},

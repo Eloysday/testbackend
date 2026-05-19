@@ -7,10 +7,13 @@ from app.schemas.project_schema import (
 )
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.project_service import ProjectService
+from app.models.project import Project
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from app.core.dal import get_tenant_id_or_None
 from typing import Optional
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/project", tags=["项目管理"])
 
@@ -60,6 +63,51 @@ async def list_projects(
             size=size, current=current, kw=kw, tenant_id=tenant_id
         )
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选项目",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`project:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+)
+async def filter_projects(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配项目名称/需求方/备注"),
+    user=Depends(require_permissions("project:filter")),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+):
+    try:
+        filter_dict = {"status": {"$ne": "DELETE"}}
+        if tenant_id:
+            filter_dict["tenant_id"] = tenant_id
+        filter_dict.update(
+            FilterOptionService.keyword_filter(kw, ["name", "demander", "remark"])
+        )
+        docs = (
+            await Project.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                project,
+                label=project.name,
+                name=project.name,
+                extra={
+                    "demander": project.demander,
+                    "status": project.status,
+                    "tenant_id": project.tenant_id,
+                    "delivery_date": project.delivery_date,
+                    "expected_delivery_date": project.expected_delivery_date,
+                },
+            )
+            for project in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

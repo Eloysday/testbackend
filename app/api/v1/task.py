@@ -18,7 +18,6 @@ from app.schemas.task_schema import (
     TaskVideoDirectUploadPrepareRequest,
     TaskRead,
     TaskUpdate,
-    TaskTinyOut,
     TaskCloseRequest,
 )
 import asyncio
@@ -33,6 +32,9 @@ import pandas as pd
 import io
 from app.core.dal import get_tenant_id, get_tenant_id_or_None, has_global_data_scope
 from app.services.tag_service import TagService
+from app.models.task import Task
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
 
@@ -348,28 +350,57 @@ async def list_tasks(
 @router.get(
     "/filter",
     summary="快速筛选任务",
-    description="支持关键字筛选，返回分页结构。权限要求：`task:list`",
-    response_model=ResponseModel[PaginationModel[TaskTinyOut]],
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`task:filter`",
+    response_model=ResponseModel[list[FilterOption]],
 )
 async def filter_task(
-    current: int = Query(1, ge=1, description="第几页"),
-    size: int = Query(20, ge=1, le=200, description="每页条数"),
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
     task_type: str = Query(None, description="任务类型", example="PRO"),
-    include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
-    user=Depends(require_permissions("task:list")),
+    user=Depends(require_permissions("task:filter")),
 ):
     try:
-        data = await TaskService.filter_task(
-            tenant_id=tenant_id,
-            current=current,
-            size=size,
-            kw=kw,
-            task_type=task_type,
-            include_tag_detail=include_tag_detail,
+        filter_dict = {
+            "tenant_id": tenant_id,
+            "status": {"$ne": "DELETE"},
+        }
+        if task_type:
+            filter_dict["task_type"] = task_type
+        filter_dict.update(
+            FilterOptionService.keyword_filter(
+                kw, ["out_task_id", "group_id", "name", "en_name"]
+            )
         )
-        return ResponseModel.ok(data)
+        docs = (
+            await Task.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                task,
+                label=(
+                    f"{task.out_task_id} {task.name}" if task.out_task_id else task.name
+                ),
+                name=task.name,
+                code=task.out_task_id,
+                extra={
+                    "out_task_id": task.out_task_id,
+                    "group_id": task.group_id,
+                    "en_name": task.en_name,
+                    "project_id": task.project_id,
+                    "scene_type": task.scene_type,
+                    "task_type": task.task_type,
+                    "task_usage_type": task.task_usage_type,
+                    "status": task.status,
+                    "dispatch_status": task.dispatch_status,
+                },
+            )
+            for task in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 

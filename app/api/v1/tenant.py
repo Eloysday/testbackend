@@ -6,8 +6,11 @@ from app.schemas.tenant_schema import (
 )
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.tenant_service import TenantService
+from app.models.tenant import Tenant
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
+from app.schemas.filter_schema import FilterOption
+from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/tenant", tags=["组织管理"])
 
@@ -44,6 +47,43 @@ async def list_tenants(
     try:
         data = await TenantService.list_tenants(size=size, current=current, kw=kw)
         return ResponseModel.ok(data)
+    except Exception as e:
+        return ResponseModel.err(str(e))
+
+
+@router.get(
+    "/filter",
+    summary="快速筛选组织",
+    description="支持关键字筛选，不分页，最多返回20条。权限要求：`tenant:filter`",
+    response_model=ResponseModel[list[FilterOption]],
+)
+async def filter_tenants(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配组织名称/代号/备注"),
+    user=Depends(require_permissions("tenant:filter")),
+):
+    try:
+        filter_dict = {"status": {"$ne": "DELETE"}}
+        filter_dict.update(
+            FilterOptionService.keyword_filter(kw, ["name", "code", "remark"])
+        )
+        docs = (
+            await Tenant.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                tenant,
+                label=(f"{tenant.name}({tenant.code})" if tenant.code else tenant.name),
+                name=tenant.name,
+                code=tenant.code,
+                extra={"status": tenant.status, "remark": tenant.remark},
+            )
+            for tenant in docs
+        ]
+        return ResponseModel.ok(items)
     except Exception as e:
         return ResponseModel.err(str(e))
 
