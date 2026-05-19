@@ -69,7 +69,9 @@ class Task(Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     created_by: Optional[str] = Field(None, description="创建人邮箱")
-    time_limit: int = Field(..., description="任务数据采集时长(秒)", example="40")
+    time_limit: Optional[int] = Field(
+        None, description="任务数据采集时长(秒)", example="40"
+    )
     data_count: int = Field(..., description="需要采集的数据条数", example=1000)
     priority: int = Field(..., description="优先级", example="0")
     expected_day_count: int = Field(..., description="预期每日采集数", example="200")

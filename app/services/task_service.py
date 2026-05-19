@@ -1704,7 +1704,7 @@ class TaskService:
                     "en_name": en_name,
                     "remark": row.get("remark", None),
                     "project_id": project_id,
-                    "time_limit": row["time_limit"],
+                    "time_limit": row.get("time_limit"),
                     "data_count": row["data_count"],
                     "priority": row["priority"],
                     "expected_day_count": row["expected_day_count"],
