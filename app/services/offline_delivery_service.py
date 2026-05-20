@@ -21,6 +21,7 @@ from app.models.offline_delivery import (
 )
 from app.models.scene import Scene
 from app.models.task import Task
+from app.models.user import User
 from app.schemas.offline_delivery_schema import (
     OfflineDeliveryCreateRequest,
     OfflineDeliveryHistoryItem,
@@ -62,19 +63,27 @@ class OfflineDeliveryService:
         *,
         current: int = 1,
         size: int = 10,
-        kw: str = "",
+        out_task_id: Optional[str] = None,
+        name: Optional[str] = None,
+        scene_name: Optional[str] = None,
     ) -> PaginationModel[OfflineDeliveryTaskListItem]:
-        keyword = kw.strip()
         match_stage: dict[str, Any] = {
             "tenant_id": tenant_id,
             "status": {"$ne": "DELETE"},
         }
-        if keyword:
-            match_stage["$or"] = [
-                {"out_task_id": {"$regex": keyword, "$options": "i"}},
-                {"name": {"$regex": keyword, "$options": "i"}},
-                {"scene_type": {"$regex": keyword, "$options": "i"}},
-            ]
+        out_task_keyword = (out_task_id or "").strip()
+        name_keyword = (name or "").strip()
+        scene_name_keyword = (scene_name or "").strip()
+        if out_task_keyword:
+            match_stage["out_task_id"] = {
+                "$regex": out_task_keyword,
+                "$options": "i",
+            }
+        if name_keyword:
+            match_stage["name"] = {
+                "$regex": name_keyword,
+                "$options": "i",
+            }
 
         pipeline = [
             {"$match": match_stage},
@@ -105,8 +114,28 @@ class OfflineDeliveryService:
             {
                 "$lookup": {
                     "from": "scene",
-                    "localField": "scene_type",
-                    "foreignField": "code",
+                    "let": {
+                        "scene_code": "$scene_type",
+                        "current_tenant_id": "$tenant_id",
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$eq": ["$code", "$$scene_code"]},
+                                        {
+                                            "$eq": [
+                                                "$tenant_id",
+                                                "$$current_tenant_id",
+                                            ]
+                                        },
+                                        {"$ne": ["$status", "DELETE"]},
+                                    ]
+                                }
+                            }
+                        }
+                    ],
                     "as": "scene_docs",
                 }
             },
@@ -121,6 +150,20 @@ class OfflineDeliveryService:
                     },
                 }
             },
+            *(
+                [
+                    {
+                        "$match": {
+                            "scene_name": {
+                                "$regex": scene_name_keyword,
+                                "$options": "i",
+                            }
+                        }
+                    }
+                ]
+                if scene_name_keyword
+                else []
+            ),
             {"$match": {"current_evaluate_pass_data_count": {"$gt": 0}}},
             {
                 "$project": {
@@ -200,6 +243,24 @@ class OfflineDeliveryService:
                             "as": "task_plan",
                             "in": "$$task_plan.task_name",
                         }
+                    }
+                }
+            },
+            {
+                "$lookup": {
+                    "from": User.Settings.name,
+                    "localField": "created_by",
+                    "foreignField": "email",
+                    "as": "creator_docs",
+                }
+            },
+            {
+                "$addFields": {
+                    "created_by": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$creator_docs.nickname", 0]},
+                            "$created_by",
+                        ]
                     }
                 }
             },
@@ -737,7 +798,22 @@ class OfflineDeliveryService:
             delivery_doc.updated_at = finished_at
             await delivery_doc.save()
 
-        return OfflineDeliveryRead.model_validate(delivery_doc)
+        return await OfflineDeliveryService._build_offline_delivery_read(delivery_doc)
+
+    @staticmethod
+    async def _build_offline_delivery_read(
+        doc: OfflineDelivery,
+    ) -> OfflineDeliveryRead:
+        payload = doc.model_dump()
+        payload["id"] = doc.id
+
+        created_by = (doc.created_by or "").strip()
+        if created_by:
+            creator = await User.find_one({"email": created_by})
+            if creator and creator.nickname:
+                payload["created_by"] = creator.nickname
+
+        return OfflineDeliveryRead.model_validate(payload)
 
     @staticmethod
     async def get_by_id(
@@ -748,7 +824,7 @@ class OfflineDeliveryService:
         )
         if not doc:
             raise HTTPException(status_code=404, detail="线下交付订单不存在")
-        return OfflineDeliveryRead.model_validate(doc)
+        return await OfflineDeliveryService._build_offline_delivery_read(doc)
 
     @staticmethod
     async def get_by_order_id(
@@ -759,7 +835,7 @@ class OfflineDeliveryService:
         )
         if not doc:
             raise HTTPException(status_code=404, detail="线下交付订单不存在")
-        return OfflineDeliveryRead.model_validate(doc)
+        return await OfflineDeliveryService._build_offline_delivery_read(doc)
 
     @staticmethod
     async def list_deliveries(
@@ -770,6 +846,7 @@ class OfflineDeliveryService:
         company: Optional[str] = None,
         mobile: Optional[str] = None,
         order_id: Optional[str] = None,
+        email: Optional[str] = None,
         created_by: Optional[str] = None,
     ) -> PaginationModel[OfflineDeliveryRead]:
         filter_dict: dict[str, Any] = {
@@ -788,17 +865,102 @@ class OfflineDeliveryService:
                 "$regex": order_id.strip(),
                 "$options": "i",
             }
-        if created_by and created_by.strip():
-            filter_dict["created_by"] = created_by.strip()
+        if email and email.strip():
+            filter_dict["email"] = {
+                "$regex": email.strip(),
+                "$options": "i",
+            }
+        created_by_keyword = (created_by or "").strip()
 
-        total = await OfflineDelivery.find(filter_dict).count()
-        docs = (
-            await OfflineDelivery.find(filter_dict)
-            .sort(-OfflineDelivery.created_at)
-            .skip(size * (current - 1))
-            .limit(size)
-            .to_list()
-        )
+        pipeline = [
+            {"$match": filter_dict},
+            {
+                "$lookup": {
+                    "from": User.Settings.name,
+                    "localField": "created_by",
+                    "foreignField": "email",
+                    "as": "creator_docs",
+                }
+            },
+            {
+                "$addFields": {
+                    "id": "$_id",
+                    "creator_nickname": {
+                        "$ifNull": [{"$arrayElemAt": ["$creator_docs.nickname", 0]}, None]
+                    },
+                    "created_by": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$creator_docs.nickname", 0]},
+                            "$created_by",
+                        ]
+                    },
+                }
+            },
+            *(
+                [
+                    {
+                        "$match": {
+                            "$or": [
+                                {
+                                    "creator_nickname": {
+                                        "$regex": created_by_keyword,
+                                        "$options": "i",
+                                    }
+                                },
+                                {
+                                    "created_by": {
+                                        "$regex": created_by_keyword,
+                                        "$options": "i",
+                                    }
+                                },
+                            ]
+                        }
+                    }
+                ]
+                if created_by_keyword
+                else []
+            ),
+            {
+                "$project": {
+                    "_id": 0,
+                    "id": 1,
+                    "order_id": 1,
+                    "tenant_id": 1,
+                    "company": 1,
+                    "mobile": 1,
+                    "email": 1,
+                    "task_plans": 1,
+                    "planned_total_count": 1,
+                    "filtered_count": 1,
+                    "valid_total_count": 1,
+                    "history_order_ids": 1,
+                    "delivery_status": 1,
+                    "delivery_message": 1,
+                    "delivery_result": 1,
+                    "task_started_at": 1,
+                    "task_finished_at": 1,
+                    "status": 1,
+                    "created_by": 1,
+                    "created_at": 1,
+                    "updated_at": 1,
+                }
+            },
+            {
+                "$facet": {
+                    "paginated_results": [
+                        {"$sort": {"created_at": -1}},
+                        {"$skip": size * (current - 1)},
+                        {"$limit": size},
+                    ],
+                    "total_count": [{"$count": "count"}],
+                }
+            },
+        ]
+        aggregation_result = await OfflineDelivery.aggregate(pipeline).to_list(length=1)
+        result = aggregation_result[0] if aggregation_result else {}
+        docs = result.get("paginated_results", [])
+        total_count_list = result.get("total_count", [])
+        total = total_count_list[0]["count"] if total_count_list else 0
         items = [OfflineDeliveryRead.model_validate(doc) for doc in docs]
         return PaginationModel(total=total, current=current, size=size, items=items)
 
