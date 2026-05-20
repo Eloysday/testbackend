@@ -21,9 +21,6 @@ services:
       - app-net
 
   scheduler:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
     image: lumos_fastumi_manager:dev
     restart: unless-stopped
     command: ["bash", "./docker_start_scheduler.sh"]
