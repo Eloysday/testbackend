@@ -219,12 +219,11 @@ class OfflineDeliveryService:
                 "$regex": order_id.strip(),
                 "$options": "i",
             }
+        created_by_keyword = (created_by or "").strip()
         if company and company.strip():
             match_stage["company"] = company.strip()
         if mobile and mobile.strip():
             match_stage["mobile"] = mobile.strip()
-        if created_by and created_by.strip():
-            match_stage["created_by"] = created_by.strip()
         if not company and not mobile:
             default_conditions = []
             if default_company and default_company.strip():
@@ -257,14 +256,42 @@ class OfflineDeliveryService:
             },
             {
                 "$addFields": {
+                    "id": "$_id",
+                    "creator_nickname": {
+                        "$ifNull": [{"$arrayElemAt": ["$creator_docs.nickname", 0]}, None]
+                    },
                     "created_by": {
                         "$ifNull": [
                             {"$arrayElemAt": ["$creator_docs.nickname", 0]},
                             "$created_by",
                         ]
-                    }
+                    },
                 }
             },
+            *(
+                [
+                    {
+                        "$match": {
+                            "$or": [
+                                {
+                                    "creator_nickname": {
+                                        "$regex": created_by_keyword,
+                                        "$options": "i",
+                                    }
+                                },
+                                {
+                                    "created_by": {
+                                        "$regex": created_by_keyword,
+                                        "$options": "i",
+                                    }
+                                },
+                            ]
+                        }
+                    }
+                ]
+                if created_by_keyword
+                else []
+            ),
             {
                 "$project": {
                     "_id": 0,
