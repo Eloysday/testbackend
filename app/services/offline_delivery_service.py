@@ -220,18 +220,17 @@ class OfflineDeliveryService:
                 "$options": "i",
             }
         created_by_keyword = (created_by or "").strip()
+        search_conditions = []
         if company and company.strip():
-            match_stage["company"] = company.strip()
+            search_conditions.append({"company": company.strip()})
         if mobile and mobile.strip():
-            match_stage["mobile"] = mobile.strip()
-        if not company and not mobile:
-            default_conditions = []
-            if default_company and default_company.strip():
-                default_conditions.append({"company": default_company.strip()})
-            if default_mobile and default_mobile.strip():
-                default_conditions.append({"mobile": default_mobile.strip()})
-            if default_conditions:
-                match_stage["$or"] = default_conditions
+            search_conditions.append({"mobile": mobile.strip()})
+        if default_company and default_company.strip():
+            search_conditions.append({"company": default_company.strip()})
+        if default_mobile and default_mobile.strip():
+            search_conditions.append({"mobile": default_mobile.strip()})
+        if search_conditions:
+            match_stage["$or"] = search_conditions
 
         pipeline = [
             {"$match": match_stage},
