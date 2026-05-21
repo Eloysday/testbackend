@@ -30,7 +30,9 @@ router = APIRouter(prefix="/offline_delivery", tags=["线下交付"])
 async def list_available_tasks(
     current: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=200),
-    kw: str = Query("", description="任务ID、任务名称、场景类型关键字"),
+    out_task_id: Optional[str] = Query(None, description="任务ID"),
+    name: Optional[str] = Query(None, description="任务名称"),
+    scene_name: Optional[str] = Query(None, description="场景名称"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
     try:
@@ -38,7 +40,9 @@ async def list_available_tasks(
             tenant_id=tenant_id,
             current=current,
             size=size,
-            kw=kw,
+            out_task_id=out_task_id,
+            name=name,
+            scene_name=scene_name,
         )
         return ResponseModel.ok(result)
     except Exception as e:
@@ -180,6 +184,7 @@ async def list_offline_deliveries(
     company: Optional[str] = Query(None),
     mobile: Optional[str] = Query(None),
     order_id: Optional[str] = Query(None),
+    email: Optional[str] = Query(None),
     created_by: Optional[str] = Query(None),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
 ):
@@ -191,6 +196,7 @@ async def list_offline_deliveries(
             company=company,
             mobile=mobile,
             order_id=order_id,
+            email=email,
             created_by=created_by,
         )
         return ResponseModel.ok(result)

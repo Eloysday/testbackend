@@ -9,6 +9,7 @@ from beanie import PydanticObjectId
 from fastapi import BackgroundTasks, HTTPException, status
 from pymongo import ReturnDocument
 
+from app.models.data import Data
 from app.models.delivery import (
     DeliveryFailedZipResult,
     DeliveryResult,
@@ -21,6 +22,7 @@ from app.models.offline_delivery import (
 )
 from app.models.scene import Scene
 from app.models.task import Task
+from app.models.user import User
 from app.schemas.offline_delivery_schema import (
     OfflineDeliveryCreateRequest,
     OfflineDeliveryHistoryItem,
@@ -62,19 +64,27 @@ class OfflineDeliveryService:
         *,
         current: int = 1,
         size: int = 10,
-        kw: str = "",
+        out_task_id: Optional[str] = None,
+        name: Optional[str] = None,
+        scene_name: Optional[str] = None,
     ) -> PaginationModel[OfflineDeliveryTaskListItem]:
-        keyword = kw.strip()
         match_stage: dict[str, Any] = {
             "tenant_id": tenant_id,
             "status": {"$ne": "DELETE"},
         }
-        if keyword:
-            match_stage["$or"] = [
-                {"out_task_id": {"$regex": keyword, "$options": "i"}},
-                {"name": {"$regex": keyword, "$options": "i"}},
-                {"scene_type": {"$regex": keyword, "$options": "i"}},
-            ]
+        out_task_keyword = (out_task_id or "").strip()
+        name_keyword = (name or "").strip()
+        scene_name_keyword = (scene_name or "").strip()
+        if out_task_keyword:
+            match_stage["out_task_id"] = {
+                "$regex": out_task_keyword,
+                "$options": "i",
+            }
+        if name_keyword:
+            match_stage["name"] = {
+                "$regex": name_keyword,
+                "$options": "i",
+            }
 
         pipeline = [
             {"$match": match_stage},
@@ -105,8 +115,28 @@ class OfflineDeliveryService:
             {
                 "$lookup": {
                     "from": "scene",
-                    "localField": "scene_type",
-                    "foreignField": "code",
+                    "let": {
+                        "scene_code": "$scene_type",
+                        "current_tenant_id": "$tenant_id",
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$eq": ["$code", "$$scene_code"]},
+                                        {
+                                            "$eq": [
+                                                "$tenant_id",
+                                                "$$current_tenant_id",
+                                            ]
+                                        },
+                                        {"$ne": ["$status", "DELETE"]},
+                                    ]
+                                }
+                            }
+                        }
+                    ],
                     "as": "scene_docs",
                 }
             },
@@ -121,6 +151,20 @@ class OfflineDeliveryService:
                     },
                 }
             },
+            *(
+                [
+                    {
+                        "$match": {
+                            "scene_name": {
+                                "$regex": scene_name_keyword,
+                                "$options": "i",
+                            }
+                        }
+                    }
+                ]
+                if scene_name_keyword
+                else []
+            ),
             {"$match": {"current_evaluate_pass_data_count": {"$gt": 0}}},
             {
                 "$project": {
@@ -204,6 +248,24 @@ class OfflineDeliveryService:
                 }
             },
             {
+                "$lookup": {
+                    "from": User.Settings.name,
+                    "localField": "created_by",
+                    "foreignField": "email",
+                    "as": "creator_docs",
+                }
+            },
+            {
+                "$addFields": {
+                    "created_by": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$creator_docs.nickname", 0]},
+                            "$created_by",
+                        ]
+                    }
+                }
+            },
+            {
                 "$project": {
                     "_id": 0,
                     "id": "$_id",
@@ -212,6 +274,7 @@ class OfflineDeliveryService:
                     "mobile": 1,
                     "task_names": 1,
                     "valid_total_count": 1,
+                    "estimated_total_amount": 1,
                     "delivery_status": 1,
                     "created_by": 1,
                     "created_at": 1,
@@ -309,6 +372,148 @@ class OfflineDeliveryService:
         return selected_paths, filtered_count
 
     @staticmethod
+    async def _build_pricing_stats(
+        tenant_id: PydanticObjectId,
+        selected_session_paths_by_task_id: dict[PydanticObjectId, list[str]],
+    ) -> dict[str, float | int]:
+        if not selected_session_paths_by_task_id:
+            return {
+                "valid_total_count": 0,
+                "estimated_total_amount": 0.0,
+            }
+
+        task_conditions = []
+        for task_id, paths in selected_session_paths_by_task_id.items():
+            normalized_paths = list(dict.fromkeys(paths))
+            if not normalized_paths:
+                continue
+            task_conditions.append(
+                {
+                    "$and": [
+                        {"task_id": task_id},
+                        {"session_path": {"$in": normalized_paths}},
+                    ]
+                }
+            )
+
+        if not task_conditions:
+            return {
+                "valid_total_count": 0,
+                "estimated_total_amount": 0.0,
+            }
+
+        pipeline = [
+            {
+                "$match": {
+                    "tenant_id": tenant_id,
+                    "status": "NORMAL",
+                    "$or": task_conditions,
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_docs",
+                }
+            },
+            {
+                "$addFields": {
+                    "duration_value": {"$ifNull": ["$duration", 0]},
+                    "arm_count_value": {
+                        "$ifNull": [{"$arrayElemAt": ["$task_docs.arm_count", 0]}, 1]
+                    },
+                }
+            },
+            {
+                "$addFields": {
+                    "base_price": {
+                        "$switch": {
+                            "branches": [
+                                {
+                                    "case": {"$lte": ["$duration_value", 10]},
+                                    "then": 0.66,
+                                },
+                                {
+                                    "case": {"$lte": ["$duration_value", 30]},
+                                    "then": 0.78,
+                                },
+                                {
+                                    "case": {"$lte": ["$duration_value", 50]},
+                                    "then": 0.99,
+                                },
+                            ],
+                            "default": {
+                                "$add": [
+                                    0.99,
+                                    {
+                                        "$multiply": [
+                                            {
+                                                "$ceil": {
+                                                    "$divide": [
+                                                        {
+                                                            "$max": [
+                                                                0,
+                                                                {
+                                                                    "$subtract": [
+                                                                        "$duration_value",
+                                                                        50,
+                                                                    ]
+                                                                },
+                                                            ]
+                                                        },
+                                                        20,
+                                                    ]
+                                                }
+                                            },
+                                            0.21,
+                                        ]
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                    "arm_factor": {
+                        "$cond": [{"$eq": ["$arm_count_value", 2]}, 1.8, 1]
+                    },
+                }
+            },
+            {
+                "$addFields": {
+                    "item_amount": {
+                        "$multiply": ["$base_price", "$arm_factor"]
+                    }
+                }
+            },
+            {
+                "$group": {
+                    "_id": None,
+                    "valid_total_count": {"$sum": 1},
+                    "data_total_amount": {"$sum": "$item_amount"},
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "valid_total_count": 1,
+                    "data_total_amount": {"$round": ["$data_total_amount", 2]},
+                }
+            },
+        ]
+
+        result = await Data.aggregate(pipeline).to_list(length=1)
+        row = result[0] if result else {}
+        valid_total_count = int(row.get("valid_total_count", 0) or 0)
+        traffic_fee_value = round(valid_total_count * 0.1, 2)
+        data_total_amount = round(float(row.get("data_total_amount", 0) or 0), 2)
+        estimated_total_amount = round(data_total_amount + traffic_fee_value, 2)
+        return {
+            "valid_total_count": valid_total_count,
+            "estimated_total_amount": estimated_total_amount,
+        }
+
+    @staticmethod
     async def _build_preview_payload(
         tenant_id: PydanticObjectId,
         request: OfflineDeliveryCreateRequest,
@@ -345,6 +550,7 @@ class OfflineDeliveryService:
         task_results: list[OfflineDeliveryPreviewTaskResult] = []
         task_plans: list[OfflineDeliveryTaskPlan] = []
         selected_session_paths_by_task: dict[str, list[str]] = {}
+        selected_session_paths_by_task_id: dict[PydanticObjectId, list[str]] = {}
         final_session_paths: list[str] = []
         planned_total_count = 0
         filtered_count = 0
@@ -415,19 +621,26 @@ class OfflineDeliveryService:
                 )
             )
             selected_session_paths_by_task[out_task_id] = selected_paths
+            selected_session_paths_by_task_id[task.id] = selected_paths
             final_session_paths.extend(selected_paths)
             planned_total_count += item.planned_count
             filtered_count += per_task_filtered
             valid_total_count += len(selected_paths)
 
+        pricing_stats = await OfflineDeliveryService._build_pricing_stats(
+            tenant_id=tenant_id,
+            selected_session_paths_by_task_id=selected_session_paths_by_task_id,
+        )
+
         preview = OfflineDeliveryPreviewRead(
             company=request.company,
             mobile=request.mobile,
             email=request.email,
+            estimated_total_amount=float(pricing_stats["estimated_total_amount"]),
             history_order_ids=request.history_order_ids,
             planned_total_count=planned_total_count,
             filtered_count=filtered_count,
-            valid_total_count=valid_total_count,
+            valid_total_count=int(pricing_stats["valid_total_count"]),
             selected_history_order_count=len(request.history_order_ids),
             task_results=task_results,
         )
@@ -697,6 +910,7 @@ class OfflineDeliveryService:
             planned_total_count=preview.planned_total_count,
             filtered_count=preview.filtered_count,
             valid_total_count=preview.valid_total_count,
+            estimated_total_amount=preview.estimated_total_amount,
             history_order_ids=request.history_order_ids,
             delivery_status=OfflineDeliveryService.STATUS_PENDING,
             delivery_message="订单已创建，等待后台处理",
@@ -737,7 +951,22 @@ class OfflineDeliveryService:
             delivery_doc.updated_at = finished_at
             await delivery_doc.save()
 
-        return OfflineDeliveryRead.model_validate(delivery_doc)
+        return await OfflineDeliveryService._build_offline_delivery_read(delivery_doc)
+
+    @staticmethod
+    async def _build_offline_delivery_read(
+        doc: OfflineDelivery,
+    ) -> OfflineDeliveryRead:
+        payload = doc.model_dump()
+        payload["id"] = doc.id
+
+        created_by = (doc.created_by or "").strip()
+        if created_by:
+            creator = await User.find_one({"email": created_by})
+            if creator and creator.nickname:
+                payload["created_by"] = creator.nickname
+
+        return OfflineDeliveryRead.model_validate(payload)
 
     @staticmethod
     async def get_by_id(
@@ -748,7 +977,7 @@ class OfflineDeliveryService:
         )
         if not doc:
             raise HTTPException(status_code=404, detail="线下交付订单不存在")
-        return OfflineDeliveryRead.model_validate(doc)
+        return await OfflineDeliveryService._build_offline_delivery_read(doc)
 
     @staticmethod
     async def get_by_order_id(
@@ -759,7 +988,7 @@ class OfflineDeliveryService:
         )
         if not doc:
             raise HTTPException(status_code=404, detail="线下交付订单不存在")
-        return OfflineDeliveryRead.model_validate(doc)
+        return await OfflineDeliveryService._build_offline_delivery_read(doc)
 
     @staticmethod
     async def list_deliveries(
@@ -770,6 +999,7 @@ class OfflineDeliveryService:
         company: Optional[str] = None,
         mobile: Optional[str] = None,
         order_id: Optional[str] = None,
+        email: Optional[str] = None,
         created_by: Optional[str] = None,
     ) -> PaginationModel[OfflineDeliveryRead]:
         filter_dict: dict[str, Any] = {
@@ -788,17 +1018,103 @@ class OfflineDeliveryService:
                 "$regex": order_id.strip(),
                 "$options": "i",
             }
-        if created_by and created_by.strip():
-            filter_dict["created_by"] = created_by.strip()
+        if email and email.strip():
+            filter_dict["email"] = {
+                "$regex": email.strip(),
+                "$options": "i",
+            }
+        created_by_keyword = (created_by or "").strip()
 
-        total = await OfflineDelivery.find(filter_dict).count()
-        docs = (
-            await OfflineDelivery.find(filter_dict)
-            .sort(-OfflineDelivery.created_at)
-            .skip(size * (current - 1))
-            .limit(size)
-            .to_list()
-        )
+        pipeline = [
+            {"$match": filter_dict},
+            {
+                "$lookup": {
+                    "from": User.Settings.name,
+                    "localField": "created_by",
+                    "foreignField": "email",
+                    "as": "creator_docs",
+                }
+            },
+            {
+                "$addFields": {
+                    "id": "$_id",
+                    "creator_nickname": {
+                        "$ifNull": [{"$arrayElemAt": ["$creator_docs.nickname", 0]}, None]
+                    },
+                    "created_by": {
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$creator_docs.nickname", 0]},
+                            "$created_by",
+                        ]
+                    },
+                }
+            },
+            *(
+                [
+                    {
+                        "$match": {
+                            "$or": [
+                                {
+                                    "creator_nickname": {
+                                        "$regex": created_by_keyword,
+                                        "$options": "i",
+                                    }
+                                },
+                                {
+                                    "created_by": {
+                                        "$regex": created_by_keyword,
+                                        "$options": "i",
+                                    }
+                                },
+                            ]
+                        }
+                    }
+                ]
+                if created_by_keyword
+                else []
+            ),
+            {
+                "$project": {
+                    "_id": 0,
+                    "id": 1,
+                    "order_id": 1,
+                    "tenant_id": 1,
+                    "company": 1,
+                    "mobile": 1,
+                    "email": 1,
+                    "task_plans": 1,
+                    "planned_total_count": 1,
+                    "filtered_count": 1,
+                    "valid_total_count": 1,
+                    "estimated_total_amount": 1,
+                    "history_order_ids": 1,
+                    "delivery_status": 1,
+                    "delivery_message": 1,
+                    "delivery_result": 1,
+                    "task_started_at": 1,
+                    "task_finished_at": 1,
+                    "status": 1,
+                    "created_by": 1,
+                    "created_at": 1,
+                    "updated_at": 1,
+                }
+            },
+            {
+                "$facet": {
+                    "paginated_results": [
+                        {"$sort": {"created_at": -1}},
+                        {"$skip": size * (current - 1)},
+                        {"$limit": size},
+                    ],
+                    "total_count": [{"$count": "count"}],
+                }
+            },
+        ]
+        aggregation_result = await OfflineDelivery.aggregate(pipeline).to_list(length=1)
+        result = aggregation_result[0] if aggregation_result else {}
+        docs = result.get("paginated_results", [])
+        total_count_list = result.get("total_count", [])
+        total = total_count_list[0]["count"] if total_count_list else 0
         items = [OfflineDeliveryRead.model_validate(doc) for doc in docs]
         return PaginationModel(total=total, current=current, size=size, items=items)
 

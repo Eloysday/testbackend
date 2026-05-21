@@ -27,6 +27,7 @@ class OfflineDelivery(Document):
     planned_total_count: int = Field(default=0, description="本次计划交付总量")
     filtered_count: int = Field(default=0, description="去重过滤数量")
     valid_total_count: int = Field(default=0, description="最终有效交付数量")
+    estimated_total_amount: float = Field(default=0, description="预计总金额")
     history_order_ids: list[str] = Field(
         default_factory=list, description="参与去重的历史订单编号"
     )
