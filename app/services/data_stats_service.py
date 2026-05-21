@@ -27,6 +27,15 @@ EMPTY_STATS: Dict[str, int] = {
 
 class DataStatsService:
     @staticmethod
+    def get_collection_completed_count(
+        stats: Dict[str, int], instant_evaluation_enabled: bool | None = True
+    ) -> int:
+        """采集侧完成数：开启即时评估按即时通过数，关闭时按已采集数。"""
+        if instant_evaluation_enabled is False:
+            return int(stats.get("current_data_count", 0) or 0)
+        return int(stats.get("current_pass_data_count", 0) or 0)
+
+    @staticmethod
     async def aggregate_task_stats(
         tenant_id: PydanticObjectId,
         task_ids: Iterable[PydanticObjectId],

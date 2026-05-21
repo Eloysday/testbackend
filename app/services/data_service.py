@@ -1502,8 +1502,6 @@ class DataService:
     @staticmethod
     async def create_data(data: DataCreate, email: str) -> DataRead:
         d = data.model_dump(exclude_none=True)
-        if "baseline0" not in d:
-            d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
         upload_config = await DataService._resolve_default_upload_config(
             d.get("tenant_id")
@@ -1527,15 +1525,22 @@ class DataService:
                 "task_type",
                 "task_usage_type",
                 "data_source",
+                "instant_evaluation_enabled",
             ],
         )
+        instant_evaluation_enabled = True
         if t:
+            instant_evaluation_enabled = (
+                t.get("instant_evaluation_enabled", True) is not False
+            )
             d["project_id"] = t.get("project_id")
             d["out_task_id"] = t.get("out_task_id")
             d["scene_type"] = t.get("scene_type")
             d["task_type"] = t.get("task_type")
             d["task_usage_type"] = t.get("task_usage_type") or "PROD"
             d["data_source"] = t.get("data_source") or "data_factory"
+        if instant_evaluation_enabled and "baseline0" not in d:
+            d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d = await DataService._fill_computer_sn_from_workstation(d)
         if "tos_bucket" not in d:
             bucket = DataService._get_upload_bucket_from_config(upload_config)
@@ -2007,6 +2012,21 @@ class DataService:
         }
 
     @staticmethod
+    def _build_offline_dispatch_instant_enabled_task_stages() -> list[Dict[str, Any]]:
+        return [
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "_dispatch_task",
+                }
+            },
+            {"$unwind": "$_dispatch_task"},
+            {"$match": {"_dispatch_task.instant_evaluation_enabled": {"$ne": False}}},
+        ]
+
+    @staticmethod
     async def pull_evaluate_dispatch_data(
         machine_id: str, limit: int = OFFLINE_EVALUATE_DISPATCH_MAX_LIMIT
     ) -> Dict[str, Any]:
@@ -2039,6 +2059,7 @@ class DataService:
             earliest_task_docs = await Data.aggregate(
                 [
                     {"$match": available_query},
+                    *DataService._build_offline_dispatch_instant_enabled_task_stages(),
                     {
                         "$addFields": {
                             "sort_time": {"$ifNull": ["$collect_at", "$created_at"]}
@@ -2081,6 +2102,7 @@ class DataService:
                                 "task_id": selected_task_id,
                             }
                         },
+                        *DataService._build_offline_dispatch_instant_enabled_task_stages(),
                         {
                             "$addFields": {
                                 "sort_time": {"$ifNull": ["$collect_at", "$created_at"]}

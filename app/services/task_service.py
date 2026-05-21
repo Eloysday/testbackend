@@ -289,7 +289,7 @@ class TaskService:
         dispatch_status: Optional[str],
         data_count: int,
         current_data_count: int,
-        current_evaluate_pass_data_count: int,
+        completed_count: int,
         scheduled_target_count: int,
         earliest_subtask_start_date: Optional[date],
         is_overdue: bool,
@@ -300,7 +300,7 @@ class TaskService:
         )
         if base_status == "CLOSE":
             return TaskService.TASK_FILTER_STATUS_CLOSED
-        if current_evaluate_pass_data_count >= data_count:
+        if completed_count >= data_count:
             return TaskService.TASK_FILTER_STATUS_COMPLETE
         if is_overdue:
             return TaskService.TASK_FILTER_STATUS_UNCOMPLETE
@@ -554,19 +554,20 @@ class TaskService:
         task_data["unscheduled_count"] = max(
             0, task.data_count - scheduled_target_count
         )
+        completed_count = DataStatsService.get_collection_completed_count(
+            task_stats, task.instant_evaluation_enabled
+        )
         task_data["status"] = TaskService._task_status(
             task.status,
             task.data_count,
-            task_stats["current_pass_data_count"],
+            completed_count,
         )
         task_data["display_status"] = TaskService._calc_display_status(
             base_status=str(task_data["status"]).upper(),
             dispatch_status=task.dispatch_status,
             data_count=task.data_count,
             current_data_count=task_stats["current_data_count"],
-            current_evaluate_pass_data_count=task_stats[
-                "current_evaluate_pass_data_count"
-            ],
+            completed_count=completed_count,
             scheduled_target_count=scheduled_target_count,
             earliest_subtask_start_date=subtask_meta.get("earliest_start_date"),
             is_overdue=bool(task.is_overdue),
@@ -657,10 +658,13 @@ class TaskService:
                 )
             ).get(task.id)
         )
+        completed_count = DataStatsService.get_collection_completed_count(
+            task_stats, task.instant_evaluation_enabled
+        )
         task_status = TaskService._task_status(
             task.status,
             task.data_count,
-            task_stats["current_pass_data_count"],
+            completed_count,
         )
         subtask_tag_ids: List[PydanticObjectId] = []
         for st in sub_tasks:
@@ -672,7 +676,10 @@ class TaskService:
                     if st.get("status") != "NORMAL"
                     else (
                         "UNCOMPLETE"
-                        if (st.get("current_pass_data_count", 0) or 0)
+                        if DataStatsService.get_collection_completed_count(
+                            st,
+                            task.instant_evaluation_enabled,
+                        )
                         < (st.get("data_count", 0) or 0)
                         else "COMPLETE"
                     )
@@ -715,9 +722,7 @@ class TaskService:
             dispatch_status=task.dispatch_status,
             data_count=task.data_count,
             current_data_count=task_stats["current_data_count"],
-            current_evaluate_pass_data_count=task_stats[
-                "current_evaluate_pass_data_count"
-            ],
+            completed_count=completed_count,
             scheduled_target_count=scheduled_target_count,
             earliest_subtask_start_date=subtask_meta.get("earliest_start_date"),
             is_overdue=bool(task.is_overdue),
@@ -792,7 +797,12 @@ class TaskService:
             )
             for task in tenant_tasks:
                 stats = DataStatsService.with_defaults(tenant_stats.get(task.id))
-                if stats["current_evaluate_pass_data_count"] >= task.data_count:
+                if (
+                    DataStatsService.get_collection_completed_count(
+                        stats, task.instant_evaluation_enabled
+                    )
+                    >= task.data_count
+                ):
                     continue
                 await task.set({"is_overdue": True, "overdue_at": now})
                 marked += 1
@@ -1050,19 +1060,23 @@ class TaskService:
             subtask_meta = subtask_meta_map.get(doc["id"], {})
             scheduled_count = subtask_meta.get("scheduled_count", 0) or 0
             earliest_subtask_start_date = subtask_meta.get("earliest_start_date")
+            completed_count = DataStatsService.get_collection_completed_count(
+                doc,
+                doc.get("instant_evaluation_enabled", True),
+            )
             doc["scheduled_target_count"] = scheduled_count
             doc["unscheduled_count"] = max(0, doc["data_count"] - scheduled_count)
             doc["status"] = TaskService._task_status(
-                doc["status"], doc["data_count"], doc["current_pass_data_count"]
+                doc["status"],
+                doc["data_count"],
+                completed_count,
             )
             doc["display_status"] = TaskService._calc_display_status(
                 base_status=str(doc.get("status") or "").upper(),
                 dispatch_status=doc.get("dispatch_status"),
                 data_count=doc.get("data_count", 0) or 0,
                 current_data_count=doc.get("current_data_count", 0) or 0,
-                current_evaluate_pass_data_count=(
-                    doc.get("current_evaluate_pass_data_count", 0) or 0
-                ),
+                completed_count=completed_count,
                 scheduled_target_count=scheduled_count,
                 earliest_subtask_start_date=earliest_subtask_start_date,
                 is_overdue=bool(doc.get("is_overdue")),
@@ -1072,15 +1086,9 @@ class TaskService:
                 doc.get("video_id"),
                 public_base_url=public_base_url,
             )
-            if (
-                complete is True
-                and doc.get("current_evaluate_pass_data_count", 0) < doc["data_count"]
-            ):
+            if complete is True and completed_count < doc["data_count"]:
                 continue
-            if (
-                complete is False
-                and doc.get("current_evaluate_pass_data_count", 0) >= doc["data_count"]
-            ):
+            if complete is False and completed_count >= doc["data_count"]:
                 continue
             if not TaskService._matches_range(
                 doc.get("data_count"), data_count_min, data_count_max
@@ -1229,7 +1237,12 @@ class TaskService:
             stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
             doc.update(stats)
             doc["status"] = TaskService._task_status(
-                doc["status"], doc["data_count"], doc["current_pass_data_count"]
+                doc["status"],
+                doc["data_count"],
+                DataStatsService.get_collection_completed_count(
+                    doc,
+                    doc.get("instant_evaluation_enabled", True),
+                ),
             )
 
         total = len(docs)
