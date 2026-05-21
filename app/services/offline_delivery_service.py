@@ -9,6 +9,7 @@ from beanie import PydanticObjectId
 from fastapi import BackgroundTasks, HTTPException, status
 from pymongo import ReturnDocument
 
+from app.models.data import Data
 from app.models.delivery import (
     DeliveryFailedZipResult,
     DeliveryResult,
@@ -273,6 +274,7 @@ class OfflineDeliveryService:
                     "mobile": 1,
                     "task_names": 1,
                     "valid_total_count": 1,
+                    "estimated_total_amount": 1,
                     "delivery_status": 1,
                     "created_by": 1,
                     "created_at": 1,
@@ -370,6 +372,148 @@ class OfflineDeliveryService:
         return selected_paths, filtered_count
 
     @staticmethod
+    async def _build_pricing_stats(
+        tenant_id: PydanticObjectId,
+        selected_session_paths_by_task_id: dict[PydanticObjectId, list[str]],
+    ) -> dict[str, float | int]:
+        if not selected_session_paths_by_task_id:
+            return {
+                "valid_total_count": 0,
+                "estimated_total_amount": 0.0,
+            }
+
+        task_conditions = []
+        for task_id, paths in selected_session_paths_by_task_id.items():
+            normalized_paths = list(dict.fromkeys(paths))
+            if not normalized_paths:
+                continue
+            task_conditions.append(
+                {
+                    "$and": [
+                        {"task_id": task_id},
+                        {"session_path": {"$in": normalized_paths}},
+                    ]
+                }
+            )
+
+        if not task_conditions:
+            return {
+                "valid_total_count": 0,
+                "estimated_total_amount": 0.0,
+            }
+
+        pipeline = [
+            {
+                "$match": {
+                    "tenant_id": tenant_id,
+                    "status": "NORMAL",
+                    "$or": task_conditions,
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "task_docs",
+                }
+            },
+            {
+                "$addFields": {
+                    "duration_value": {"$ifNull": ["$duration", 0]},
+                    "arm_count_value": {
+                        "$ifNull": [{"$arrayElemAt": ["$task_docs.arm_count", 0]}, 1]
+                    },
+                }
+            },
+            {
+                "$addFields": {
+                    "base_price": {
+                        "$switch": {
+                            "branches": [
+                                {
+                                    "case": {"$lte": ["$duration_value", 10]},
+                                    "then": 0.66,
+                                },
+                                {
+                                    "case": {"$lte": ["$duration_value", 30]},
+                                    "then": 0.78,
+                                },
+                                {
+                                    "case": {"$lte": ["$duration_value", 50]},
+                                    "then": 0.99,
+                                },
+                            ],
+                            "default": {
+                                "$add": [
+                                    0.99,
+                                    {
+                                        "$multiply": [
+                                            {
+                                                "$ceil": {
+                                                    "$divide": [
+                                                        {
+                                                            "$max": [
+                                                                0,
+                                                                {
+                                                                    "$subtract": [
+                                                                        "$duration_value",
+                                                                        50,
+                                                                    ]
+                                                                },
+                                                            ]
+                                                        },
+                                                        20,
+                                                    ]
+                                                }
+                                            },
+                                            0.21,
+                                        ]
+                                    },
+                                ]
+                            },
+                        }
+                    },
+                    "arm_factor": {
+                        "$cond": [{"$eq": ["$arm_count_value", 2]}, 1.8, 1]
+                    },
+                }
+            },
+            {
+                "$addFields": {
+                    "item_amount": {
+                        "$multiply": ["$base_price", "$arm_factor"]
+                    }
+                }
+            },
+            {
+                "$group": {
+                    "_id": None,
+                    "valid_total_count": {"$sum": 1},
+                    "data_total_amount": {"$sum": "$item_amount"},
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "valid_total_count": 1,
+                    "data_total_amount": {"$round": ["$data_total_amount", 2]},
+                }
+            },
+        ]
+
+        result = await Data.aggregate(pipeline).to_list(length=1)
+        row = result[0] if result else {}
+        valid_total_count = int(row.get("valid_total_count", 0) or 0)
+        traffic_fee_value = round(valid_total_count * 0.1, 2)
+        data_total_amount = round(float(row.get("data_total_amount", 0) or 0), 2)
+        estimated_total_amount = round(data_total_amount + traffic_fee_value, 2)
+        return {
+            "valid_total_count": valid_total_count,
+            "estimated_total_amount": estimated_total_amount,
+        }
+
+    @staticmethod
     async def _build_preview_payload(
         tenant_id: PydanticObjectId,
         request: OfflineDeliveryCreateRequest,
@@ -406,6 +550,7 @@ class OfflineDeliveryService:
         task_results: list[OfflineDeliveryPreviewTaskResult] = []
         task_plans: list[OfflineDeliveryTaskPlan] = []
         selected_session_paths_by_task: dict[str, list[str]] = {}
+        selected_session_paths_by_task_id: dict[PydanticObjectId, list[str]] = {}
         final_session_paths: list[str] = []
         planned_total_count = 0
         filtered_count = 0
@@ -476,19 +621,26 @@ class OfflineDeliveryService:
                 )
             )
             selected_session_paths_by_task[out_task_id] = selected_paths
+            selected_session_paths_by_task_id[task.id] = selected_paths
             final_session_paths.extend(selected_paths)
             planned_total_count += item.planned_count
             filtered_count += per_task_filtered
             valid_total_count += len(selected_paths)
 
+        pricing_stats = await OfflineDeliveryService._build_pricing_stats(
+            tenant_id=tenant_id,
+            selected_session_paths_by_task_id=selected_session_paths_by_task_id,
+        )
+
         preview = OfflineDeliveryPreviewRead(
             company=request.company,
             mobile=request.mobile,
             email=request.email,
+            estimated_total_amount=float(pricing_stats["estimated_total_amount"]),
             history_order_ids=request.history_order_ids,
             planned_total_count=planned_total_count,
             filtered_count=filtered_count,
-            valid_total_count=valid_total_count,
+            valid_total_count=int(pricing_stats["valid_total_count"]),
             selected_history_order_count=len(request.history_order_ids),
             task_results=task_results,
         )
@@ -758,6 +910,7 @@ class OfflineDeliveryService:
             planned_total_count=preview.planned_total_count,
             filtered_count=preview.filtered_count,
             valid_total_count=preview.valid_total_count,
+            estimated_total_amount=preview.estimated_total_amount,
             history_order_ids=request.history_order_ids,
             delivery_status=OfflineDeliveryService.STATUS_PENDING,
             delivery_message="订单已创建，等待后台处理",
@@ -933,6 +1086,7 @@ class OfflineDeliveryService:
                     "planned_total_count": 1,
                     "filtered_count": 1,
                     "valid_total_count": 1,
+                    "estimated_total_amount": 1,
                     "history_order_ids": 1,
                     "delivery_status": 1,
                     "delivery_message": 1,

@@ -74,6 +74,7 @@ class OfflineDeliveryHistoryItem(BaseModel):
     mobile: str = Field(..., description="联系电话")
     task_names: list[str] = Field(default_factory=list, description="包含任务名称")
     valid_total_count: int = Field(..., description="有效交付数量")
+    estimated_total_amount: float = Field(0, description="预计总金额")
     delivery_status: str = Field(..., description="交付处理状态")
     created_by: Optional[str] = Field(None, description="创建人")
     created_at: datetime = Field(..., description="创建时间")
@@ -97,6 +98,7 @@ class OfflineDeliveryPreviewRead(BaseModel):
     company: str = Field(..., description="客户公司名称")
     mobile: str = Field(..., description="客户手机号")
     email: Optional[EmailStr] = Field(None, description="客户邮箱")
+    estimated_total_amount: float = Field(0, description="预计总金额")
     history_order_ids: list[str] = Field(
         default_factory=list, description="历史订单编号"
     )
@@ -126,6 +128,7 @@ class OfflineDeliveryRead(BaseModel):
     planned_total_count: int = Field(..., description="本次计划交付总量")
     filtered_count: int = Field(..., description="去重过滤数量")
     valid_total_count: int = Field(..., description="最终有效交付数量")
+    estimated_total_amount: float = Field(0, description="预计总金额")
     history_order_ids: list[str] = Field(
         default_factory=list, description="历史订单编号"
     )
