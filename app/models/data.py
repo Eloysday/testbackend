@@ -252,7 +252,7 @@ class Data(Document):
                     ("offline_dispatch_lease_expire_at", 1),
                     ("created_at", 1),
                 ],
-                name="is_lumos_1_upload_tos_1_offline_dispatch_status_1_offline_dispatch_retry_count_1_offline_dispatch_lease_expire_at_1_created_at_1",
+                name="idx_lumos_offline_dispatch",
             ),
             [
                 ("upload_tos", 1),

@@ -1,5 +1,8 @@
 FROM docker.1ms.run/library/python:3.10
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 RUN echo 'deb https://mirrors.aliyun.com/debian trixie main' > /etc/apt/sources.list && \
     echo 'deb https://mirrors.aliyun.com/debian trixie-updates main' >> /etc/apt/sources.list && \
     rm -f /etc/apt/sources.list.d/* && \

@@ -1415,7 +1415,7 @@ class DataService:
         - multi_session_YYYYMMDD_HHMMSS
         - multi_sessions_YYYYMMDD_HHMMSS
         其次退化为:
-        - all_raw_data/YYYYMMDD -> 当天 00:00:00（北京时间）转 UTC
+        - <源桶前缀>/YYYYMMDD -> 当天 00:00:00（北京时间）转 UTC
         """
         if not session_path:
             return None, ""
@@ -1435,7 +1435,7 @@ class DataService:
             except Exception:
                 pass
 
-        date_match = re.search(r"all_raw_data/(\d{8})", session_path, re.IGNORECASE)
+        date_match = re.search(r"(?:^|/)(\d{8})(?:$|/)", session_path)
         if date_match:
             raw_value = date_match.group(0)
             try:
@@ -1448,27 +1448,49 @@ class DataService:
         return None, ""
 
     @staticmethod
-    def _normalize_session_path(session_path: str) -> str:
-        if session_path.startswith("all_raw_data"):
-            return session_path
+    def _normalize_session_path(
+        session_path: str, source_bucket_prefix: Optional[str]
+    ) -> str:
+        normalized_path = (session_path or "").strip().lstrip("/")
+        normalized_prefix = (source_bucket_prefix or "").strip().strip("/")
+        if not normalized_prefix:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="当前组织默认上传配置缺少源桶前缀",
+            )
 
-        pattern = r"multi_session_(\d{8})"
+        if normalized_path == normalized_prefix or normalized_path.startswith(
+            normalized_prefix + "/"
+        ):
+            return normalized_path
+
+        pattern = r"multi_sessions?_(\d{8})"
         match = re.search(pattern, session_path)
         if match:
             datestr = match.group(1)
-            return "all_raw_data/" + datestr + "/" + session_path
+            return f"{normalized_prefix}/{datestr}/{normalized_path}"
 
         logger.error("Date not found in the expected format.")
-        return session_path
+        return normalized_path
 
     @staticmethod
-    async def _resolve_tos_bucket(tenant_id: Optional[PydanticObjectId]) -> str:
+    async def _resolve_default_upload_config(tenant_id: Optional[PydanticObjectId]):
         if not tenant_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="tenant_id 不能为空，无法确定上传桶",
+                detail="tenant_id 不能为空，无法确定上传配置",
             )
-        config = await TOSConfigService.resolve_secret_config(tenant_id)
+        return await TOSConfigService.resolve_secret_config(tenant_id)
+
+    @staticmethod
+    def _get_upload_prefix_from_config(config) -> Optional[str]:
+        if config.storage_type == TOSConfigService.STORAGE_TYPE_OSS:
+            return getattr(config, "oss_src_bucket_prefix", None)
+        return getattr(config, "tos_src_bucket_prefix", None)
+
+    @staticmethod
+    async def _resolve_tos_bucket(tenant_id: Optional[PydanticObjectId]) -> str:
+        config = await DataService._resolve_default_upload_config(tenant_id)
         bucket = DataService._get_upload_bucket_from_config(config)
         if bucket:
             return bucket
@@ -1483,7 +1505,13 @@ class DataService:
         if "baseline0" not in d:
             d["baseline0"] = DataService.check_evaluate_status(d["arms"])
         d["user"] = email
-        session_path = DataService._normalize_session_path(d["session_path"])
+        upload_config = await DataService._resolve_default_upload_config(
+            d.get("tenant_id")
+        )
+        session_path = DataService._normalize_session_path(
+            d["session_path"],
+            DataService._get_upload_prefix_from_config(upload_config),
+        )
         d["session_path"] = session_path
         if "collect_at" not in d:
             dt_utc, _ = DataService._parse_datetime_from_path(session_path)
@@ -1510,7 +1538,13 @@ class DataService:
             d["data_source"] = t.get("data_source") or "data_factory"
         d = await DataService._fill_computer_sn_from_workstation(d)
         if "tos_bucket" not in d:
-            d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
+            bucket = DataService._get_upload_bucket_from_config(upload_config)
+            if not bucket:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="当前组织默认上传配置缺少源桶",
+                )
+            d["tos_bucket"] = bucket
         existing = await Data.find_one(
             Data.tenant_id == d["tenant_id"], Data.session_path == session_path
         )
@@ -1547,7 +1581,13 @@ class DataService:
     @staticmethod
     async def insert_data(data: DataCreate) -> DataRead:
         d = data.model_dump(exclude_none=True)
-        session_path = DataService._normalize_session_path(d.pop("session_path"))
+        upload_config = await DataService._resolve_default_upload_config(
+            d.get("tenant_id")
+        )
+        session_path = DataService._normalize_session_path(
+            d.pop("session_path"),
+            DataService._get_upload_prefix_from_config(upload_config),
+        )
         # 补齐 task_id / out_task_id / project_id / scene_type / task_type / task_usage_type
         task = None
         if "task_id" not in d and d.get("out_task_id") and d.get("tenant_id"):
@@ -1599,7 +1639,13 @@ class DataService:
             if dt_utc:
                 d["collect_at"] = dt_utc
         if "tos_bucket" not in d:
-            d["tos_bucket"] = await DataService._resolve_tos_bucket(d.get("tenant_id"))
+            bucket = DataService._get_upload_bucket_from_config(upload_config)
+            if not bucket:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="当前组织默认上传配置缺少源桶",
+                )
+            d["tos_bucket"] = bucket
         existing = await Data.find_one(
             Data.tenant_id == d["tenant_id"], Data.session_path == session_path
         )
