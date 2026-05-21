@@ -374,29 +374,20 @@ class OfflineDeliveryService:
     @staticmethod
     async def _build_pricing_stats(
         tenant_id: PydanticObjectId,
-        selected_session_paths_by_task_id: dict[PydanticObjectId, list[str]],
+        selected_session_paths_by_task: dict[str, list[str]],
     ) -> dict[str, float | int]:
-        if not selected_session_paths_by_task_id:
+        if not selected_session_paths_by_task:
             return {
                 "valid_total_count": 0,
                 "estimated_total_amount": 0.0,
             }
 
-        task_conditions = []
-        for task_id, paths in selected_session_paths_by_task_id.items():
-            normalized_paths = list(dict.fromkeys(paths))
-            if not normalized_paths:
-                continue
-            task_conditions.append(
-                {
-                    "$and": [
-                        {"task_id": task_id},
-                        {"session_path": {"$in": normalized_paths}},
-                    ]
-                }
-            )
+        selected_session_paths: list[str] = []
+        for paths in selected_session_paths_by_task.values():
+            selected_session_paths.extend(paths)
+        normalized_session_paths = list(dict.fromkeys(selected_session_paths))
 
-        if not task_conditions:
+        if not normalized_session_paths:
             return {
                 "valid_total_count": 0,
                 "estimated_total_amount": 0.0,
@@ -407,7 +398,7 @@ class OfflineDeliveryService:
                 "$match": {
                     "tenant_id": tenant_id,
                     "status": "NORMAL",
-                    "$or": task_conditions,
+                    "session_path": {"$in": normalized_session_paths},
                 }
             },
             {
@@ -550,7 +541,6 @@ class OfflineDeliveryService:
         task_results: list[OfflineDeliveryPreviewTaskResult] = []
         task_plans: list[OfflineDeliveryTaskPlan] = []
         selected_session_paths_by_task: dict[str, list[str]] = {}
-        selected_session_paths_by_task_id: dict[PydanticObjectId, list[str]] = {}
         final_session_paths: list[str] = []
         planned_total_count = 0
         filtered_count = 0
@@ -621,7 +611,6 @@ class OfflineDeliveryService:
                 )
             )
             selected_session_paths_by_task[out_task_id] = selected_paths
-            selected_session_paths_by_task_id[task.id] = selected_paths
             final_session_paths.extend(selected_paths)
             planned_total_count += item.planned_count
             filtered_count += per_task_filtered
@@ -629,7 +618,7 @@ class OfflineDeliveryService:
 
         pricing_stats = await OfflineDeliveryService._build_pricing_stats(
             tenant_id=tenant_id,
-            selected_session_paths_by_task_id=selected_session_paths_by_task_id,
+            selected_session_paths_by_task=selected_session_paths_by_task,
         )
 
         preview = OfflineDeliveryPreviewRead(
