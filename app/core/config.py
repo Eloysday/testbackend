@@ -1,4 +1,12 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import model_validator
+
+
+INSECURE_SECRET_VALUES = {
+    "",
+    "CHANGE_ME",
+    "CHANGE_ME_RANDOM_STRING",
+}
 
 
 class Settings(BaseSettings):
@@ -29,6 +37,22 @@ class Settings(BaseSettings):
     volc_sts_duration_seconds: int = 3600
     volc_sts_http_timeout_seconds: int = 10
     volc_sts_session_name_prefix: str = "fastumi"
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self):
+        if self.debug:
+            return self
+
+        insecure_fields = []
+        if (self.jwt_secret or "").strip() in INSECURE_SECRET_VALUES:
+            insecure_fields.append("JWT_SECRET")
+        if (self.tos_config_master_key or "").strip() in INSECURE_SECRET_VALUES:
+            insecure_fields.append("TOS_CONFIG_MASTER_KEY")
+
+        if insecure_fields:
+            names = ", ".join(insecure_fields)
+            raise ValueError(f"生产环境配置不安全，请设置有效的密钥环境变量: {names}")
+        return self
 
 
 settings = Settings()
