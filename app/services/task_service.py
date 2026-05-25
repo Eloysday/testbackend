@@ -884,6 +884,9 @@ class TaskService:
         tenant_id: Optional[PydanticObjectId] = None,
         size: int = 20,
         current: int = 1,
+        kw: str = "",
+        device_types: Optional[List[str]] = None,
+        arm_count: Optional[int] = None,
         out_task_ids: Optional[List[str]] = None,
         current_evaluate_pass_data_count_min: Optional[int] = None,
     ) -> PaginationModel[TaskUnlistedPageItem]:
@@ -896,6 +899,17 @@ class TaskService:
             match_conditions["tenant_id"] = tenant_id
         if excluded_out_task_ids:
             match_conditions["out_task_id"]["$nin"] = excluded_out_task_ids
+        if kw.strip():
+            keyword = build_keyword_regex(kw)
+            match_conditions["$or"] = [
+                {"name": {"$regex": keyword, "$options": "i"}},
+                {"en_name": {"$regex": keyword, "$options": "i"}},
+                {"out_task_id": {"$regex": keyword, "$options": "i"}},
+            ]
+        if device_types:
+            match_conditions["device_type"] = {"$in": device_types}
+        if arm_count is not None:
+            match_conditions["arm_count"] = arm_count
 
         projection_stage = {
             "$project": {
