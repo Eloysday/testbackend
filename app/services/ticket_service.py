@@ -41,6 +41,7 @@ from app.schemas.ticket_schema import (
     TERMINAL_STATUSES,
 )
 from app.core.websocket_manager import ticket_websocket_manager
+from app.core.permissions import get_user_permissions
 from app.models.user import User
 from app.models.role import Role
 from app.models.team import Team
@@ -686,14 +687,7 @@ class TicketService:
     async def get_user_permissions(user: User) -> set[str]:
         if user.is_superuser:
             return {"superuser"}
-        role_codes = list(user.roles or [])
-        if not role_codes:
-            return set()
-        roles = await Role.find({"code": {"$in": role_codes}}).to_list()
-        permissions: set[str] = set()
-        for role in roles:
-            permissions.update(role.permissions)
-        return permissions
+        return await get_user_permissions(user)
 
     @staticmethod
     async def has_permission(user: User, perm: str) -> bool:
