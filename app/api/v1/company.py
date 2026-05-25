@@ -39,10 +39,10 @@ async def create_company(
             created_by=getattr(user, "email", None),
         )
         return ResponseModel.ok(company)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -63,8 +63,8 @@ async def list_companys(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -101,8 +101,8 @@ async def filter_companys(
             for company in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -122,10 +122,10 @@ async def get_company(
     try:
         company = await CompanyService.get_company(company_id)
         return ResponseModel.ok(company)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -149,10 +149,10 @@ async def update_company(
     try:
         company = await CompanyService.update_company(company_id, data)
         return ResponseModel.ok(company)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -173,6 +173,6 @@ async def delete_company(
         r = await CompanyService.delete_company(company_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("company not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="company not found")
+    except Exception:
+        raise

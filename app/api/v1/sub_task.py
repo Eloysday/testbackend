@@ -31,7 +31,6 @@ import io
 from app.api.v1.auth import current_active_user
 from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
 from app.core.logging_config import logger
-import traceback
 from app.services.tag_service import TagService
 from app.models.sub_task import SubTask
 from app.models.task import Task
@@ -75,10 +74,10 @@ async def create_subtask(
             created_by=getattr(user, "email", None),
         )
         return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -139,8 +138,8 @@ async def list_sub_tasks(
             user_filter=user_filter,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -221,8 +220,8 @@ async def filter_subtask(
             for subtask in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -275,8 +274,8 @@ async def export_data(
                 "Access-Control-Expose-Headers": "Content-Disposition",
             },
         )
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -297,9 +296,8 @@ async def list_today_tasks(
             tenant_id, workstation, user.email, task_type, include_tag_detail
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        logger.error(traceback.format_exc())
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -322,9 +320,8 @@ async def list_today_tasks_by_user(
             include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        logger.error(traceback.format_exc())
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -370,9 +367,8 @@ async def list_history_tasks_by_user(
             include_tag_detail=include_tag_detail,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        logger.error(traceback.format_exc())
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -396,10 +392,10 @@ async def update_task(
     try:
         task = await SubTaskService.update_subtask(subtask_id, data)
         return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -426,10 +422,10 @@ async def accept_sub_task(
         )
         logger.info(f"{user.email} 接收排期 {subtask_id}")
         return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -450,9 +446,9 @@ async def delete_task(
         r = await SubTaskService.delete_subtask(subtask_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("subtask not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="subtask not found")
+    except Exception:
+        raise
 
 
 @router.put(
@@ -474,9 +470,9 @@ async def close_subtask(
         r = await SubTaskService.close_subtask(subtask_id, data.close_reason)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("subtask not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="subtask not found")
+    except Exception:
+        raise
 
 
 @router.put(
@@ -497,9 +493,9 @@ async def reopen_subtask(
         r = await SubTaskService.reopen_subtask(subtask_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("subtask not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="subtask not found")
+    except Exception:
+        raise
 
 
 @router.post(
@@ -517,11 +513,12 @@ async def batch_delete_tasks(
         if success:
             return ResponseModel.ok()
         else:
-            return ResponseModel.err(
-                f"No subtasks were found or updated for the provided IDs: {ids}"
+            raise HTTPException(
+                status_code=404,
+                detail=f"No subtasks were found or updated for the provided IDs: {ids}",
             )
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -563,6 +560,5 @@ async def import_sub_tasks(
             )
         else:
             return ResponseModel.ok("所有排期均导入成功！")
-    except Exception as e:
-        logger.error(e)
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

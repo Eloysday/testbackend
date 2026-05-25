@@ -48,10 +48,10 @@ async def create_team(
             created_by=getattr(user, "email", None),
         )
         return ResponseModel.ok(team)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -82,8 +82,8 @@ async def list_teams(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -127,8 +127,8 @@ async def filter_teams(
             for team in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -148,8 +148,8 @@ async def search_candidate_members(
             tenant_id=tenant_id, kw=kw, size=size
         )
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -170,12 +170,12 @@ async def get_team(
             and not has_global_data_scope(user)
             and team.team_leader_email != user.email
         ):
-            return ResponseModel.err("无权查看该小组")
+            raise HTTPException(status_code=403, detail="无权查看该小组")
         return ResponseModel.ok(team)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -193,10 +193,10 @@ async def update_team(
     try:
         team = await TeamService.update_team(team_id, data, tenant_id)
         return ResponseModel.ok(team)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -213,10 +213,10 @@ async def delete_team(
     try:
         await TeamService.delete_team(team_id, tenant_id)
         return ResponseModel.ok()
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -234,7 +234,7 @@ async def set_leader(
     try:
         team = await TeamService.set_leader(team_id, data.team_leader_email, tenant_id)
         return ResponseModel.ok(team)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise

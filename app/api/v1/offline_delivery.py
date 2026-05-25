@@ -45,8 +45,8 @@ async def list_available_tasks(
             scene_name=scene_name,
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -79,8 +79,8 @@ async def list_history_orders(
             default_mobile=default_mobile,
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -99,10 +99,10 @@ async def preview_offline_delivery(
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
         result = await OfflineDeliveryService.preview(request.tenant_id, request)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e), code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -128,10 +128,10 @@ async def create_offline_delivery(
             background_tasks=background_tasks,
         )
         return ResponseModel.ok(result, msg="线下交付任务已创建，后台正在处理")
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e), code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -147,10 +147,10 @@ async def get_offline_delivery(
     try:
         result = await OfflineDeliveryService.get_by_id(delivery_id, tenant_id)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e), code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -166,10 +166,10 @@ async def get_offline_delivery_by_order_id(
     try:
         result = await OfflineDeliveryService.get_by_order_id(order_id, tenant_id)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e), code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -200,8 +200,8 @@ async def list_offline_deliveries(
             created_by=created_by,
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e), code=500)
+    except Exception:
+        raise
 
 
 @router.get(
@@ -226,7 +226,7 @@ async def list_offline_delivery_records(
             out_task_id=out_task_id,
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e), code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise

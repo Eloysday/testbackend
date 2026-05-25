@@ -19,13 +19,14 @@ from app.schemas.task_schema import (
     TaskRead,
     TaskUpdate,
     TaskCloseRequest,
+    TaskUnlistedPageItem,
+    TaskUnlistedPageRequest,
 )
 import asyncio
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.task_service import TaskService
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
-from app.core.logging_config import logger
 from app.core.translate import translate_text
 from fastapi.responses import StreamingResponse
 import pandas as pd
@@ -76,10 +77,10 @@ async def prepare_direct_video_upload(
             size_bytes=data.size_bytes,
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -105,10 +106,10 @@ async def confirm_direct_video_upload(
             object_key=data.object_key,
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -143,10 +144,10 @@ async def dispatch_task(
             current_user_id=user.id,
         )
         return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -170,10 +171,10 @@ async def assign_team_leader(
             assigned_supervisor_emails=data.assigned_supervisor_emails,
         )
         return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -189,9 +190,8 @@ async def check_out_task_id(
 ):
     exist = await TaskService.out_task_id_is_exist(out_task_id, tenant_id)
     if exist:
-        return ResponseModel.err("exist")
-    else:
-        return ResponseModel.ok(True)
+        return ResponseModel.ok(False)
+    return ResponseModel.ok(True)
 
 
 @router.post(
@@ -349,10 +349,41 @@ async def list_tasks(
             deadline_end=deadline_end,
         )
         return ResponseModel.ok(data)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
+
+
+@router.post(
+    "/unlisted",
+    summary="分页查询未上架任务列表",
+    description=(
+        "轻量查询未上架任务列表，out_task_ids 用于排除已上架任务。权限要求：`task:list`"
+    ),
+    response_model=ResponseModel[PaginationModel[TaskUnlistedPageItem]],
+)
+async def list_unlisted_tasks(
+    request: TaskUnlistedPageRequest = Body(default=TaskUnlistedPageRequest()),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("task:list")),
+):
+    try:
+        request.tenant_id = tenant_id or request.tenant_id
+        data = await TaskService.list_unlisted_tasks(
+            tenant_id=request.tenant_id,
+            size=request.size,
+            current=request.current,
+            out_task_ids=request.out_task_ids,
+            current_evaluate_pass_data_count_min=(
+                request.current_evaluate_pass_data_count_min
+            ),
+        )
+        return ResponseModel.ok(data)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -409,8 +440,8 @@ async def filter_task(
             for task in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -430,10 +461,10 @@ async def get_task(
     try:
         task = await TaskService.get_task(task_id)
         return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -457,10 +488,10 @@ async def update_task(
     try:
         task = await TaskService.update_task(task_id, data)
         return ResponseModel.ok(task)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -481,9 +512,9 @@ async def delete_task(
         r = await TaskService.delete_task(task_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("task not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="task not found")
+    except Exception:
+        raise
 
 
 @router.put(
@@ -505,9 +536,9 @@ async def close_task(
         r = await TaskService.close_task(task_id, data.close_reason)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("task not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="task not found")
+    except Exception:
+        raise
 
 
 @router.put(
@@ -528,9 +559,9 @@ async def reopen_task(
         r = await TaskService.reopen_task(task_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("task not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="task not found")
+    except Exception:
+        raise
 
 
 @router.post(
@@ -570,6 +601,5 @@ async def import_tasks(
             )
         else:
             return ResponseModel.ok("所有任务均导入成功！")
-    except Exception as e:
-        logger.error(e)
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

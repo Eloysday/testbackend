@@ -46,8 +46,8 @@ async def overview(
             end_date=end_date,
         )
         return ResponseModel.ok(data, generated_at=generated_at)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -86,8 +86,8 @@ async def daily_total(
             )
             generated_at = None
         return ResponseModel.ok(data, generated_at=generated_at)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -118,8 +118,8 @@ async def progress_by_date(
             end_date=end_date,
         )
         return ResponseModel.ok(data, generated_at=generated_at)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -141,8 +141,8 @@ async def today_avg_duration(
             ),
         )
         return ResponseModel.ok(data, generated_at=generated_at)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -164,8 +164,8 @@ async def project_total_counts(
             ),
         )
         return ResponseModel.ok(data, generated_at=generated_at)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -185,5 +185,5 @@ async def task_upload_summary(
             tenant_id=tenant_id,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

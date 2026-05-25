@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Path, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
 from app.schemas.permission_schema import (
     PermissionCreate,
     PermissionRead,
@@ -26,8 +26,8 @@ async def create_permission(data: PermissionCreate):
     try:
         perm = await PermissionService.create_permission(data)
         return ResponseModel.ok(perm)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -47,8 +47,8 @@ async def list_permissions(
             size=size, current=current, kw=kw
         )
         return ResponseModel.ok(perms)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -84,8 +84,8 @@ async def filter_permissions(
             for perm in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -105,10 +105,10 @@ async def get_permission(
     try:
         perm = await PermissionService.get_permission_by_code(code)
         if not perm:
-            return ResponseModel.err("权限未找到")
+            raise HTTPException(status_code=404, detail="权限未找到")
         return ResponseModel.ok(perm)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -132,10 +132,10 @@ async def update_permission(
     try:
         updated = await PermissionService.update_permission(code, data)
         if not updated:
-            return ResponseModel.err("权限未找到")
+            raise HTTPException(status_code=404, detail="权限未找到")
         return ResponseModel.ok(updated)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -155,7 +155,7 @@ async def delete_permission(
     try:
         ok = await PermissionService.delete_permission(code)
         if not ok:
-            return ResponseModel.err("权限未找到")
+            raise HTTPException(status_code=404, detail="权限未找到")
         return ResponseModel.ok({"deleted": True})
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

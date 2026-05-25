@@ -25,6 +25,7 @@ from app.schemas.task_schema import (
     TaskRead,
     TaskUpdate,
     TaskTinyOut,
+    TaskUnlistedPageItem,
     UploadConfigTinyRead,
 )
 from datetime import datetime, date, time, timedelta, timezone
@@ -811,6 +812,202 @@ class TaskService:
         if marked:
             logger.info("任务逾期扫描完成: marked={} today={}", marked, today)
         return marked
+
+    @staticmethod
+    def _normalize_out_task_ids(values: Optional[List[str]]) -> List[str]:
+        if not values:
+            return []
+        normalized: List[str] = []
+        for value in values:
+            for item in str(value or "").split(","):
+                text = item.strip()
+                if text:
+                    normalized.append(text)
+        return list(dict.fromkeys(normalized))
+
+    @staticmethod
+    async def _aggregate_page_task_stats(
+        docs: List[dict[str, Any]],
+    ) -> dict[PydanticObjectId, dict[str, int]]:
+        by_tenant: dict[PydanticObjectId, List[PydanticObjectId]] = {}
+        for doc in docs:
+            task_id = doc.get("id")
+            tenant_id = doc.get("tenant_id")
+            if task_id is not None and tenant_id is not None:
+                by_tenant.setdefault(tenant_id, []).append(task_id)
+
+        stats_map: dict[PydanticObjectId, dict[str, int]] = {}
+        for tenant_id, task_ids in by_tenant.items():
+            stats_map.update(
+                await DataStatsService.aggregate_task_stats(tenant_id, task_ids)
+            )
+        return stats_map
+
+    @staticmethod
+    def _task_unlisted_scene_lookup_pipeline() -> List[dict[str, Any]]:
+        return [
+            {
+                "$lookup": {
+                    "from": "scene",
+                    "let": {
+                        "scene_code": "$scene_type",
+                        "current_tenant_id": "$tenant_id",
+                    },
+                    "pipeline": [
+                        {
+                            "$match": {
+                                "$expr": {
+                                    "$and": [
+                                        {"$eq": ["$code", "$$scene_code"]},
+                                        {"$eq": ["$tenant_id", "$$current_tenant_id"]},
+                                        {"$ne": ["$status", "DELETE"]},
+                                    ]
+                                }
+                            }
+                        }
+                    ],
+                    "as": "scene_info",
+                }
+            },
+            {
+                "$addFields": {
+                    "scene_name": {
+                        "$ifNull": [{"$arrayElemAt": ["$scene_info.name", 0]}, None]
+                    }
+                }
+            },
+            {"$unset": ["scene_info"]},
+        ]
+
+    @staticmethod
+    async def list_unlisted_tasks(
+        tenant_id: Optional[PydanticObjectId] = None,
+        size: int = 20,
+        current: int = 1,
+        out_task_ids: Optional[List[str]] = None,
+        current_evaluate_pass_data_count_min: Optional[int] = None,
+    ) -> PaginationModel[TaskUnlistedPageItem]:
+        excluded_out_task_ids = TaskService._normalize_out_task_ids(out_task_ids)
+        match_conditions: dict[str, Any] = {
+            "status": {"$ne": "DELETE"},
+            "out_task_id": {"$type": "string", "$ne": ""},
+        }
+        if tenant_id is not None:
+            match_conditions["tenant_id"] = tenant_id
+        if excluded_out_task_ids:
+            match_conditions["out_task_id"]["$nin"] = excluded_out_task_ids
+
+        projection_stage = {
+            "$project": {
+                "_id": 0,
+                "id": "$_id",
+                "tenant_id": 1,
+                "out_task_id": 1,
+                "name": 1,
+                "en_name": 1,
+                "scene_type": 1,
+                "scene_name": 1,
+                "device_type": 1,
+                "arm_count": 1,
+                "current_evaluate_pass_data_count": 1,
+                "time_limit": 1,
+                "created_at": 1,
+            }
+        }
+
+        min_count = current_evaluate_pass_data_count_min
+        if min_count is None or min_count <= 0:
+            total = await Task.find(match_conditions).count()
+            docs = await Task.aggregate(
+                [
+                    {"$match": match_conditions},
+                    {"$sort": {"created_at": -1}},
+                    {"$skip": size * (current - 1)},
+                    {"$limit": size},
+                    {"$set": {"id": "$_id"}},
+                    *TaskService._task_unlisted_scene_lookup_pipeline(),
+                    projection_stage,
+                ]
+            ).to_list()
+            stats_map = await TaskService._aggregate_page_task_stats(docs)
+            for doc in docs:
+                stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
+                doc["current_evaluate_pass_data_count"] = stats[
+                    "current_evaluate_pass_data_count"
+                ]
+            items = [TaskUnlistedPageItem.model_validate(doc) for doc in docs]
+            return PaginationModel(total=total, current=current, size=size, items=items)
+
+        data_match: dict[str, Any] = {
+            "status": {"$ne": "DELETE"},
+            "baseline1": "PASS",
+            "evaluate_status": "PASS",
+        }
+        if tenant_id is not None:
+            data_match["tenant_id"] = tenant_id
+
+        task_match_conditions = {
+            f"task_doc.{key}": value for key, value in match_conditions.items()
+        }
+        pipeline = [
+            {"$match": data_match},
+            {
+                "$group": {
+                    "_id": {"task_id": "$task_id", "tenant_id": "$tenant_id"},
+                    "current_evaluate_pass_data_count": {"$sum": 1},
+                }
+            },
+            {"$match": {"current_evaluate_pass_data_count": {"$gte": min_count}}},
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "_id.task_id",
+                    "foreignField": "_id",
+                    "as": "task_docs",
+                }
+            },
+            {"$unwind": "$task_docs"},
+            {"$set": {"task_doc": "$task_docs", "tenant_id": "$_id.tenant_id"}},
+            {
+                "$match": {
+                    "$expr": {"$eq": ["$task_doc.tenant_id", "$tenant_id"]},
+                    **task_match_conditions,
+                }
+            },
+            {
+                "$replaceRoot": {
+                    "newRoot": {
+                        "$mergeObjects": [
+                            "$task_doc",
+                            {
+                                "current_evaluate_pass_data_count": (
+                                    "$current_evaluate_pass_data_count"
+                                ),
+                            },
+                        ]
+                    }
+                }
+            },
+            *TaskService._task_unlisted_scene_lookup_pipeline(),
+            projection_stage,
+            {
+                "$facet": {
+                    "paginated_results": [
+                        {"$sort": {"created_at": -1}},
+                        {"$skip": size * (current - 1)},
+                        {"$limit": size},
+                    ],
+                    "total_count": [{"$count": "count"}],
+                }
+            },
+        ]
+        aggregation_result = await Data.aggregate(pipeline).to_list(length=1)
+        result = aggregation_result[0] if aggregation_result else {}
+        docs = result.get("paginated_results", [])
+        total_count_list = result.get("total_count", [])
+        total = total_count_list[0]["count"] if total_count_list else 0
+        items = [TaskUnlistedPageItem.model_validate(doc) for doc in docs]
+        return PaginationModel(total=total, current=current, size=size, items=items)
 
     @staticmethod
     async def list_tasks(

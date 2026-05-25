@@ -34,10 +34,10 @@ async def create_tos_config(
             created_by=getattr(user, "email", None),
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -84,8 +84,8 @@ async def filter_tos_configs(
             for config in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -101,10 +101,10 @@ async def list_tos_configs_by_tenant(
     try:
         result = await TOSConfigService.list_configs_by_tenant(tenant_id)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -120,10 +120,10 @@ async def get_tos_config_by_tenant(
     try:
         result = await TOSConfigService.get_config_by_tenant(tenant_id)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -140,10 +140,10 @@ async def update_tos_config(
     try:
         result = await TOSConfigService.update_config(config_id, data)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -159,10 +159,10 @@ async def delete_tos_config(
     try:
         await TOSConfigService.delete_config(config_id)
         return ResponseModel.ok(True)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -181,10 +181,10 @@ async def get_collector_temporary_credentials(
             principal_name=getattr(user, "email", None),
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -202,10 +202,10 @@ async def get_collector_temporary_credentials_public(
             principal_name=None,
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -226,7 +226,7 @@ async def get_task_collector_temporary_credentials(
             principal_name=getattr(user, "email", None),
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise

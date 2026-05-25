@@ -43,8 +43,8 @@ async def create_workstation(
             created_by=getattr(user, "email", None),
         )
         return ResponseModel.ok(workstation)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -67,8 +67,8 @@ async def list_workstations(
             kw=kw,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -107,8 +107,8 @@ async def filter_workstations(
             for workstation in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -130,8 +130,8 @@ async def report_workstation_version(
             data=data,
         )
         return ResponseModel.ok(workstation)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -151,10 +151,10 @@ async def get_workstation(
     try:
         workstation = await WorkstationService.get_workstation(workstation_id)
         if not workstation:
-            return ResponseModel.err("Workstation not found")
+            raise HTTPException(status_code=404, detail="Workstation not found")
         return ResponseModel.ok(workstation)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -178,10 +178,10 @@ async def update_workstation(
     try:
         workstation = await WorkstationService.update_workstation(workstation_id, data)
         if not workstation:
-            return ResponseModel.err("Workstation not found")
+            raise HTTPException(status_code=404, detail="Workstation not found")
         return ResponseModel.ok(workstation)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -202,6 +202,6 @@ async def delete_workstation(
         r = await WorkstationService.delete_workstation(workstation_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("Workstation not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="Workstation not found")
+    except Exception:
+        raise

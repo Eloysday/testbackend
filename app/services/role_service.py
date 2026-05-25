@@ -5,6 +5,7 @@ from app.models.role import Role
 from app.schemas.role_schema import RoleCreate, RoleUpdate, RoleRead
 from fastapi import HTTPException, status
 from app.schemas.response import PaginationModel
+from app.core.permissions import clear_role_permission_cache
 
 
 class RoleService:
@@ -18,6 +19,7 @@ class RoleService:
             )
         role = Role(**data.model_dump(exclude_none=True))
         await role.insert()
+        clear_role_permission_cache(role.code)
         return role
 
     @staticmethod
@@ -57,6 +59,7 @@ class RoleService:
         update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await role.set(update_data)
+        clear_role_permission_cache(code)
         return role
 
     @staticmethod
@@ -67,4 +70,5 @@ class RoleService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="角色未找到"
             )
         await role.delete()
+        clear_role_permission_cache(code)
         return True

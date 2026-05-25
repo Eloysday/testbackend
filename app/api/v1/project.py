@@ -39,10 +39,10 @@ async def create_project(
             created_by=getattr(user, "email", None),
         )
         return ResponseModel.ok(project)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -63,8 +63,8 @@ async def list_projects(
             size=size, current=current, kw=kw, tenant_id=tenant_id
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -108,8 +108,8 @@ async def filter_projects(
             for project in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -129,10 +129,10 @@ async def get_project(
     try:
         project = await ProjectService.get_project(project_id)
         return ResponseModel.ok(project)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -156,10 +156,10 @@ async def update_project(
     try:
         project = await ProjectService.update_project(project_id, data)
         return ResponseModel.ok(project)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -180,9 +180,9 @@ async def delete_project(
         r = await ProjectService.delete_project(project_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("project not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="project not found")
+    except Exception:
+        raise
 
 
 @router.put(
@@ -204,9 +204,9 @@ async def close_project(
         r = await ProjectService.close_project(project_id, data.close_reason)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("project not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="project not found")
+    except Exception:
+        raise
 
 
 @router.put(
@@ -227,6 +227,6 @@ async def reopen_project(
         r = await ProjectService.reopen_project(project_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("project not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="project not found")
+    except Exception:
+        raise

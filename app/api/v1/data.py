@@ -32,7 +32,6 @@ import pandas as pd
 import io
 from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
 from typing import Optional
-from app.core.logging_config import logger
 
 router = APIRouter(prefix="/data", tags=["数据管理"])
 
@@ -52,16 +51,16 @@ async def create_data(
         if not getattr(user, "is_superuser", False):
             user_tenant_id = getattr(user, "tenant_id", None)
             if not user_tenant_id:
-                return ResponseModel.err("未分配组织，无法上传数据")
+                raise HTTPException(status_code=400, detail="未分配组织，无法上传数据")
             if data.tenant_id and data.tenant_id != user_tenant_id:
-                return ResponseModel.err("不允许跨组织上传数据")
+                raise HTTPException(status_code=403, detail="不允许跨组织上传数据")
         data.tenant_id = tenant_id
         r = await DataService.create_data(data, user.email)
         return ResponseModel.ok(r)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -79,16 +78,16 @@ async def insert_data(
         if not getattr(user, "is_superuser", False):
             user_tenant_id = getattr(user, "tenant_id", None)
             if not user_tenant_id:
-                return ResponseModel.err("未分配组织，无法上传数据")
+                raise HTTPException(status_code=400, detail="未分配组织，无法上传数据")
             if data.tenant_id and data.tenant_id != user_tenant_id:
-                return ResponseModel.err("不允许跨组织上传数据")
+                raise HTTPException(status_code=403, detail="不允许跨组织上传数据")
         data.tenant_id = tenant_id
         r = await DataService.insert_data(data)
         return ResponseModel.ok(r)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -103,10 +102,10 @@ async def create_direct_data(
     try:
         r = await DataService.create_direct_data(data)
         return ResponseModel.ok(r)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -148,8 +147,8 @@ async def list_data(
             user_filter=user_filter,
         )
         return ResponseModel.ok(r)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -187,8 +186,8 @@ async def export_data(
                 "Access-Control-Expose-Headers": "Content-Disposition",
             },
         )
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -209,10 +208,10 @@ async def get_data(
     try:
         r = await DataService.get_data(data_id, user_filter=user_filter)
         return ResponseModel.ok(r)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -236,10 +235,10 @@ async def query_public_data(
             tenant_id, params, background_tasks
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -254,10 +253,10 @@ async def get_query_public_export_record(
     try:
         result = await DataService.get_public_query_export_record(record_id)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -280,10 +279,10 @@ async def get_data_preview(
             data_id, user_filter=user_filter
         )
         return ResponseModel.ok(r)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -302,10 +301,10 @@ async def upload_tos_callback_data(
     try:
         data = await DataService.update_data(data)
         return ResponseModel.ok(data)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -327,10 +326,10 @@ async def upload_config_result_callback_data(
     try:
         result = await DataService.update_upload_result(data)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -348,10 +347,10 @@ async def update_evaluate_data(
     try:
         data = await DataService.update_evaluate_data(data)
         return ResponseModel.ok(data)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -378,11 +377,11 @@ async def delete_data(
         )
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("data not found")
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="data not found")
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -403,10 +402,10 @@ async def evaluate_dispatch_pull(
             limit=data.limit,
         )
         return ResponseModel.ok(EvaluateDispatchPullResponse(**result))
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -425,6 +424,5 @@ async def recompute_stats(
             tenant_id, include_subtask=include_subtask
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        logger.error(e)
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

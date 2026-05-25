@@ -197,8 +197,8 @@ async def login_with_profile(
                 "permissions": permissions,
             }
         )
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 if settings.debug:
@@ -271,7 +271,7 @@ async def refresh_token(
                 "permissions": permissions,
             }
         )
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise

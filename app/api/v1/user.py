@@ -54,8 +54,8 @@ async def get_profile(user: User = Depends(current_active_user)):
             team_name=team.name if team else None,
         )
         return ResponseModel.ok(profile)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -71,7 +71,7 @@ async def change_password(
     try:
         await user_manager.change_password(user, data.old_password, data.new_password)
         return ResponseModel.ok(None, "密码修改成功")
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise

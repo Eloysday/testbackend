@@ -55,8 +55,8 @@ async def admin_reset_password(
             raise HTTPException(status_code=404, detail="用户不存在")
         await user_manager.admin_reset_password(user, data.new_password)
         return ResponseModel.ok({"user_id": data.user_id}, "密码已重置")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -80,8 +80,8 @@ async def assign_roles(
     try:
         updated_user = await UserService.assign_roles_to_user(user_id, roles)
         return ResponseModel.ok(updated_user)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -152,8 +152,8 @@ async def list_users(
             used_for_assign=used_for_assign,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -200,5 +200,5 @@ async def filter_users(
             for account in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

@@ -1,7 +1,43 @@
+import time
+
 from fastapi import Depends, HTTPException, status
 from app.models.user import User
 from app.models.role import Role
 from app.api.v1.auth import current_active_user
+
+ROLE_PERMISSION_CACHE_TTL_SECONDS = 60
+_role_permission_cache: dict[str, tuple[float, set[str]]] = {}
+
+
+def clear_role_permission_cache(role_code: str | None = None) -> None:
+    if role_code is None:
+        _role_permission_cache.clear()
+        return
+    _role_permission_cache.pop(role_code, None)
+
+
+async def get_role_permissions(role_code: str) -> set[str]:
+    now = time.monotonic()
+    cached = _role_permission_cache.get(role_code)
+    if cached:
+        expires_at, permissions = cached
+        if expires_at > now:
+            return set(permissions)
+
+    role = await Role.find_one(Role.code == role_code)
+    permissions = set(role.permissions) if role else set()
+    _role_permission_cache[role_code] = (
+        now + ROLE_PERMISSION_CACHE_TTL_SECONDS,
+        permissions,
+    )
+    return set(permissions)
+
+
+async def get_user_permissions(user: User) -> set[str]:
+    permissions: set[str] = set()
+    for role_code in getattr(user, "roles", []) or []:
+        permissions.update(await get_role_permissions(role_code))
+    return permissions
 
 
 async def require_superuser(user: User = Depends(current_active_user)):
@@ -31,12 +67,7 @@ def require_permissions(*required_perms: str):
     async def perm_dependency(user: User = Depends(current_active_user)):
         if user.is_superuser:
             return user
-        # 查询所有角色的权限
-        permissions = set()
-        for role_code in user.roles:
-            role = await Role.find_one(Role.code == role_code)
-            if role:
-                permissions.update(role.permissions)
+        permissions = await get_user_permissions(user)
         for rp in required_perms:
             if rp in permissions:
                 return user
@@ -47,20 +78,14 @@ def require_permissions(*required_perms: str):
 
 def require_any_permissions(*required_perms: str):
     """任意一个权限通过即可"""
+
     async def perm_dependency(user: User = Depends(current_active_user)):
         if user.is_superuser:
             return user
-        # 查询所有角色的权限
-        permissions = set()
-        for role_code in user.roles:
-            role = await Role.find_one(Role.code == role_code)
-            if role:
-                permissions.update(role.permissions)
+        permissions = await get_user_permissions(user)
         for rp in required_perms:
             if rp in permissions:
                 return user
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
 
     return perm_dependency
-
-

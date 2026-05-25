@@ -1,4 +1,4 @@
-﻿from datetime import date
+from datetime import date
 import logging
 from typing import List, Optional
 
@@ -67,8 +67,8 @@ async def create_self_handling(
             data, reporter_id=user.id, tenant_id=user.tenant_id
         )
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -85,8 +85,8 @@ async def create_online_help(
             data, reporter_id=user.id, tenant_id=user.tenant_id
         )
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -103,7 +103,9 @@ async def list_tickets(
     end_time: Optional[date] = Query(None, description="结束日期（YYYY-MM-DD）"),
     reporter_id: Optional[str] = Query(None, description="上报人"),
     assignee_id: Optional[str] = Query(None, description="处理人"),
-    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    tenant_id: Optional[PydanticObjectId] = Query(
+        None, description="租户ID（仅超管可指定）"
+    ),
     user: User = Depends(current_active_user),
 ):
     try:
@@ -120,8 +122,8 @@ async def list_tickets(
             tenant_id=tenant_id,
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -139,8 +141,8 @@ async def my_reported_tickets(
         read = TicketRead.model_validate(ticket)
         await TicketService._populate_details([read])
         return ResponseModel.ok(read)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -156,8 +158,8 @@ async def my_assigned_tickets(
         result = await TicketService.my_assigned(tid, user.id)
         await TicketService.clear_pending_notify(tid, user.id)
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -166,66 +168,78 @@ async def my_assigned_tickets(
     response_model=ResponseModel[TicketTodayStats],
 )
 async def today_stats(
-    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    tenant_id: Optional[PydanticObjectId] = Query(
+        None, description="租户ID（仅超管可指定）"
+    ),
     user: User = Depends(current_active_user),
 ):
     try:
         tid = tenant_id if user.is_superuser else user.tenant_id
         can_view_all = await _has_permission(user, "ticket:backend")
         reporter_id = None if can_view_all else user.id
-        result = await TicketService.today_stats(
-            tenant_id=tid, reporter_id=reporter_id
-        )
+        result = await TicketService.today_stats(tenant_id=tid, reporter_id=reporter_id)
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
     "/dashboard-stats",
     summary="工单系统仪表盘-总处理时长",
     response_model=ResponseModel[TicketDashboardStats],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[
+        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
+    ],
 )
 async def dashboard_stats(
-    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    tenant_id: Optional[PydanticObjectId] = Query(
+        None, description="租户ID（仅超管可指定）"
+    ),
     user: User = Depends(current_active_user),
 ):
     try:
         result = await TicketService.dashboard_stats(user, tenant_id=tenant_id)
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
     "/top-helpers",
     summary="近一周/近一月求助人员排行Top-5",
     response_model=ResponseModel[TopHelpersResponse],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[
+        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
+    ],
 )
 async def top_helpers(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
-    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    tenant_id: Optional[PydanticObjectId] = Query(
+        None, description="租户ID（仅超管可指定）"
+    ),
     user: User = Depends(current_active_user),
 ):
     try:
         days = 30 if period == "month" else 7
         result = await TicketService.top_helpers(user, tenant_id=tenant_id, days=days)
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
     "/category-distribution",
     summary="问题类型占比统计",
     response_model=ResponseModel[CategoryDistributionResponse],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[
+        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
+    ],
 )
 async def category_distribution(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
-    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    tenant_id: Optional[PydanticObjectId] = Query(
+        None, description="租户ID（仅超管可指定）"
+    ),
     user: User = Depends(current_active_user),
 ):
     try:
@@ -234,27 +248,31 @@ async def category_distribution(
             user, tenant_id=tenant_id, days=days
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
     "/trend",
     summary="工单趋势分析",
     response_model=ResponseModel[TicketTrendResponse],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[
+        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
+    ],
 )
 async def ticket_trend(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
-    tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
+    tenant_id: Optional[PydanticObjectId] = Query(
+        None, description="租户ID（仅超管可指定）"
+    ),
     user: User = Depends(current_active_user),
 ):
     try:
         days = 30 if period == "month" else 7
         result = await TicketService.ticket_trend(user, tenant_id=tenant_id, days=days)
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -269,10 +287,10 @@ async def get_ticket(
     try:
         read = await TicketService.get_ticket_for_user(ticket_id, user)
         return ResponseModel.ok(read)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -290,8 +308,8 @@ async def self_resolve(
             ticket_id, user.id, user.tenant_id, data
         )
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -307,8 +325,8 @@ async def escalate(
     try:
         ticket = await TicketService.escalate(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -325,8 +343,8 @@ async def assign_ticket(
     try:
         ticket = await TicketService.assign(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -342,8 +360,8 @@ async def accept_ticket(
     try:
         ticket = await TicketService.accept(ticket_id, user.id, user.tenant_id)
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -361,8 +379,8 @@ async def verify_code(
             ticket_id, user.id, user.tenant_id, data.processing_code
         )
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -378,8 +396,8 @@ async def complete_ticket(
     try:
         ticket = await TicketService.complete(ticket_id, user.id, user.tenant_id, data)
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -397,8 +415,8 @@ async def return_ticket(
             ticket_id, user.id, user.tenant_id, data
         )
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -439,8 +457,8 @@ async def add_remark(
             ticket_id, user.id, user.tenant_id, data
         )
         return ResponseModel.ok(await TicketService.build_ticket_read(ticket))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -455,8 +473,8 @@ async def record_diagnostic_used(
     try:
         await TicketService.record_diagnostic_used(user.tenant_id, user.id, data)
         return ResponseModel.ok(True)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.websocket("/ws")
@@ -465,7 +483,9 @@ async def ticket_ws(
     ws: WebSocket,
     tenant_id: Optional[PydanticObjectId] = None,
     token: str = Query(..., description="JWT access token"),
-    client_type: str = Query("backend", description="客户端类型: backend(管理端) / collector(采集端)"),
+    client_type: str = Query(
+        "backend", description="客户端类型: backend(管理端) / collector(采集端)"
+    ),
 ):
     logger.warning(f"WebSocket 连接请求 - token: {token}")
     try:

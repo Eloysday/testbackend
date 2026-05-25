@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager, suppress
 import asyncio
+import uuid
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -76,8 +77,10 @@ from app.core.public_query_vepfs_worker import (
     start_public_query_vepfs_worker,
 )
 from app.core.rate_limit import limiter
+from app.core.exceptions import BusinessException
 from app.services.audit_service import AuditService
 from app.services.ticket_service import TicketService
+import jwt
 import time
 
 
@@ -93,6 +96,26 @@ def _format_validation_error_message(exc: RequestValidationError) -> str:
 
     unique_fields = list(dict.fromkeys(fields))
     return f"请求参数验证失败：{', '.join(unique_fields)}"
+
+
+def _get_request_tenant_id(request: Request) -> str:
+    tenant_id = request.query_params.get("tenant_id")
+    if tenant_id:
+        return tenant_id
+    header_tenant_id = request.headers.get("X-Tenant-ID")
+    return header_tenant_id or "-"
+
+
+def _get_request_user_id(request: Request) -> str:
+    auth_header = request.headers.get("Authorization") or ""
+    scheme, _, token = auth_header.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return "-"
+    try:
+        payload = jwt.decode(token, options={"verify_signature": False})
+    except Exception:
+        return "-"
+    return str(payload.get("sub") or "-")
 
 
 @asynccontextmanager
@@ -222,6 +245,37 @@ app.mount(
 
 
 @app.middleware("http")
+async def request_context_middleware(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    tenant_id = _get_request_tenant_id(request)
+    user_id = _get_request_user_id(request)
+    started_at = time.perf_counter()
+
+    with logger.contextualize(
+        request_id=request_id,
+        method=request.method,
+        path=request.url.path,
+        tenant_id=tenant_id,
+        user_id=user_id,
+    ):
+        try:
+            response = await call_next(request)
+        except Exception:
+            duration_ms = int((time.perf_counter() - started_at) * 1000)
+            logger.exception("Request failed duration_ms={}", duration_ms)
+            raise
+
+        duration_ms = int((time.perf_counter() - started_at) * 1000)
+        logger.info(
+            "Request completed status_code={} duration_ms={}",
+            response.status_code,
+            duration_ms,
+        )
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+
+@app.middleware("http")
 async def audit_request_middleware(request: Request, call_next):
     if not AuditService.should_audit(request):
         return await call_next(request)
@@ -268,6 +322,21 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content=ResponseModel.err(
             _format_validation_error_message(exc), code=422
         ).model_dump(),
+    )
+
+
+@app.exception_handler(BusinessException)
+async def business_exception_handler(request: Request, exc: BusinessException):
+    logger.warning(
+        "BusinessException for request {} : code={} status_code={} message={}",
+        request.url,
+        exc.code,
+        exc.status_code,
+        exc.message,
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=ResponseModel.err(exc.message, code=exc.code).model_dump(),
     )
 
 
