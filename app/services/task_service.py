@@ -36,6 +36,7 @@ import json
 from app.core.translate import translate_text
 import numpy as np
 from app.utils.utc_util import today_local_date
+from app.utils.keyword_regex import build_keyword_regex
 from pymongo.errors import DuplicateKeyError
 
 TEAM_LEADER_ROLE = "team_leader"
@@ -850,7 +851,7 @@ class TaskService:
         match_conditions = {"tenant_id": tenant_id}
 
         if kw.strip():
-            keyword = re.escape(kw.strip())
+            keyword = build_keyword_regex(kw)
             match_conditions["$or"] = [
                 {"name": {"$regex": keyword, "$options": "i"}},
                 {"en_name": {"$regex": keyword, "$options": "i"}},
@@ -1202,7 +1203,7 @@ class TaskService:
         match_conditions: dict = {"tenant_id": tenant_id}
 
         if kw.strip():
-            keyword = re.escape(kw.strip())
+            keyword = build_keyword_regex(kw)
             match_conditions["$or"] = [
                 {"name": {"$regex": keyword, "$options": "i"}},
                 {"en_name": {"$regex": keyword, "$options": "i"}},
