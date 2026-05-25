@@ -95,13 +95,13 @@ class SubTaskService:
 
     @staticmethod
     def _subtask_status(
-        task_status: str, subtask_status: str, data_count: int, pass_count: int
+        task_status: str, subtask_status: str, data_count: int, completed_count: int
     ) -> str:
         if task_status == "CLOSE":
             return "CLOSE"
         if subtask_status != "NORMAL":
             return subtask_status
-        return "UNCOMPLETE" if pass_count < data_count else "COMPLETE"
+        return "UNCOMPLETE" if completed_count < data_count else "COMPLETE"
 
     @staticmethod
     async def _to_subtask_read(subtask: Optional[SubTask]) -> Optional[SubTaskRead]:
@@ -353,13 +353,21 @@ class SubTaskService:
             )
             result["task"].update(task_stats)
             result["subtask"].update(subtask_stats)
+            instant_evaluation_enabled = result["task"].get(
+                "instant_evaluation_enabled", True
+            )
+            task_completed_count = DataStatsService.get_collection_completed_count(
+                task_stats, instant_evaluation_enabled
+            )
+            subtask_completed_count = DataStatsService.get_collection_completed_count(
+                subtask_stats, instant_evaluation_enabled
+            )
             result["task"]["status"] = (
                 result["task"]["status"]
                 if result["task"]["status"] != "NORMAL"
                 else (
                     "UNCOMPLETE"
-                    if task_stats["current_pass_data_count"]
-                    < result["task"]["data_count"]
+                    if task_completed_count < result["task"]["data_count"]
                     else "COMPLETE"
                 )
             )
@@ -367,16 +375,16 @@ class SubTaskService:
                 result["task"]["status"],
                 result["subtask"]["status"],
                 result["subtask"]["data_count"],
-                subtask_stats["current_pass_data_count"],
+                subtask_completed_count,
             )
-            if complete is True and (
-                subtask_stats["current_pass_data_count"]
-                < result["subtask"]["data_count"]
+            if (
+                complete is True
+                and subtask_completed_count < result["subtask"]["data_count"]
             ):
                 continue
-            if complete is False and (
-                subtask_stats["current_pass_data_count"]
-                >= result["subtask"]["data_count"]
+            if (
+                complete is False
+                and subtask_completed_count >= result["subtask"]["data_count"]
             ):
                 continue
             enriched_results.append(result)
@@ -562,12 +570,20 @@ class SubTaskService:
             result["task_current_upload_tos_count"] = task_stats[
                 "current_upload_tos_count"
             ]
+            task_completed_count = DataStatsService.get_collection_completed_count(
+                task_stats,
+                result.get("instant_evaluation_enabled", True),
+            )
+            subtask_completed_count = DataStatsService.get_collection_completed_count(
+                subtask_stats,
+                result.get("instant_evaluation_enabled", True),
+            )
             result["task_status"] = (
                 result["task_status"]
                 if result["task_status"] != "NORMAL"
                 else (
                     "UNCOMPLETE"
-                    if task_stats["current_pass_data_count"] < result["task_data_count"]
+                    if task_completed_count < result["task_data_count"]
                     else "COMPLETE"
                 )
             )
@@ -575,7 +591,7 @@ class SubTaskService:
                 result["task_status"],
                 result["subtask_status"],
                 result["data_count"],
-                subtask_stats["current_pass_data_count"],
+                subtask_completed_count,
             )
             result["video_url"] = SubTaskService._build_video_url(
                 result.get("video_id"),
@@ -763,12 +779,20 @@ class SubTaskService:
             result["task_current_upload_tos_count"] = task_stats[
                 "current_upload_tos_count"
             ]
+            task_completed_count = DataStatsService.get_collection_completed_count(
+                task_stats,
+                result.get("instant_evaluation_enabled", True),
+            )
+            subtask_completed_count = DataStatsService.get_collection_completed_count(
+                subtask_stats,
+                result.get("instant_evaluation_enabled", True),
+            )
             result["task_status"] = (
                 result["task_status"]
                 if result["task_status"] != "NORMAL"
                 else (
                     "UNCOMPLETE"
-                    if task_stats["current_pass_data_count"] < result["task_data_count"]
+                    if task_completed_count < result["task_data_count"]
                     else "COMPLETE"
                 )
             )
@@ -776,7 +800,7 @@ class SubTaskService:
                 result["task_status"],
                 result["subtask_status"],
                 result["data_count"],
-                subtask_stats["current_pass_data_count"],
+                subtask_completed_count,
             )
             result["video_url"] = SubTaskService._build_video_url(
                 result.get("video_id"),
@@ -944,7 +968,10 @@ class SubTaskService:
                 doc.get("task_status", "NORMAL"),
                 doc["status"],
                 doc["data_count"],
-                subtask_stats["current_pass_data_count"],
+                DataStatsService.get_collection_completed_count(
+                    subtask_stats,
+                    doc.get("instant_evaluation_enabled", True),
+                ),
             )
             doc.pop("task_status", None)
         if include_tag_detail:
