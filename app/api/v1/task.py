@@ -262,6 +262,12 @@ async def list_tasks(
     current_pass_data_count_max: Optional[int] = Query(
         None, description="即时通过量最大值"
     ),
+    current_evaluate_pass_data_count_min: Optional[int] = Query(
+        None, description="最终通过量最小值"
+    ),
+    current_evaluate_pass_data_count_max: Optional[int] = Query(
+        None, description="最终通过量最大值"
+    ),
     current_pass_rate_min: Optional[float] = Query(
         None, ge=0, le=100, description="即时通过率最小值(0-100)"
     ),
@@ -326,6 +332,8 @@ async def list_tasks(
             current_data_count_max=current_data_count_max,
             current_pass_data_count_min=current_pass_data_count_min,
             current_pass_data_count_max=current_pass_data_count_max,
+            current_evaluate_pass_data_count_min=current_evaluate_pass_data_count_min,
+            current_evaluate_pass_data_count_max=current_evaluate_pass_data_count_max,
             current_pass_rate_min=current_pass_rate_min,
             current_pass_rate_max=current_pass_rate_max,
             current_offline_pass_rate_min=current_offline_pass_rate_min,

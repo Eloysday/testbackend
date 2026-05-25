@@ -834,6 +834,8 @@ class TaskService:
         current_data_count_max: Optional[int] = None,
         current_pass_data_count_min: Optional[int] = None,
         current_pass_data_count_max: Optional[int] = None,
+        current_evaluate_pass_data_count_min: Optional[int] = None,
+        current_evaluate_pass_data_count_max: Optional[int] = None,
         current_pass_rate_min: Optional[float] = None,
         current_pass_rate_max: Optional[float] = None,
         current_offline_pass_rate_min: Optional[float] = None,
@@ -920,6 +922,8 @@ class TaskService:
                 current_data_count_max,
                 current_pass_data_count_min,
                 current_pass_data_count_max,
+                current_evaluate_pass_data_count_min,
+                current_evaluate_pass_data_count_max,
                 current_pass_rate_min,
                 current_pass_rate_max,
                 current_offline_pass_rate_min,
@@ -1105,6 +1109,12 @@ class TaskService:
                 doc.get("current_pass_data_count"),
                 current_pass_data_count_min,
                 current_pass_data_count_max,
+            ):
+                continue
+            if not TaskService._matches_range(
+                doc.get("current_evaluate_pass_data_count"),
+                current_evaluate_pass_data_count_min,
+                current_evaluate_pass_data_count_max,
             ):
                 continue
             current_pass_rate = TaskService._calc_rate_percent(
