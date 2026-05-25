@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Path, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body
 from app.schemas.role_schema import RoleCreate, RoleRead, RoleUpdate
 from app.schemas.response import ResponseModel, PaginationModel
 from app.services.role_service import RoleService
@@ -22,8 +22,8 @@ async def create_role(data: RoleCreate):
     try:
         role = await RoleService.create_role(data)
         return ResponseModel.ok(role)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -41,8 +41,8 @@ async def list_roles(
     try:
         roles = await RoleService.list_roles(size=size, current=current, kw=kw)
         return ResponseModel.ok(roles)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -78,8 +78,8 @@ async def filter_roles(
             for role in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -99,10 +99,10 @@ async def get_role(
     try:
         role = await RoleService.get_role_by_code(role_code)
         if not role:
-            return ResponseModel.err("角色未找到")
+            raise HTTPException(status_code=404, detail="角色未找到")
         return ResponseModel.ok(role)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -126,10 +126,10 @@ async def update_role(
     try:
         updated = await RoleService.update_role(role_code, data)
         if not updated:
-            return ResponseModel.err("角色未找到")
+            raise HTTPException(status_code=404, detail="角色未找到")
         return ResponseModel.ok(updated)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -149,7 +149,7 @@ async def delete_role(
     try:
         ok = await RoleService.delete_role(role_code)
         if not ok:
-            return ResponseModel.err("角色未找到")
+            raise HTTPException(status_code=404, detail="角色未找到")
         return ResponseModel.ok({"deleted": True})
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

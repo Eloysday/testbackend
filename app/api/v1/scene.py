@@ -38,8 +38,8 @@ async def create_scene(
             created_by=getattr(user, "email", None),
         )
         return ResponseModel.ok(perm)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -60,8 +60,8 @@ async def list_scenes(
             tenant_id=tenant_id, size=size, current=current, kw=kw
         )
         return ResponseModel.ok(perms)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -100,8 +100,8 @@ async def filter_scenes(
             for scene in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -122,10 +122,10 @@ async def get_scene(
     try:
         perm = await SceneService.get_scene(scene_id)
         if not perm:
-            return ResponseModel.err("场景未找到")
+            raise HTTPException(status_code=404, detail="场景未找到")
         return ResponseModel.ok(perm)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -149,10 +149,10 @@ async def update_scene(
     try:
         updated = await SceneService.update_scene(scene_id, data)
         if not updated:
-            return ResponseModel.err("场景未找到")
+            raise HTTPException(status_code=404, detail="场景未找到")
         return ResponseModel.ok(updated)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -172,7 +172,7 @@ async def delete_scene(
     try:
         ok = await SceneService.delete_scene(scene_id)
         if not ok:
-            return ResponseModel.err("场景未找到")
+            raise HTTPException(status_code=404, detail="场景未找到")
         return ResponseModel.ok({"deleted": True})
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

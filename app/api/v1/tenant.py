@@ -26,10 +26,10 @@ async def create_tenant(data: TenantCreate):
     try:
         tenant = await TenantService.create_tenant(data)
         return ResponseModel.ok(tenant)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -47,8 +47,8 @@ async def list_tenants(
     try:
         data = await TenantService.list_tenants(size=size, current=current, kw=kw)
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -84,8 +84,8 @@ async def filter_tenants(
             for tenant in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -105,10 +105,10 @@ async def get_tenant(
     try:
         tenant = await TenantService.get_tenant(tenant_id)
         return ResponseModel.ok(tenant)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.put(
@@ -132,10 +132,10 @@ async def update_tenant(
     try:
         tenant = await TenantService.update_tenant(tenant_id, data)
         return ResponseModel.ok(tenant)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -156,6 +156,6 @@ async def delete_tenant(
         r = await TenantService.delete_tenant(tenant_id)
         if r:
             return ResponseModel.ok()
-        return ResponseModel.err("tenant not found")
-    except Exception as e:
-        return ResponseModel.err(str(e))
+        raise HTTPException(status_code=404, detail="tenant not found")
+    except Exception:
+        raise

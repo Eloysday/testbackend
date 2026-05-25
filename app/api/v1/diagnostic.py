@@ -39,8 +39,8 @@ async def create_category(
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
         doc = await DiagnosticCategoryService.create(data)
         return ResponseModel.ok(CategoryRead.model_validate(doc))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -55,8 +55,8 @@ async def category_tree(
     try:
         tree = await DiagnosticCategoryService.tree(tenant_id)
         return ResponseModel.ok(tree)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -77,8 +77,8 @@ async def get_category(
             category_id_sub=category_id_sub,
         )
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -94,8 +94,8 @@ async def update_category(
     try:
         doc = await DiagnosticCategoryService.update(category_id, data)
         return ResponseModel.ok(CategoryRead.model_validate(doc))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -110,8 +110,8 @@ async def delete_category(
     try:
         await DiagnosticCategoryService.delete(category_id)
         return ResponseModel.ok({"deleted": True})
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -133,8 +133,8 @@ async def create_problem(
             data, created_by=getattr(user, "email", None)
         )
         return ResponseModel.ok(_build_problem_read(doc))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -161,8 +161,8 @@ async def list_problems(
             current=current,
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -177,10 +177,10 @@ async def get_problem(
     try:
         doc = await DiagnosticProblemService.get(problem_id)
         if not doc:
-            return ResponseModel.err("问题条目未找到")
+            raise HTTPException(status_code=404, detail="问题条目未找到")
         return ResponseModel.ok(_build_problem_read(doc))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -196,8 +196,8 @@ async def update_problem(
     try:
         doc = await DiagnosticProblemService.update(problem_id, data)
         return ResponseModel.ok(_build_problem_read(doc))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.post(
@@ -213,8 +213,8 @@ async def toggle_problem_status(
     try:
         doc = await DiagnosticProblemService.set_status(problem_id, status)
         return ResponseModel.ok(_build_problem_read(doc))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -229,5 +229,5 @@ async def delete_problem(
     try:
         await DiagnosticProblemService.delete(problem_id)
         return ResponseModel.ok({"deleted": True})
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise

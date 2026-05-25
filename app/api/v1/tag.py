@@ -32,10 +32,10 @@ async def create_tag(
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
         tag = await TagService.create_tag(data)
         return ResponseModel.ok(tag)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -59,8 +59,8 @@ async def list_tags(
             tenant_id=tenant_id, size=size, current=current, kw=kw, parent_id=parent_id
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -111,8 +111,8 @@ async def filter_tags(
             for tag in docs
         ]
         return ResponseModel.ok(items)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -128,8 +128,8 @@ async def get_tag_tree(
     try:
         data = await TagService.list_tree(tenant_id)
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.put(
@@ -146,10 +146,10 @@ async def update_tag(
     try:
         tag = await TagService.update_tag(tag_id, data)
         return ResponseModel.ok(tag)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -165,7 +165,7 @@ async def delete_tag(
     try:
         ok = await TagService.delete_tag(tag_id)
         return ResponseModel.ok(ok)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise

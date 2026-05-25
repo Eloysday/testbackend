@@ -34,7 +34,7 @@ async def prepare_direct_upload(
             size_bytes=data.size_bytes,
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise

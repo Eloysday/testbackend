@@ -76,6 +76,7 @@ from app.core.public_query_vepfs_worker import (
     start_public_query_vepfs_worker,
 )
 from app.core.rate_limit import limiter
+from app.core.exceptions import BusinessException
 from app.services.audit_service import AuditService
 from app.services.ticket_service import TicketService
 import time
@@ -268,6 +269,21 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content=ResponseModel.err(
             _format_validation_error_message(exc), code=422
         ).model_dump(),
+    )
+
+
+@app.exception_handler(BusinessException)
+async def business_exception_handler(request: Request, exc: BusinessException):
+    logger.warning(
+        "BusinessException for request {} : code={} status_code={} message={}",
+        request.url,
+        exc.code,
+        exc.status_code,
+        exc.message,
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=ResponseModel.err(exc.message, code=exc.code).model_dump(),
     )
 
 

@@ -41,10 +41,10 @@ async def create_delivery(
 
         result = await DeliveryService.create_delivery(data)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"创建失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -79,10 +79,10 @@ async def execute_delivery(
             delivery_id, background_tasks, current_user.email, is_zip
         )
         return ResponseModel.ok(result, msg="交付任务已提交后台执行")
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"执行失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -104,10 +104,10 @@ async def preview_delivery(
             raise HTTPException(status_code=400, detail="未指定 tenant_id")
         result = await DeliveryService.preview_delivery(data=request)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"预览失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -129,8 +129,8 @@ async def get_company_list(
             limit=limit,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -152,8 +152,8 @@ async def get_order_id_list(
             limit=limit,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -175,8 +175,8 @@ async def get_mobile_list(
             limit=limit,
         )
         return ResponseModel.ok(data)
-    except Exception as e:
-        return ResponseModel.err(str(e))
+    except Exception:
+        raise
 
 
 @router.get(
@@ -195,10 +195,10 @@ async def get_delivery(
         if str(result.tenant_id) != str(tenant_id):
             raise HTTPException(status_code=403, detail="无权查看此订单")
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"查询失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -215,10 +215,10 @@ async def get_delivery_by_order(
     try:
         result = await DeliveryService.get_delivery_by_order_id(order_id, tenant_id)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"查询失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -255,8 +255,8 @@ async def list_deliveries(
             end_date=end_date,
         )
         return ResponseModel.ok(result)
-    except Exception as e:
-        return ResponseModel.err(f"查询失败: {str(e)}", code=500)
+    except Exception:
+        raise
 
 
 @router.put(
@@ -283,10 +283,10 @@ async def update_delivery(
             delivery_id, update_data, current_user.email
         )
         return ResponseModel.ok(result, msg="更新成功")
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"更新失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.delete(
@@ -308,10 +308,10 @@ async def delete_delivery(
 
         result = await DeliveryService.delete_delivery(delivery_id)
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail))
-    except Exception as e:
-        return ResponseModel.err(f"删除失败: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.get(
@@ -339,10 +339,10 @@ async def get_delivery_records(
             delivery_id, size, current, product_id
         )
         return ResponseModel.ok(result)
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"查询明细失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(
@@ -372,7 +372,7 @@ async def retry_tos_publish(
             delivery_id, background_tasks, current_user.email, is_zip, out_task_id
         )
         return ResponseModel.ok(result, msg="TOS重试任务已提交")
-    except HTTPException as e:
-        return ResponseModel.err(str(e.detail), code=e.status_code)
-    except Exception as e:
-        return ResponseModel.err(f"重试失败: {str(e)}", code=500)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
