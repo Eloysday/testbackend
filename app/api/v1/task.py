@@ -19,6 +19,8 @@ from app.schemas.task_schema import (
     TaskRead,
     TaskUpdate,
     TaskCloseRequest,
+    TaskUnlistedPageItem,
+    TaskUnlistedPageRequest,
 )
 import asyncio
 from app.schemas.response import ResponseModel, PaginationModel
@@ -345,6 +347,37 @@ async def list_tasks(
             dispatch_status=dispatch_status,
             deadline_start=deadline_start,
             deadline_end=deadline_end,
+        )
+        return ResponseModel.ok(data)
+    except HTTPException:
+        raise
+    except Exception:
+        raise
+
+
+@router.post(
+    "/unlisted",
+    summary="分页查询未上架任务列表",
+    description=(
+        "轻量查询未上架任务列表，out_task_ids 用于排除已上架任务。权限要求：`task:list`"
+    ),
+    response_model=ResponseModel[PaginationModel[TaskUnlistedPageItem]],
+)
+async def list_unlisted_tasks(
+    request: TaskUnlistedPageRequest = Body(default=TaskUnlistedPageRequest()),
+    tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    user=Depends(require_permissions("task:list")),
+):
+    try:
+        request.tenant_id = tenant_id or request.tenant_id
+        data = await TaskService.list_unlisted_tasks(
+            tenant_id=request.tenant_id,
+            size=request.size,
+            current=request.current,
+            out_task_ids=request.out_task_ids,
+            current_evaluate_pass_data_count_min=(
+                request.current_evaluate_pass_data_count_min
+            ),
         )
         return ResponseModel.ok(data)
     except HTTPException:

@@ -239,6 +239,38 @@ class TaskRead(BaseModel):
         return normalize_task_usage_type(value)
 
 
+class TaskUnlistedPageItem(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True, json_encoders={PydanticObjectId: str}
+    )
+
+    id: PydanticObjectId = Field(..., description="任务id")
+    out_task_id: Optional[str] = Field(None, description="外部任务id")
+    name: str = Field(..., description="任务名称")
+    en_name: str = Field(..., description="任务英文名称")
+    scene_type: Optional[str] = Field(None, description="场景代号")
+    scene_name: Optional[str] = Field(None, description="场景名称")
+    device_type: Optional[DeviceType] = Field(None, description="夹爪类型")
+    arm_count: Optional[int] = Field(None, description="手臂数量")
+    current_evaluate_pass_data_count: int = Field(
+        default=0, description="最终评估通过的数据条数"
+    )
+    time_limit: Optional[int] = Field(None, description="任务限时(秒)")
+    created_at: datetime = Field(..., description="创建时间")
+
+
+class TaskUnlistedPageRequest(BaseModel):
+    current: int = Field(default=1, ge=1, description="第几页，从 1 开始")
+    size: int = Field(default=20, ge=1, le=200, description="每页条数")
+    tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
+    out_task_ids: Optional[List[str]] = Field(
+        None, description="已上架任务 out_task_id 列表，返回时会排除这些任务"
+    )
+    current_evaluate_pass_data_count_min: Optional[int] = Field(
+        None, ge=0, description="最终通过量最小值"
+    )
+
+
 class TaskTinyOut(BaseModel):
     model_config = ConfigDict(
         from_attributes=True, json_encoders={PydanticObjectId: str}
