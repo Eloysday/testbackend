@@ -1,14 +1,22 @@
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict
+
 from beanie import PydanticObjectId
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.data_scope import DATA_SCOPE_SELF, get_default_data_scope_weight
 
 
 class RoleBase(BaseModel):
     code: str = Field(..., description="角色代号")
     name: str = Field(..., description="角色名称")
     description: Optional[str] = Field(None, description="角色说明")
-    permissions: List[str] = Field([], description="角色权限")
+    permissions: List[str] = Field(default_factory=list, description="角色权限")
+    data_scope: str = Field(default=DATA_SCOPE_SELF, description="数据范围")
+    data_scope_weight: int = Field(
+        default_factory=lambda: get_default_data_scope_weight(DATA_SCOPE_SELF),
+        description="数据范围权重",
+    )
 
 
 class RoleCreate(RoleBase):
@@ -19,6 +27,8 @@ class RoleUpdate(BaseModel):
     name: Optional[str] = Field(None, description="角色名称")
     description: Optional[str] = Field(None, description="角色说明")
     permissions: Optional[List[str]] = Field(None, description="角色权限")
+    data_scope: Optional[str] = Field(None, description="数据范围")
+    data_scope_weight: Optional[int] = Field(None, description="数据范围权重")
 
 
 class RoleRead(RoleBase):

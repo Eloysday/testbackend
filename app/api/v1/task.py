@@ -30,10 +30,11 @@ from app.core.translate import translate_text
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
-from app.core.dal import get_tenant_id, get_tenant_id_or_None, has_global_data_scope
+from app.core.dal import get_scope_filter, get_tenant_id, get_tenant_id_or_None
 from app.services.tag_service import TagService
 from app.models.task import Task
 from app.schemas.filter_schema import FilterOption
+from app.services.data_scope_service import DataScopeService
 from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/task", tags=["任务管理"])
@@ -298,11 +299,9 @@ async def list_tasks(
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:list")),
+    scope_filter=Depends(get_scope_filter("task")),
 ):
     try:
-        if TaskService._is_team_leader_user(user) and not has_global_data_scope(user):
-            assigned_supervisor_email = user.email
-            dispatch_status = "dispatched"
         if tag_ids and include_child_tags:
             tag_ids = await TagService.expand_tag_ids(tenant_id, tag_ids)
         data = await TaskService.list_tasks(
@@ -334,11 +333,12 @@ async def list_tasks(
             current_evaluate_pass_rate_max=current_evaluate_pass_rate_max,
             tag_ids=tag_ids,
             include_tag_detail=include_tag_detail,
-            team_leader=assigned_supervisor_email,
+            assigned_supervisor_email=assigned_supervisor_email,
             assigned_supervisor_emails=assigned_supervisor_emails,
             dispatch_status=dispatch_status,
             deadline_start=deadline_start,
             deadline_end=deadline_end,
+            scope_filter=scope_filter,
         )
         return ResponseModel.ok(data)
     except HTTPException as e:
@@ -359,6 +359,7 @@ async def filter_task(
     task_type: str = Query(None, description="任务类型", example="PRO"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:filter")),
+    scope_filter=Depends(get_scope_filter("task")),
 ):
     try:
         filter_dict = {
@@ -372,6 +373,7 @@ async def filter_task(
                 kw, ["out_task_id", "group_id", "name", "en_name"]
             )
         )
+        filter_dict = DataScopeService.and_filters(filter_dict, scope_filter)
         docs = (
             await Task.find(filter_dict)
             .sort([("created_at", -1)])
@@ -418,9 +420,10 @@ async def get_task(
         description="任务id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    scope_filter=Depends(get_scope_filter("task")),
 ):
     try:
-        task = await TaskService.get_task(task_id)
+        task = await TaskService.get_task(task_id, scope_filter=scope_filter)
         return ResponseModel.ok(task)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))

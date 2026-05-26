@@ -27,6 +27,7 @@ import io
 import numpy as np
 import json
 from app.utils.utc_util import date_to_utc_range, today_utc_range
+from app.services.data_scope_service import DataScopeService
 from app.services.data_stats_service import DataStatsService
 from app.services.tag_service import TagService
 from app.services.tos_config_service import TOSConfigService
@@ -182,7 +183,7 @@ class SubTaskService:
         task_tag_ids: Optional[List[PydanticObjectId]] = None,
         subtask_tag_ids: Optional[List[PydanticObjectId]] = None,
         include_tag_detail: bool = False,
-        user_filter=None,
+        scope_filter: Optional[dict] = None,
     ) -> list[SubTaskWithDetails]:
         match_conditions = {
             "status": {"$ne": "DELETE"},
@@ -195,8 +196,7 @@ class SubTaskService:
             match_conditions["task_id"] = task_id
         if subtask_tag_ids is not None:
             match_conditions["tag_ids"] = {"$in": subtask_tag_ids}
-        if user_filter is not None:
-            match_conditions["user"] = user_filter
+        match_conditions = DataScopeService.and_filters(match_conditions, scope_filter)
 
         pipeline: list[dict] = [
             {"$match": match_conditions},
@@ -847,7 +847,7 @@ class SubTaskService:
         kw: str = "",
         task_type: Optional[str] = None,
         include_tag_detail: bool = False,
-        user_filter=None,
+        scope_filter: Optional[dict] = None,
     ) -> PaginationModel[SubTaskTinyOut]:
         filter_dict: dict = {"tenant_id": tenant_id}
 
@@ -858,8 +858,7 @@ class SubTaskService:
                 {"computer_sn": {"$regex": keyword, "$options": "i"}},
                 {"start_date": {"$regex": keyword, "$options": "i"}},
             ]
-        if user_filter is not None:
-            filter_dict["user"] = user_filter
+        filter_dict = DataScopeService.and_filters(filter_dict, scope_filter)
 
         if task_type:
             pipeline = [
@@ -1164,9 +1163,15 @@ class SubTaskService:
         return f"{rate:.2f}%"
 
     @staticmethod
-    async def export_subtask(tenant_id: PydanticObjectId, target_date: date) -> list:
+    async def export_subtask(
+        tenant_id: PydanticObjectId,
+        target_date: date,
+        scope_filter: Optional[dict] = None,
+    ) -> list:
         subtasks = await SubTaskService.list_sub_tasks_detail(
-            tenant_id=tenant_id, start_date=target_date
+            tenant_id=tenant_id,
+            start_date=target_date,
+            scope_filter=scope_filter,
         )
         rows = []
         for t in subtasks:

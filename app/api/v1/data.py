@@ -30,7 +30,7 @@ from datetime import date
 from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
-from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
+from app.core.dal import get_scope_filter, get_tenant_id, get_tenant_id_or_None
 from typing import Optional
 from app.core.logging_config import logger
 
@@ -131,7 +131,7 @@ async def list_data(
     user=Depends(require_permissions("data:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     out_task_id: str = Query(None, description="任务ID", example="20260202W001"),
-    user_filter=Depends(get_user_filter),
+    scope_filter=Depends(get_scope_filter("data")),
 ):
     try:
         r = await DataService.list_data(
@@ -145,7 +145,7 @@ async def list_data(
             task_type=task_type,
             tenant_id=tenant_id,
             out_task_id=out_task_id,
-            user_filter=user_filter,
+            scope_filter=scope_filter,
         )
         return ResponseModel.ok(r)
     except Exception as e:
@@ -163,14 +163,14 @@ async def export_data(
     workstation: str = Query(..., description="工位号", example="1"),
     user=Depends(require_permissions("data:list")),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
-    user_filter=Depends(get_user_filter),
+    scope_filter=Depends(get_scope_filter("data")),
 ):
     try:
         rows = await DataService.export(
             target_date=target_date,
             workstation=workstation,
             tenant_id=tenant_id,
-            user_filter=user_filter,
+            scope_filter=scope_filter,
         )
         df = pd.DataFrame(rows)
         output = io.BytesIO()
@@ -204,10 +204,10 @@ async def get_data(
         description="数据id",
         example="64b2f9a8d65f9a0012345678",
     ),
-    user_filter=Depends(get_user_filter),
+    scope_filter=Depends(get_scope_filter("data")),
 ):
     try:
-        r = await DataService.get_data(data_id, user_filter=user_filter)
+        r = await DataService.get_data(data_id, scope_filter=scope_filter)
         return ResponseModel.ok(r)
     except HTTPException as e:
         return ResponseModel.err(str(e.detail))
@@ -273,11 +273,12 @@ async def get_data_preview(
         description="数据id",
         example="64b2f9a8d65f9a0012345678",
     ),
-    user_filter=Depends(get_user_filter),
+    scope_filter=Depends(get_scope_filter("data")),
 ):
     try:
         r = await DataService.transcode_video_by_data_id(
-            data_id, user_filter=user_filter
+            data_id,
+            scope_filter=scope_filter,
         )
         return ResponseModel.ok(r)
     except HTTPException as e:
@@ -368,13 +369,13 @@ async def delete_data(
     ),
     user=Depends(require_permissions("data:delete")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
-    user_filter=Depends(get_user_filter),
+    scope_filter=Depends(get_scope_filter("data")),
 ):
     try:
         r = await DataService.delete_data(
             data_id=data_id,
             tenant_id=tenant_id,
-            user_filter=user_filter,
+            scope_filter=scope_filter,
         )
         if r:
             return ResponseModel.ok()

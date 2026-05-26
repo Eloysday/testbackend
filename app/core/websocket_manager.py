@@ -2,9 +2,7 @@ from fastapi import WebSocket
 from beanie import PydanticObjectId
 from collections import defaultdict
 from typing import Optional, Set, List
-import logging
-
-logger = logging.getLogger(__name__)
+from app.core.logging_config import logger
 
 class _Conn:
     __slots__ = ("ws", "user_id", "roles", "client_type")

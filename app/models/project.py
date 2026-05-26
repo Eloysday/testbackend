@@ -2,6 +2,7 @@ from datetime import datetime, timezone, date
 from typing import Optional, List
 from beanie import Document, PydanticObjectId
 from pydantic import Field
+from pymongo import IndexModel
 
 
 class Project(Document):
@@ -31,3 +32,13 @@ class Project(Document):
 
     class Settings:
         name = "project"
+        indexes = [
+            IndexModel(
+                [("tenant_id", 1), ("status", 1), ("production_owner", 1)],
+                name="idx_project_tenant_status_production_owner",
+            ),
+            IndexModel(
+                [("tenant_id", 1), ("status", 1), ("delivery_owner", 1)],
+                name="idx_project_tenant_status_delivery_owner",
+            ),
+        ]

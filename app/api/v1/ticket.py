@@ -1,5 +1,4 @@
 ﻿from datetime import date
-import logging
 from typing import List, Optional
 
 import jwt as pyjwt
@@ -19,6 +18,7 @@ from fastapi import (
 from app.api.v1.auth import current_active_user
 from app.core.config import settings
 from app.core.dal import get_tenant_id_or_None
+from app.core.logging_config import logger
 from app.core.permissions import require_permissions, require_any_permissions
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
@@ -46,7 +46,6 @@ from app.schemas.ticket_schema import (
 from app.services.ticket_service import TicketService
 
 router = APIRouter(prefix="/ticket", tags=["工单管理"])
-logger = logging.getLogger(__name__)
 
 
 async def _has_permission(user: User, perm: str) -> bool:
@@ -170,12 +169,7 @@ async def today_stats(
     user: User = Depends(current_active_user),
 ):
     try:
-        tid = tenant_id if user.is_superuser else user.tenant_id
-        can_view_all = await _has_permission(user, "ticket:backend")
-        reporter_id = None if can_view_all else user.id
-        result = await TicketService.today_stats(
-            tenant_id=tid, reporter_id=reporter_id
-        )
+        result = await TicketService.today_stats(user, tenant_id=tenant_id)
         return ResponseModel.ok(result)
     except Exception as e:
         return ResponseModel.err(str(e))
@@ -492,10 +486,9 @@ async def ticket_ws(
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
+    tenant_id = user.tenant_id or tenant_id
     if tenant_id is None:
-        tenant_id = user.tenant_id
-    elif user.tenant_id != tenant_id and not user.is_superuser:
-        logger.warning(f"用户无权连接该组织：{user.id} -> {tenant_id}")
+        logger.warning(f"用户无可用租户信息，拒绝连接：{user.id}")
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 

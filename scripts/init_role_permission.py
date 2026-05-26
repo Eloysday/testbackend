@@ -1,5 +1,16 @@
 import requests
 import json
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from app.core.data_scope import (
+    get_default_data_scope_weight,
+    get_seed_data_scope_for_role,
+)
 
 # BASE_URL = "http://192.168.1.106:8001/api/v1"
 BASE_URL = "http://127.0.0.1:8001/api/v1"
@@ -494,6 +505,16 @@ for role in ROLES_LIST:
         filter_permission = f"{module}:filter"
         if filter_permission not in role_permissions:
             role_permissions.append(filter_permission)
+
+
+def apply_role_data_scope_defaults(role_list):
+    for role in role_list:
+        data_scope = get_seed_data_scope_for_role(role.get("code"))
+        role["data_scope"] = data_scope
+        role["data_scope_weight"] = get_default_data_scope_weight(data_scope)
+
+
+apply_role_data_scope_defaults(ROLES_LIST)
 
 SCENE_LIST = [
     {"code": "O", "name": "办公室场景"},

@@ -14,6 +14,7 @@ from app.models.data import Data
 from app.models.sub_task import SubTask
 from app.models.tos_config import TOSConfig
 from app.schemas.response import PaginationModel
+from app.services.data_scope_service import DataScopeService
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
 from app.services.tag_service import TagService
@@ -639,8 +640,13 @@ class TaskService:
         return await TaskService._to_task_read(t)
 
     @staticmethod
-    async def get_task(task_id: PydanticObjectId) -> Optional[TaskRead]:
-        task = await Task.get(task_id)
+    async def get_task(
+        task_id: PydanticObjectId,
+        scope_filter: Optional[dict[str, Any]] = None,
+    ) -> Optional[TaskRead]:
+        task = await Task.find_one(
+            DataScopeService.and_filters({"_id": task_id}, scope_filter)
+        )
         if not task:
             return None
 
@@ -833,9 +839,10 @@ class TaskService:
         deadline_end: Optional[date] = None,
         tag_ids: Optional[List[PydanticObjectId]] = None,
         include_tag_detail: bool = False,
-        team_leader: Optional[str] = None,
+        assigned_supervisor_email: Optional[str] = None,
         assigned_supervisor_emails: Optional[List[str]] = None,
         dispatch_status: Optional[str] = None,
+        scope_filter: Optional[dict[str, Any]] = None,
     ) -> PaginationModel[TaskRead]:
         match_conditions = {"tenant_id": tenant_id}
 
@@ -863,8 +870,8 @@ class TaskService:
             match_conditions["priority"] = {"$in": priorities}
         if arm_count is not None:
             match_conditions["arm_count"] = arm_count
-        if team_leader is not None:
-            match_conditions["assigned_supervisor_emails"] = team_leader
+        if assigned_supervisor_email is not None:
+            match_conditions["assigned_supervisor_emails"] = assigned_supervisor_email
         elif assigned_supervisor_emails:
             match_conditions["assigned_supervisor_emails"] = {
                 "$in": assigned_supervisor_emails
@@ -898,6 +905,7 @@ class TaskService:
             match_conditions["data_count"] = data_count_condition
 
         match_conditions["status"] = {"$ne": "DELETE"}
+        match_conditions = DataScopeService.and_filters(match_conditions, scope_filter)
         normalized_task_statuses = TaskService._normalize_task_filter_statuses(
             task_statuses
         )

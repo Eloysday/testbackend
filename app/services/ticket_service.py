@@ -1,12 +1,20 @@
-import logging
 import asyncio
 import random
 import string
 import re
+from collections.abc import Iterable
 from datetime import datetime, timezone, timedelta, date
-from typing import Optional, List
+from typing import Any, Optional, List
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
+from app.core.logging_config import logger
+from app.core.data_scope import (
+    DATA_SCOPE_PROJECT,
+    DATA_SCOPE_SELF,
+    DATA_SCOPE_SUPERVISED,
+    DATA_SCOPE_TEAM,
+    DATA_SCOPE_TENANT,
+)
 from app.models.ticket import Ticket, TicketLog
 from app.models.diagnostic import (
     DiagnosticCategory,
@@ -45,9 +53,10 @@ from app.models.user import User
 from app.models.role import Role
 from app.models.team import Team
 from app.models.ticket_notify_state import TicketNotifyState
+from app.models.sub_task import SubTask
+from app.services.data_scope_service import DataScopeService, ScopeContext
 from zoneinfo import ZoneInfo
 
-logger = logging.getLogger(__name__)
 TICKET_BACKEND_PERMISSION = "ticket:backend"
 TICKET_MANAGED_SCOPE_PERMISSION = "ticket:managed_scope"
 TICKET_NEW_NOTIFY_PERMISSION = "ticket:new_notify"
@@ -181,6 +190,200 @@ class TicketService:
         ) == "backend" and TicketService.can_receive_new_notify(permissions)
 
     @staticmethod
+    def _dedupe_object_ids(
+        values: Optional[Iterable[Any]],
+    ) -> list[PydanticObjectId]:
+        result: list[PydanticObjectId] = []
+        seen: set[str] = set()
+        for value in values or []:
+            if not value:
+                continue
+            key = str(value)
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(value)
+        return result
+
+    @staticmethod
+    def _non_empty_strings(values: Optional[Iterable[Any]]) -> list[str]:
+        result: list[str] = []
+        seen: set[str] = set()
+        for value in values or []:
+            text = str(value).strip() if value is not None else ""
+            if not text or text in seen:
+                continue
+            seen.add(text)
+            result.append(text)
+        return result
+
+    @staticmethod
+    def _or_filters(*filters: Optional[dict[str, Any]]) -> dict[str, Any]:
+        parts: list[dict[str, Any]] = []
+        for filter_item in filters:
+            if not filter_item:
+                continue
+            if "$or" in filter_item and len(filter_item) == 1:
+                parts.extend(
+                    child for child in filter_item["$or"] if isinstance(child, dict)
+                )
+            else:
+                parts.append(filter_item)
+        if not parts:
+            return {}
+        if len(parts) == 1:
+            return parts[0]
+        return {"$or": parts}
+
+    @staticmethod
+    def _reporter_or_assignee_filter(
+        user_ids: Optional[Iterable[PydanticObjectId]],
+    ) -> Optional[dict[str, Any]]:
+        normalized_user_ids = TicketService._dedupe_object_ids(user_ids)
+        if not normalized_user_ids:
+            return None
+        return TicketService._or_filters(
+            {"reporter_id": {"$in": normalized_user_ids}},
+            TicketService._build_current_assignee_scope_filter(normalized_user_ids),
+        )
+
+    @staticmethod
+    def _task_link_filter(
+        task_ids: Optional[Iterable[PydanticObjectId]] = None,
+        out_task_ids: Optional[Iterable[str]] = None,
+        sub_task_ids: Optional[Iterable[PydanticObjectId]] = None,
+    ) -> Optional[dict[str, Any]]:
+        task_clauses: list[dict[str, Any]] = []
+        normalized_task_ids = TicketService._dedupe_object_ids(task_ids)
+        normalized_out_task_ids = TicketService._non_empty_strings(out_task_ids)
+        normalized_sub_task_ids = TicketService._dedupe_object_ids(sub_task_ids)
+
+        if normalized_task_ids:
+            task_clauses.append({"task_id": {"$in": normalized_task_ids}})
+        if normalized_out_task_ids:
+            task_clauses.append({"out_task_id": {"$in": normalized_out_task_ids}})
+        if normalized_sub_task_ids:
+            task_clauses.append({"sub_task_id": {"$in": normalized_sub_task_ids}})
+        return TicketService._or_filters(*task_clauses) or None
+
+    @staticmethod
+    def _ticket_matches_user_ids(
+        ticket: Ticket,
+        user_ids: Optional[Iterable[PydanticObjectId]],
+    ) -> bool:
+        normalized_user_ids = {
+            str(user_id) for user_id in TicketService._dedupe_object_ids(user_ids)
+        }
+        if not normalized_user_ids:
+            return False
+        if str(ticket.reporter_id) in normalized_user_ids:
+            return True
+        assignee_id = TicketService._get_current_assignee(ticket)
+        return assignee_id is not None and str(assignee_id) in normalized_user_ids
+
+    @staticmethod
+    async def _resolve_subtask_ids_by_task_ids(
+        task_ids: Optional[Iterable[PydanticObjectId]],
+        tenant_id: Optional[PydanticObjectId],
+    ) -> list[PydanticObjectId]:
+        normalized_task_ids = TicketService._dedupe_object_ids(task_ids)
+        if not normalized_task_ids or not tenant_id:
+            return []
+        docs = await SubTask.aggregate(
+            [
+                {
+                    "$match": {
+                        "tenant_id": tenant_id,
+                        "task_id": {"$in": normalized_task_ids},
+                    }
+                },
+                {"$project": {"_id": 1}},
+            ]
+        ).to_list()
+        return TicketService._dedupe_object_ids(
+            item.get("_id") for item in docs if item.get("_id")
+        )
+
+    @staticmethod
+    async def _build_ticket_scope_filter_from_context(
+        context: ScopeContext,
+    ) -> dict[str, Any]:
+        if context.is_superuser:
+            return {}
+
+        if DATA_SCOPE_TENANT in context.effective_data_scopes:
+            if context.tenant_id is None:
+                return DataScopeService.empty_filter()
+            return {"tenant_id": context.tenant_id}
+
+        scope_filters: list[dict[str, Any]] = []
+        if DATA_SCOPE_SELF in context.effective_data_scopes and context.user_id:
+            self_filter = TicketService._reporter_or_assignee_filter([context.user_id])
+            if self_filter:
+                scope_filters.append(self_filter)
+
+        if DATA_SCOPE_TEAM in context.effective_data_scopes:
+            team_filter = TicketService._reporter_or_assignee_filter(
+                context.team_member_user_ids
+            )
+            if team_filter:
+                scope_filters.append(team_filter)
+
+        if DATA_SCOPE_SUPERVISED in context.effective_data_scopes:
+            supervised_sub_task_ids = await TicketService._resolve_subtask_ids_by_task_ids(
+                context.supervised_task_ids,
+                context.tenant_id,
+            )
+            supervised_filter = TicketService._task_link_filter(
+                task_ids=context.supervised_task_ids,
+                out_task_ids=context.supervised_out_task_ids,
+                sub_task_ids=supervised_sub_task_ids,
+            )
+            if supervised_filter:
+                scope_filters.append(supervised_filter)
+
+        if DATA_SCOPE_PROJECT in context.effective_data_scopes:
+            project_sub_task_ids = await TicketService._resolve_subtask_ids_by_task_ids(
+                context.project_task_ids,
+                context.tenant_id,
+            )
+            project_filter = TicketService._task_link_filter(
+                task_ids=context.project_task_ids,
+                out_task_ids=context.project_out_task_ids,
+                sub_task_ids=project_sub_task_ids,
+            )
+            if project_filter:
+                scope_filters.append(project_filter)
+
+        base_filter = TicketService._or_filters(*scope_filters)
+        if not base_filter:
+            base_filter = DataScopeService.empty_filter()
+
+        if context.tenant_id is None:
+            return base_filter
+        return DataScopeService.and_filters(
+            {"tenant_id": context.tenant_id},
+            base_filter,
+        )
+
+    @staticmethod
+    async def build_ticket_scope_filter(
+        user: Optional[User],
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> tuple[ScopeContext, dict[str, Any]]:
+        context = await DataScopeService.build_scope_context(user)
+        if tenant_id is not None:
+            context.tenant_id = tenant_id
+        if context.is_superuser:
+            scope_filter = {"tenant_id": tenant_id} if tenant_id is not None else {}
+        else:
+            scope_filter = await TicketService._build_ticket_scope_filter_from_context(
+                context
+            )
+        logger.info("工单范围解析完成 有效数据范围={}", context.effective_data_scopes)
+        return context, scope_filter
+
+    @staticmethod
     async def get_managed_member_user_ids(
         tenant_id: PydanticObjectId,
         team_leader_email: str,
@@ -224,9 +427,14 @@ class TicketService:
     def _build_current_assignee_scope_filter(
         user_ids: List[PydanticObjectId],
     ) -> dict:
+        normalized_user_ids = TicketService._dedupe_object_ids(user_ids)
+        if not normalized_user_ids:
+            return {"_id": {"$in": []}}
         return {
-            "stages.assignee_id": {"$in": user_ids},
-            "$expr": {"$in": [TicketService._current_assignee_expr(), user_ids]},
+            "stages.assignee_id": {"$in": normalized_user_ids},
+            "$expr": {
+                "$in": [TicketService._current_assignee_expr(), normalized_user_ids]
+            },
         }
 
     @staticmethod
@@ -234,18 +442,10 @@ class TicketService:
         current_user_id: PydanticObjectId,
         managed_user_ids: List[PydanticObjectId],
     ) -> dict:
-        scope_filters: List[dict] = [
-            {"reporter_id": current_user_id},
-            TicketService._build_current_assignee_scope_filter([current_user_id]),
-        ]
-        if managed_user_ids:
-            scope_filters.append({"reporter_id": {"$in": managed_user_ids}})
-            scope_filters.append(
-                TicketService._build_current_assignee_scope_filter(managed_user_ids)
-            )
-        if len(scope_filters) == 1:
-            return scope_filters[0]
-        return {"$or": scope_filters}
+        return TicketService._or_filters(
+            TicketService._reporter_or_assignee_filter([current_user_id]),
+            TicketService._reporter_or_assignee_filter(managed_user_ids),
+        )
 
     @staticmethod
     def build_managed_stats_reporter_filter(
@@ -253,97 +453,37 @@ class TicketService:
         managed_user_ids: List[PydanticObjectId],
     ) -> Optional[dict]:
         """构建统计接口的数据范围过滤条件"""
-        all_user_ids = [current_user_id] + managed_user_ids
-        scope_filters: List[dict] = [
-            {"reporter_id": {"$in": all_user_ids}},
-            {
-                "stages.assignee_id": {"$in": all_user_ids},
-                "$expr": {
-                    "$in": [TicketService._current_assignee_expr(), all_user_ids]
-                },
-            },
-        ]
-        return {"$or": scope_filters}
+        return TicketService._reporter_or_assignee_filter(
+            [current_user_id, *managed_user_ids]
+        )
 
     @staticmethod
     def _ticket_matches_current_user_scope(
         ticket: Ticket,
         user_id: PydanticObjectId,
     ) -> bool:
-        if ticket.reporter_id == user_id:
-            return True
-        return TicketService._get_current_assignee(ticket) == user_id
+        return TicketService._ticket_matches_user_ids(ticket, [user_id])
 
     @staticmethod
     def _ticket_matches_managed_member_scope(
         ticket: Ticket,
         managed_user_ids: List[PydanticObjectId],
     ) -> bool:
-        if not managed_user_ids:
-            return False
-        managed_user_id_set = {str(user_id) for user_id in managed_user_ids}
-        if str(ticket.reporter_id) in managed_user_id_set:
-            return True
-        assignee_id = TicketService._get_current_assignee(ticket)
-        return assignee_id is not None and str(assignee_id) in managed_user_id_set
+        return TicketService._ticket_matches_user_ids(ticket, managed_user_ids)
 
     @staticmethod
     async def can_access_ticket(
         ticket: Ticket,
         user: User,
-        permissions: set[str],
+        permissions: set[str] | None = None,
     ) -> bool:
-        if user.is_superuser or TicketService.has_backend_permission(permissions):
-            return True
-        if TicketService._ticket_matches_current_user_scope(ticket, user.id):
-            return True
-        if not TicketService.has_managed_scope_permission(permissions):
-            return False
-        managed_user_ids = await TicketService.get_managed_member_user_ids(
-            ticket.tenant_id, user.email
+        _, scope_filter = await TicketService.build_ticket_scope_filter(
+            user,
+            ticket.tenant_id,
         )
-        return TicketService._ticket_matches_managed_member_scope(
-            ticket, managed_user_ids
-        )
+        query_filter = DataScopeService.and_filters({"_id": ticket.id}, scope_filter)
+        return await Ticket.find(query_filter).count() > 0
 
-    # @staticmethod
-    # async def _validate_managed_scope_assignment(
-    #     ticket: Ticket,
-    #     operator: User,
-    #     permissions: set[str],
-    #     assignee_email: str,
-    # ) -> None:
-    #     if operator.is_superuser or TicketService.has_backend_permission(permissions):
-    #         return
-    #     if not TicketService.has_managed_scope_permission(permissions):
-    #         return
-
-    #     managed_user_ids = await TicketService.get_managed_member_user_ids(
-    #         ticket.tenant_id, operator.email
-    #     )
-    #     in_allowed_ticket_scope = ticket.reporter_id == operator.id or (
-    #         TicketService._ticket_matches_managed_member_scope(
-    #             ticket, managed_user_ids
-    #         )
-    #     )
-    #     if not in_allowed_ticket_scope:
-    #         raise HTTPException(
-    #             status_code=status.HTTP_403_FORBIDDEN,
-    #             detail="仅可分配本人管理范围内的工单",
-    #         )
-
-    #     managed_team = await Team.find_one(
-    #         {
-    #             "tenant_id": ticket.tenant_id,
-    #             "team_leader_email": operator.email,
-    #             "group_leader_email": assignee_email,
-    #         }
-    #     )
-    #     if not managed_team:
-    #         raise HTTPException(
-    #             status_code=status.HTTP_403_FORBIDDEN,
-    #             detail="仅可分配给本人管理小组的组长",
-    #         )
 
     # ── 创建 ──
 
@@ -433,9 +573,8 @@ class TicketService:
     ) -> TicketListResponse:
         tid = tenant_id if user.is_superuser else user.tenant_id
         permissions = await TicketService.get_user_permissions(user)
-        can_view_all = TicketService.has_backend_permission(permissions)
-        can_view_managed = TicketService.has_managed_scope_permission(permissions)
         can_receive_new_notify = TicketService.can_receive_new_notify(permissions)
+        _, access_filter = await TicketService.build_ticket_scope_filter(user, tid)
 
         reporter_id_given = bool(reporter_id and str(reporter_id).strip())
         assignee_id_given = bool(assignee_id and str(assignee_id).strip())
@@ -446,50 +585,13 @@ class TicketService:
             assignee_id, tid
         )
 
-        access_filter = None
-        filter_reporter_id = None
-        filter_assignee_id = None
+        if reporter_id_given and not resolved_reporter_id:
+            return TicketService._empty_ticket_list_response(current, size)
+        if assignee_id_given and not resolved_assignee_id:
+            return TicketService._empty_ticket_list_response(current, size)
 
-        if can_view_all:
-            if (reporter_id_given and not resolved_reporter_id) or (
-                assignee_id_given and not resolved_assignee_id
-            ):
-                return TicketService._empty_ticket_list_response(current, size)
-            filter_reporter_id = resolved_reporter_id if reporter_id_given else None
-            filter_assignee_id = resolved_assignee_id if assignee_id_given else None
-        elif can_view_managed:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(
-                tid, user.email
-            )
-            managed_user_id_set = {str(user_id) for user_id in managed_user_ids}
-            access_filter = TicketService.build_managed_list_access_filter(
-                user.id, managed_user_ids
-            )
-
-            if reporter_id_given:
-                if not resolved_reporter_id:
-                    return TicketService._empty_ticket_list_response(current, size)
-                reporter_id_str = str(resolved_reporter_id)
-                if (
-                    reporter_id_str != str(user.id)
-                    and reporter_id_str not in managed_user_id_set
-                ):
-                    return TicketService._empty_ticket_list_response(current, size)
-                filter_reporter_id = resolved_reporter_id
-
-            if assignee_id_given:
-                if not resolved_assignee_id:
-                    return TicketService._empty_ticket_list_response(current, size)
-                assignee_id_str = str(resolved_assignee_id)
-                if (
-                    assignee_id_str != str(user.id)
-                    and assignee_id_str not in managed_user_id_set
-                ):
-                    return TicketService._empty_ticket_list_response(current, size)
-                filter_assignee_id = resolved_assignee_id
-        else:
-            access_filter = {"reporter_id": user.id}
-            filter_reporter_id = user.id
+        filter_reporter_id = resolved_reporter_id if reporter_id_given else None
+        filter_assignee_id = resolved_assignee_id if assignee_id_given else None
 
         result = await TicketService.list_tickets(
             tenant_id=tid,
@@ -524,8 +626,7 @@ class TicketService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="工单未找到",
             )
-        permissions = await TicketService.get_user_permissions(user)
-        if not await TicketService.can_access_ticket(ticket, user, permissions):
+        if not await TicketService.can_access_ticket(ticket, user):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="无权查看此工单",
@@ -821,21 +922,13 @@ class TicketService:
         if not TicketService.can_receive_new_notify(permissions):
             return None
 
-        filt: dict = {"tenant_id": tenant_id, "status": "pending"}
-        and_filters: list[dict] = []
-        if TicketService.has_managed_scope_permission(
-            permissions
-        ) and not TicketService.has_backend_permission(permissions):
-            managed_user_ids = await TicketService.get_managed_member_user_ids(
-                tenant_id, user.email
-            )
-            if not managed_user_ids:
-                return None
-            and_filters.append({"reporter_id": {"$in": managed_user_ids}})
+        _, scope_filter = await TicketService.build_ticket_scope_filter(user, tenant_id)
+        filt = DataScopeService.and_filters(
+            scope_filter,
+            {"tenant_id": tenant_id, "status": "pending"},
+        )
         if state:
             filt["created_at"] = {"$gt": state.last_read_at}
-        if and_filters:
-            filt["$and"] = and_filters
         return filt
 
     @staticmethod
@@ -1095,10 +1188,15 @@ class TicketService:
 
     @staticmethod
     async def today_stats(
+        user: User,
         tenant_id: Optional[PydanticObjectId] = None,
-        reporter_id: Optional[PydanticObjectId] = None,
         tz_name: str = "Asia/Shanghai",
     ) -> TicketTodayStats:
+        tid = tenant_id if user.is_superuser else user.tenant_id
+        context, ticket_scope_filter = await TicketService.build_ticket_scope_filter(
+            user,
+            tid,
+        )
         tz = ZoneInfo(tz_name)
         now_utc = datetime.utcnow()
         now_local = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
@@ -1107,21 +1205,29 @@ class TicketService:
             tzinfo=None
         )
 
-        filt: dict = {
-            "created_at": {"$gte": today_start_utc},
-        }
-        if tenant_id:
-            filt["tenant_id"] = tenant_id
-        if reporter_id:
-            filt["reporter_id"] = reporter_id
+        filt = DataScopeService.and_filters(
+            ticket_scope_filter,
+            {"created_at": {"$gte": today_start_utc}},
+        )
 
-        usage_filter: dict = {
-            "used_at": {"$gte": today_start_utc},
-        }
-        if tenant_id:
-            usage_filter["tenant_id"] = tenant_id
-        if reporter_id:
-            usage_filter["user_id"] = reporter_id
+        usage_filter: dict[str, Any] = {"used_at": {"$gte": today_start_utc}}
+        if tid:
+            usage_filter["tenant_id"] = tid
+        if context.is_superuser and tid is None:
+            pass
+        elif DATA_SCOPE_TENANT in context.effective_data_scopes:
+            pass
+        else:
+            usage_user_ids: list[PydanticObjectId] = []
+            if DATA_SCOPE_SELF in context.effective_data_scopes and context.user_id:
+                usage_user_ids.append(context.user_id)
+            if DATA_SCOPE_TEAM in context.effective_data_scopes:
+                usage_user_ids.extend(context.team_member_user_ids)
+            usage_user_ids = TicketService._dedupe_object_ids(usage_user_ids)
+            if usage_user_ids:
+                usage_filter["user_id"] = {"$in": usage_user_ids}
+            else:
+                usage_filter["user_id"] = {"$in": []}
 
         diagnostic_used = await DiagnosticUsageRecord.find(usage_filter).count()
         pipeline = [
@@ -1351,8 +1457,7 @@ class TicketService:
         tz_name: str = "Asia/Shanghai",
     ) -> TicketDashboardStats:
         tid = tenant_id if user.is_superuser else user.tenant_id
-        permissions = await TicketService.get_user_permissions(user)
-        can_view_all = TicketService.has_backend_permission(permissions)
+        _, ticket_scope_filter = await TicketService.build_ticket_scope_filter(user, tid)
 
         tz = ZoneInfo(tz_name)
         now_utc = datetime.utcnow()
@@ -1362,16 +1467,10 @@ class TicketService:
             tzinfo=None
         )
 
-        base_filt: dict = {"ticket_type": {"$ne": "self_handling"}, "tenant_id": tid}
-
-        if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(
-                tid, user.email
-            )
-            reporter_filter = TicketService.build_managed_stats_reporter_filter(
-                user.id, managed_user_ids
-            )
-            base_filt.update(reporter_filter)
+        base_filt = DataScopeService.and_filters(
+            ticket_scope_filter,
+            {"ticket_type": {"$ne": "self_handling"}},
+        )
         grouped_stats = {
             "_id": None,
             "total": {"$sum": 1},
@@ -1500,8 +1599,7 @@ class TicketService:
         tz_name: str = "Asia/Shanghai",
     ) -> TopHelpersResponse:
         tid = tenant_id if user.is_superuser else user.tenant_id
-        permissions = await TicketService.get_user_permissions(user)
-        can_view_all = TicketService.has_backend_permission(permissions)
+        _, ticket_scope_filter = await TicketService.build_ticket_scope_filter(user, tid)
 
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
@@ -1510,20 +1608,13 @@ class TicketService:
         )
         start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        filt: dict = {
-            "status": {"$in": list(TERMINAL_STATUSES)},
-            "created_at": {"$gte": start_utc},
-            "tenant_id": tid,
-        }
-
-        if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(
-                tid, user.email
-            )
-            reporter_filter = TicketService.build_managed_stats_reporter_filter(
-                user.id, managed_user_ids
-            )
-            filt.update(reporter_filter)
+        filt = DataScopeService.and_filters(
+            ticket_scope_filter,
+            {
+                "status": {"$in": list(TERMINAL_STATUSES)},
+                "created_at": {"$gte": start_utc},
+            },
+        )
         pipeline = [
             {"$match": filt},
             {
@@ -1613,8 +1704,7 @@ class TicketService:
         tz_name: str = "Asia/Shanghai",
     ) -> CategoryDistributionResponse:
         tid = tenant_id if user.is_superuser else user.tenant_id
-        permissions = await TicketService.get_user_permissions(user)
-        can_view_all = TicketService.has_backend_permission(permissions)
+        _, ticket_scope_filter = await TicketService.build_ticket_scope_filter(user, tid)
 
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
@@ -1623,20 +1713,13 @@ class TicketService:
         )
         start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        filt: dict = {
-            "status": {"$in": list(TERMINAL_STATUSES)},
-            "created_at": {"$gte": start_utc},
-            "tenant_id": tid,
-        }
-
-        if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(
-                tid, user.email
-            )
-            reporter_filter = TicketService.build_managed_stats_reporter_filter(
-                user.id, managed_user_ids
-            )
-            filt.update(reporter_filter)
+        filt = DataScopeService.and_filters(
+            ticket_scope_filter,
+            {
+                "status": {"$in": list(TERMINAL_STATUSES)},
+                "created_at": {"$gte": start_utc},
+            },
+        )
         pipeline = [
             {"$match": filt},
             {
@@ -1750,8 +1833,7 @@ class TicketService:
         tz_name: str = "Asia/Shanghai",
     ) -> TicketTrendResponse:
         tid = tenant_id if user.is_superuser else user.tenant_id
-        permissions = await TicketService.get_user_permissions(user)
-        can_view_all = TicketService.has_backend_permission(permissions)
+        _, ticket_scope_filter = await TicketService.build_ticket_scope_filter(user, tid)
 
         tz = ZoneInfo(tz_name)
         now_local = datetime.utcnow().replace(tzinfo=timezone.utc).astimezone(tz)
@@ -1760,33 +1842,26 @@ class TicketService:
         )
         start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-        filt: dict = {
-            "ticket_type": {"$ne": "self_handling"},
-            "tenant_id": tid,
-            "$or": [
-                {"created_at": {"$gte": start_utc}},
-                {"completed_at": {"$gte": start_utc}},
-                {
-                    "status": "cancelled",
-                    "stages": {
-                        "$elemMatch": {
-                            "action": "status_change",
-                            "to_status": "cancelled",
-                            "operated_at": {"$gte": start_utc},
-                        }
+        filt = DataScopeService.and_filters(
+            ticket_scope_filter,
+            {
+                "ticket_type": {"$ne": "self_handling"},
+                "$or": [
+                    {"created_at": {"$gte": start_utc}},
+                    {"completed_at": {"$gte": start_utc}},
+                    {
+                        "status": "cancelled",
+                        "stages": {
+                            "$elemMatch": {
+                                "action": "status_change",
+                                "to_status": "cancelled",
+                                "operated_at": {"$gte": start_utc},
+                            }
+                        },
                     },
-                },
-            ],
-        }
-
-        if not can_view_all:
-            managed_user_ids = await TicketService.get_managed_member_user_ids(
-                tid, user.email
-            )
-            reporter_filter = TicketService.build_managed_stats_reporter_filter(
-                user.id, managed_user_ids
-            )
-            filt.update(reporter_filter)
+                ],
+            },
+        )
 
         date_keys = []
         for i in range(days):
@@ -2324,18 +2399,7 @@ class TicketService:
             notify_users = await TicketService._list_new_notify_users(ticket.tenant_id)
             for user in notify_users:
                 permissions = await TicketService.get_user_permissions(user)
-                should_send = TicketService.has_backend_permission(permissions)
-                if (
-                    not should_send
-                    and TicketService.has_managed_scope_permission(permissions)
-                    and TicketService.has_new_notify_permission(permissions)
-                ):
-                    managed_user_ids = await TicketService.get_managed_member_user_ids(
-                        ticket.tenant_id, user.email
-                    )
-                    should_send = TicketService._ticket_matches_managed_member_scope(
-                        ticket, managed_user_ids
-                    )
+                should_send = await TicketService.can_access_ticket(ticket, user)
                 if not should_send:
                     continue
                 unread_count = await TicketService._count_unread_new_notify(
@@ -2432,31 +2496,6 @@ class TicketService:
             ticket, message, include_assignee=include_assignee
         )
         return
-        # if message is None:
-        #     message = {
-        #         "event": "ticket_updated",
-        #         "action": "unknown",
-        #         "ticket": TicketRead.model_validate(ticket).model_dump(mode="json"),
-        #     }
-        # # 通知当前租户的后台用户
-        # backend_user_ids = ticket_websocket_manager.get_tenant_backend_user_ids(
-        #     ticket.tenant_id
-        # )
-        # for user_id in backend_user_ids:
-        #     if user_id != str(ticket.reporter_id):  # 避免重复通知
-        #         await ticket_websocket_manager.broadcast_to_user(
-        #             ticket.tenant_id, message, user_id
-        #         )
-        # # 通知上报人
-        # await ticket_websocket_manager.broadcast_to_user(
-        #     ticket.tenant_id, message, str(ticket.reporter_id)
-        # )
-        # if include_assignee:
-        #     assignee_id = TicketService._get_current_assignee(ticket)
-        #     if assignee_id:
-        #         await ticket_websocket_manager.broadcast_to_user(
-        #             ticket.tenant_id, message, str(assignee_id)
-        #         )
 
     # ── 内部工具 ──
 
@@ -2473,48 +2512,29 @@ class TicketService:
             }
 
         notified_user_ids: set[str] = set()
-        backend_user_ids = ticket_websocket_manager.get_tenant_user_ids_by_permissions(
-            ticket.tenant_id,
-            BACKEND_PERMS,
-        )
-        for user_id in backend_user_ids:
-            if user_id == str(ticket.reporter_id):
-                continue
-            await ticket_websocket_manager.broadcast_to_user(
-                ticket.tenant_id, message, user_id
-            )
-            notified_user_ids.add(user_id)
-
-        managed_scope_user_ids = (
-            ticket_websocket_manager.get_tenant_user_ids_by_permissions(
-                ticket.tenant_id,
-                {TICKET_MANAGED_SCOPE_PERMISSION},
-                BACKEND_PERMS,
-            )
-        )
-        if managed_scope_user_ids:
-            managed_scope_users = await User.find(
+        tenant_user_ids = {
+            conn.user_id
+            for room_key, conn in ticket_websocket_manager.iter_connections()
+            if room_key == str(ticket.tenant_id)
+        }
+        candidate_user_ids = [
+            PydanticObjectId(user_id)
+            for user_id in tenant_user_ids
+            if user_id not in notified_user_ids
+        ]
+        if candidate_user_ids:
+            candidate_users = await User.find(
                 {
-                    "_id": {
-                        "$in": [
-                            PydanticObjectId(user_id)
-                            for user_id in managed_scope_user_ids
-                        ]
-                    },
+                    "_id": {"$in": candidate_user_ids},
                     "tenant_id": ticket.tenant_id,
                     "is_active": True,
                 }
             ).to_list()
-            for user in managed_scope_users:
+            for user in candidate_users:
                 user_id_str = str(user.id)
                 if user_id_str in notified_user_ids or user.id == ticket.reporter_id:
                     continue
-                managed_user_ids = await TicketService.get_managed_member_user_ids(
-                    ticket.tenant_id, user.email
-                )
-                if not TicketService._ticket_matches_managed_member_scope(
-                    ticket, managed_user_ids
-                ):
+                if not await TicketService.can_access_ticket(ticket, user):
                     continue
                 await ticket_websocket_manager.broadcast_to_user(
                     ticket.tenant_id, message, user_id_str

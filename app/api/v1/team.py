@@ -3,9 +3,10 @@ from typing import Optional
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
 
-from app.core.dal import get_tenant_id, get_tenant_id_or_None, has_global_data_scope
+from app.core.dal import get_tenant_id, get_tenant_id_or_None
 from app.core.permissions import require_permissions
 from app.models.team import Team
+from app.core.data_scope import DATA_SCOPE_TENANT
 from app.schemas.filter_schema import FilterOption
 from app.schemas.response import PaginationModel, ResponseModel
 from app.schemas.team_schema import (
@@ -15,6 +16,7 @@ from app.schemas.team_schema import (
     TeamUpdate,
 )
 from app.schemas.user_schema import UserCandidateRead
+from app.services.data_scope_service import DataScopeService
 from app.services.filter_option_service import FilterOptionService
 from app.services.team_service import TeamService
 
@@ -68,7 +70,8 @@ async def list_teams(
     user=Depends(require_permissions("team:list")),
 ):
     try:
-        if _is_team_leader_user(user) and not has_global_data_scope(user):
+        has_tenant_scope = await DataScopeService.user_has_scope(user, DATA_SCOPE_TENANT)
+        if _is_team_leader_user(user) and not has_tenant_scope:
             data = await TeamService.list_teams(
                 tenant_id=tenant_id,
                 size=size,
@@ -100,7 +103,8 @@ async def filter_teams(
 ):
     try:
         filter_dict = {"tenant_id": tenant_id}
-        if _is_team_leader_user(user) and not has_global_data_scope(user):
+        has_tenant_scope = await DataScopeService.user_has_scope(user, DATA_SCOPE_TENANT)
+        if _is_team_leader_user(user) and not has_tenant_scope:
             filter_dict["team_leader_email"] = user.email
         filter_dict.update(
             FilterOptionService.keyword_filter(
@@ -165,9 +169,10 @@ async def get_team(
 ):
     try:
         team = await TeamService.get_team(team_id, tenant_id)
+        has_tenant_scope = await DataScopeService.user_has_scope(user, DATA_SCOPE_TENANT)
         if (
             _is_team_leader_user(user)
-            and not has_global_data_scope(user)
+            and not has_tenant_scope
             and team.team_leader_email != user.email
         ):
             return ResponseModel.err("无权查看该小组")

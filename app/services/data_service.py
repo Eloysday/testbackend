@@ -1,4 +1,4 @@
-import re
+﻿import re
 from typing import List, Optional, Dict, Any
 import json
 import os
@@ -32,6 +32,7 @@ from app.schemas.data_query_schema import (
     DataQueryExportTaskAcceptedResponse,
 )
 from app.schemas.public_query_export_record_schema import PublicQueryExportRecordRead
+from app.services.data_scope_service import DataScopeService
 from app.services.task_service import TaskService
 from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
@@ -151,22 +152,11 @@ class DataService:
         return data
 
     @staticmethod
-    def _check_user_access(data_user: Optional[str], user_filter) -> None:
-        """检查当前用户是否有权访问该数据，无权时抛出 403"""
-        if user_filter is None:
-            return
-        if isinstance(user_filter, dict) and "$in" in user_filter:
-            if data_user not in user_filter["$in"]:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="无权访问该数据",
-                )
-        elif isinstance(user_filter, str):
-            if data_user != user_filter:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="无权访问该数据",
-                )
+    def _merge_scope_filter(
+        business_filter: dict[str, Any],
+        scope_filter: Optional[dict[str, Any]],
+    ) -> dict[str, Any]:
+        return DataScopeService.and_filters(business_filter, scope_filter)
 
     def _extract_session_path_date(session_path: Optional[str]) -> Optional[str]:
         if not session_path:
@@ -1851,15 +1841,14 @@ class DataService:
     async def delete_data(
         data_id: PydanticObjectId,
         tenant_id: Optional[PydanticObjectId] = None,
-        user_filter=None,
+        scope_filter: Optional[dict[str, Any]] = None,
     ) -> bool:
         query: Dict[str, Any] = {"_id": data_id, "status": {"$ne": "DELETE"}}
         if tenant_id:
             query["tenant_id"] = tenant_id
-        if user_filter is not None:
-            query["user"] = user_filter
-
-        existing = await Data.find_one(query)
+        existing = await Data.find_one(
+            DataService._merge_scope_filter(query, scope_filter)
+        )
         if not existing:
             return False
 
@@ -2187,13 +2176,17 @@ class DataService:
         return export_target
 
     @staticmethod
-    async def get_data(data_id: PydanticObjectId, user_filter=None) -> DataRead:
-        d = await Data.get(data_id)
+    async def get_data(
+        data_id: PydanticObjectId,
+        scope_filter: Optional[dict[str, Any]] = None,
+    ) -> DataRead:
+        d = await Data.find_one(
+            DataService._merge_scope_filter({"_id": data_id}, scope_filter)
+        )
         if not d:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
             )
-        DataService._check_user_access(d.user, user_filter)
         try:
             project_future = Project.get(d.project_id)
             task_future = Task.get(d.task_id)
@@ -2242,7 +2235,7 @@ class DataService:
         task_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
-        user_filter=None,
+        scope_filter: Optional[dict[str, Any]] = None,
     ) -> PaginationModel[DataRead]:
         filter_dict: dict = {"status": "NORMAL"}
         if tenant_id:
@@ -2264,8 +2257,7 @@ class DataService:
             filter_dict["collect_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
             filter_dict["user"] = email
-        elif user_filter is not None:
-            filter_dict["user"] = user_filter
+        filter_dict = DataService._merge_scope_filter(filter_dict, scope_filter)
 
         try:
             collection = Data.get_motor_collection()
@@ -2364,7 +2356,7 @@ class DataService:
         task_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
-        user_filter=None,
+        scope_filter: Optional[dict[str, Any]] = None,
     ) -> PaginationModel[DataRead]:
         filter_dict: dict = {"status": {"$ne": "DELETE"}}
         if tenant_id:
@@ -2399,8 +2391,7 @@ class DataService:
             ]
         if email:
             filter_dict["user"] = email
-        elif user_filter is not None:
-            filter_dict["user"] = user_filter
+        filter_dict = DataService._merge_scope_filter(filter_dict, scope_filter)
         pipeline = [
             {"$match": filter_dict},
             {"$addFields": {"sort_time": {"$ifNull": ["$collect_at", "$created_at"]}}},
@@ -2476,7 +2467,7 @@ class DataService:
         target_date: date,
         workstation: str,
         tenant_id: PydanticObjectId,
-        user_filter=None,
+        scope_filter: Optional[dict[str, Any]] = None,
     ) -> dict:
         start_of_day, next_day_start = date_to_utc_range(target_date)
         filter_dict: dict = {
@@ -2498,8 +2489,7 @@ class DataService:
         }
         logger.info(filter_dict)
         filter_dict["tenant_id"] = tenant_id
-        if user_filter is not None:
-            filter_dict["user"] = user_filter
+        filter_dict = DataService._merge_scope_filter(filter_dict, scope_filter)
         pipeline = [
             {"$match": filter_dict},
             {
@@ -2652,14 +2642,15 @@ class DataService:
 
     @staticmethod
     async def transcode_video_by_data_id(
-        data_id: PydanticObjectId, user_filter=None
+        data_id: PydanticObjectId,
+        scope_filter: Optional[dict[str, Any]] = None,
     ) -> Dict:
         """
         根据数据ID查找session_path并执行视频转码
 
         Args:
             data_id: 数据ID（MongoDB的_id或业务ID，根据实际存储调整）
-            user_filter: 用户过滤条件，用于数据隔离
+            scope_filter: 数据范围过滤条件
 
         Returns:
             转码结果字典，包含签名URL等信息
@@ -2670,12 +2661,13 @@ class DataService:
         """
         work_dir = None
         try:
-            data_doc = await Data.get(data_id)
+            data_doc = await Data.find_one(
+                DataService._merge_scope_filter({"_id": data_id}, scope_filter)
+            )
             if not data_doc:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
                 )
-            DataService._check_user_access(data_doc.user, user_filter)
             session_path = data_doc.session_path
             logger.info(f"✅ 已找到 data_id={data_id} | session_path={session_path}")
             normalized_session_path = session_path.strip().lstrip("/")

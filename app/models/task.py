@@ -125,8 +125,25 @@ class Task(Document):
                 partialFilterExpression={"out_task_id": {"$type": "string"}},
             ),
             IndexModel(
+                [
+                    ("tenant_id", ASCENDING),
+                    ("status", ASCENDING),
+                    ("assigned_supervisor_emails", ASCENDING),
+                ],
+                name="idx_task_tenant_status_assigned_supervisor",
+            ),
+            IndexModel(
                 [("tenant_id", ASCENDING), ("status", ASCENDING), ("created_at", -1)],
                 name="idx_task_tenant_status_created",
+            ),
+            IndexModel(
+                [("tenant_id", ASCENDING), ("project_id", ASCENDING)],
+                name="idx_task_tenant_project",
+            ),
+            IndexModel(
+                [("tenant_id", ASCENDING), ("out_task_id", ASCENDING)],
+                name="idx_task_tenant_out_task_id",
+                partialFilterExpression={"out_task_id": {"$type": "string"}},
             ),
             IndexModel(
                 [
