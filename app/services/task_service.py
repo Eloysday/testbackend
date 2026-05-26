@@ -925,10 +925,16 @@ class TaskService:
                 "device_type": 1,
                 "arm_count": 1,
                 "current_evaluate_pass_data_count": 1,
+                "video_id": 1,
                 "time_limit": 1,
                 "created_at": 1,
             }
         }
+        try:
+            config = await TOSConfigService.resolve_secret_config(tenant_id)
+            public_base_url = TOSConfigService.get_public_base_url(config)
+        except Exception:
+            public_base_url = None
 
         min_count = current_evaluate_pass_data_count_min
         if min_count is None or min_count <= 0:
@@ -950,6 +956,10 @@ class TaskService:
                 doc["current_evaluate_pass_data_count"] = stats[
                     "current_evaluate_pass_data_count"
                 ]
+                doc["video_url"] = TaskService._build_video_url(
+                    doc.get("video_id"),
+                    public_base_url=public_base_url,
+                )
             items = [TaskUnlistedPageItem.model_validate(doc) for doc in docs]
             return PaginationModel(total=total, current=current, size=size, items=items)
 
@@ -1021,6 +1031,11 @@ class TaskService:
         docs = result.get("paginated_results", [])
         total_count_list = result.get("total_count", [])
         total = total_count_list[0]["count"] if total_count_list else 0
+        for doc in docs:
+            doc["video_url"] = TaskService._build_video_url(
+                doc.get("video_id"),
+                public_base_url=public_base_url,
+            )
         items = [TaskUnlistedPageItem.model_validate(doc) for doc in docs]
         return PaginationModel(total=total, current=current, size=size, items=items)
 

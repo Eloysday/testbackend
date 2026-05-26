@@ -255,6 +255,8 @@ class TaskUnlistedPageItem(BaseModel):
     current_evaluate_pass_data_count: int = Field(
         default=0, description="最终评估通过的数据条数"
     )
+    video_id: Optional[str] = Field(None, description="示例视频")
+    video_url: Optional[str] = Field(None, description="示例视频完整访问地址")
     time_limit: Optional[int] = Field(None, description="任务限时(秒)")
     created_at: datetime = Field(..., description="创建时间")
 
