@@ -1116,6 +1116,7 @@ class SubTaskService:
         tenant_id: PydanticObjectId,
         from_date: date,
         to_date: date,
+        created_by: Optional[str] = None,
     ) -> dict:
         start, end = date_to_utc_range(from_date)
         match_conditions = {
@@ -1123,36 +1124,53 @@ class SubTaskService:
             "status": {"$ne": "DELETE"},
             "tenant_id": tenant_id,
         }
-        pipeline = [
-            {"$match": match_conditions},
+        target_start, target_end = date_to_utc_range(to_date)
+        existing_subtasks = await SubTask.find(
             {
-                "$project": {
-                    "_id": 0,
-                    "task_id": 1,
-                    "remark": 1,
-                    "data_count": 1,
-                    "user": 1,
-                    "workstation": 1,
-                    "computer_sn": 1,
-                    "bgs": 1,
-                    "manual_performance_level": 1,
-                    "tenant_id": 1,
-                }
-            },
-        ]
+                "start_date": {"$gte": target_start, "$lt": target_end},
+                "status": {"$ne": "DELETE"},
+                "tenant_id": tenant_id,
+            }
+        ).to_list()
+        existing_keys = {
+            (subtask.task_id, subtask.workstation, subtask.computer_sn)
+            for subtask in existing_subtasks
+        }
         new_sub_tasks_to_insert = []
-        origin_subtasks = await SubTask.aggregate(pipeline).to_list()
+        copied_keys = set()
+        origin_subtasks = await SubTask.find(match_conditions).to_list()
         for o in origin_subtasks:
-            n = o.copy()
+            dedupe_key = (o.task_id, o.workstation, o.computer_sn)
+            if dedupe_key in existing_keys or dedupe_key in copied_keys:
+                continue
+            n = o.model_dump(
+                exclude={
+                    "id",
+                    "revision_id",
+                    "created_at",
+                    "updated_at",
+                    "status",
+                    "close_reason",
+                    "manual_performance_level",
+                    "image_ids",
+                },
+                exclude_none=True,
+            )
             n["start_date"] = to_date
+            n["created_by"] = created_by or n.get("created_by")
             subtask_instance = SubTask(**n)
             new_sub_tasks_to_insert.append(subtask_instance)
+            copied_keys.add(dedupe_key)
         if new_sub_tasks_to_insert:
             result = await SubTask.insert_many(new_sub_tasks_to_insert, ordered=False)
             copied_count = len(result.inserted_ids)
         else:
             copied_count = 0
-        return {"copied_count": copied_count}
+        return {
+            "copied_count": copied_count,
+            "source_count": len(origin_subtasks),
+            "skipped_count": len(origin_subtasks) - copied_count,
+        }
 
     @staticmethod
     async def cacu_auto_performance_level(

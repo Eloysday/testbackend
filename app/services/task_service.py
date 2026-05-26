@@ -6,6 +6,7 @@ import tempfile
 import re
 from app.models.task import (
     Task,
+    normalize_task_usage_type,
 )
 from app.models.project import Project
 from app.models.scene import Scene
@@ -1036,6 +1037,7 @@ class TaskService:
         due_in_days: Optional[int] = None,
         out_task_id: Optional[str] = None,
         task_type: Optional[str] = None,
+        task_usage_type: Optional[str] = None,
         device_types: Optional[List[str]] = None,
         arm_count: Optional[int] = None,
         task_statuses: Optional[List[str]] = None,
@@ -1077,6 +1079,10 @@ class TaskService:
             match_conditions["out_task_id"] = out_task_id
         if task_type:
             match_conditions["task_type"] = task_type
+        if task_usage_type:
+            match_conditions["task_usage_type"] = normalize_task_usage_type(
+                task_usage_type
+            )
         if device_types:
             match_conditions["device_type"] = {"$in": device_types}
         if tag_ids is not None:
@@ -1419,6 +1425,7 @@ class TaskService:
         current: int = 1,
         kw: str = "",
         task_type: Optional[str] = None,
+        task_usage_type: Optional[str] = None,
         include_tag_detail: bool = False,
     ) -> PaginationModel[TaskTinyOut]:
         match_conditions: dict = {"tenant_id": tenant_id}
@@ -1432,6 +1439,10 @@ class TaskService:
             ]
         if task_type:
             match_conditions["task_type"] = task_type
+        if task_usage_type:
+            match_conditions["task_usage_type"] = normalize_task_usage_type(
+                task_usage_type
+            )
 
         pipeline = [
             {"$match": match_conditions},
