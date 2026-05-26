@@ -33,7 +33,7 @@ import pandas as pd
 import io
 from app.core.dal import get_tenant_id, get_tenant_id_or_None, has_global_data_scope
 from app.services.tag_service import TagService
-from app.models.task import Task
+from app.models.task import Task, normalize_task_usage_type
 from app.schemas.filter_schema import FilterOption
 from app.services.filter_option_service import FilterOptionService
 
@@ -239,6 +239,7 @@ async def list_tasks(
         None, ge=0, description="距离到期天数，小于该值则命中", example=3
     ),
     task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_usage_type: str = Query(None, description="任务用途类型", example="PROD"),
     device_types: Optional[list[str]] = Query(None, description="夹爪类型(支持多值)"),
     arm_count: Optional[int] = Query(
         None, description="手臂数量，1=单臂，2=双臂", example=2
@@ -322,6 +323,7 @@ async def list_tasks(
             due_in_days=due_in_days,
             out_task_id=out_task_id,
             task_type=task_type,
+            task_usage_type=task_usage_type,
             device_types=device_types,
             arm_count=arm_count,
             task_statuses=display_statuses,
@@ -399,6 +401,7 @@ async def filter_task(
     limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
     task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_usage_type: str = Query(None, description="任务用途类型", example="PROD"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:filter")),
 ):
@@ -409,6 +412,8 @@ async def filter_task(
         }
         if task_type:
             filter_dict["task_type"] = task_type
+        if task_usage_type:
+            filter_dict["task_usage_type"] = normalize_task_usage_type(task_usage_type)
         filter_dict.update(
             FilterOptionService.keyword_filter(
                 kw, ["out_task_id", "group_id", "name", "en_name"]

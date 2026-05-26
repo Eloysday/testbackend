@@ -239,6 +239,7 @@ async def batch_copy_sub_tasks_by_date(
         tenant_id=tenant_id,
         from_date=request.from_date,
         to_date=request.to_date,
+        created_by=getattr(user, "email", None),
     )
     return ResponseModel.ok(r)
 
