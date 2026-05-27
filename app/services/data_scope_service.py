@@ -142,6 +142,29 @@ class DataScopeService:
         )
 
     @staticmethod
+    async def resolve_max_data_scope_weight(current_user: Optional[User]) -> int:
+        if not current_user:
+            return get_default_data_scope_weight(DATA_SCOPE_SELF)
+        if getattr(current_user, "is_superuser", False):
+            return get_default_data_scope_weight(DATA_SCOPE_TENANT)
+
+        role_codes = list(dict.fromkeys(getattr(current_user, "roles", []) or []))
+        if not role_codes:
+            return get_default_data_scope_weight(DATA_SCOPE_SELF)
+
+        roles = await Role.find({"code": {"$in": role_codes}}).to_list()
+        if not roles:
+            return get_default_data_scope_weight(DATA_SCOPE_SELF)
+
+        weights: list[int] = []
+        for role in roles:
+            weight = getattr(role, "data_scope_weight", None)
+            if weight is None:
+                weight = get_default_data_scope_weight(getattr(role, "data_scope", None))
+            weights.append(weight)
+        return max(weights)
+
+    @staticmethod
     async def build_scope_context(current_user: Optional[User]) -> ScopeContext:
         """预先计算后续拼接权限过滤器所需的邮箱、项目和任务信息。准备scope对应的项目ID-任务ID-团队成员信息"""
         if not current_user:

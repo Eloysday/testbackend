@@ -2,6 +2,7 @@ from fastapi import Depends, HTTPException, status
 from app.models.user import User
 from app.models.role import Role
 from app.api.v1.auth import current_active_user
+from app.services.data_scope_service import DataScopeService
 
 
 async def require_superuser(user: User = Depends(current_active_user)):
@@ -45,6 +46,18 @@ def require_permissions(*required_perms: str):
     return perm_dependency
 
 
+def require_min_data_scope_weight(min_weight: int):
+    async def scope_weight_dependency(user: User = Depends(current_active_user)):
+        if user.is_superuser:
+            return user
+        weight = await DataScopeService.resolve_max_data_scope_weight(user)
+        if weight >= min_weight:
+            return user
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
+
+    return scope_weight_dependency
+
+
 def require_any_permissions(*required_perms: str):
     """任意一个权限通过即可"""
     async def perm_dependency(user: User = Depends(current_active_user)):
@@ -62,5 +75,3 @@ def require_any_permissions(*required_perms: str):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
 
     return perm_dependency
-
-

@@ -19,7 +19,7 @@ from app.api.v1.auth import current_active_user
 from app.core.config import settings
 from app.core.dal import get_tenant_id_or_None
 from app.core.logging_config import logger
-from app.core.permissions import require_permissions, require_any_permissions
+from app.core.permissions import require_permissions, require_min_data_scope_weight
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
 from app.schemas.response import ResponseModel
@@ -43,7 +43,7 @@ from app.schemas.ticket_schema import (
     TicketVerifyCodeRequest,
     TopHelpersResponse,
 )
-from app.services.ticket_service import TicketService
+from app.services.ticket_service import TicketService, TICKET_BACKEND_MIN_SCOPE_WEIGHT
 
 router = APIRouter(prefix="/ticket", tags=["工单管理"])
 
@@ -179,7 +179,7 @@ async def today_stats(
     "/dashboard-stats",
     summary="工单系统仪表盘-总处理时长",
     response_model=ResponseModel[TicketDashboardStats],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
 )
 async def dashboard_stats(
     tenant_id: Optional[PydanticObjectId] = Query(None, description="租户ID（仅超管可指定）"),
@@ -196,7 +196,7 @@ async def dashboard_stats(
     "/top-helpers",
     summary="近一周/近一月求助人员排行Top-5",
     response_model=ResponseModel[TopHelpersResponse],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
 )
 async def top_helpers(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -215,7 +215,7 @@ async def top_helpers(
     "/category-distribution",
     summary="问题类型占比统计",
     response_model=ResponseModel[CategoryDistributionResponse],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
 )
 async def category_distribution(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -236,7 +236,7 @@ async def category_distribution(
     "/trend",
     summary="工单趋势分析",
     response_model=ResponseModel[TicketTrendResponse],
-    dependencies=[Depends(require_any_permissions("ticket:backend", "ticket:statistics"))],
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
 )
 async def ticket_trend(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -461,7 +461,6 @@ async def ticket_ws(
     token: str = Query(..., description="JWT access token"),
     client_type: str = Query("backend", description="客户端类型: backend(管理端) / collector(采集端)"),
 ):
-    logger.warning(f"WebSocket 连接请求 - token: {token}")
     try:
         payload = pyjwt.decode(
             token,
@@ -493,18 +492,17 @@ async def ticket_ws(
         return
 
     client_type = TicketService.normalize_client_type(client_type)
-    roles = await TicketService.get_user_permissions(user)
 
     await ticket_websocket_manager.connect(
-        ws, tenant_id, str(user.id), roles, client_type
+        ws, tenant_id, str(user.id), client_type
     )
     try:
         replay_messages = await TicketService.build_pending_notify_replay_messages(
-            tenant_id, user, roles, client_type
+            tenant_id, user, client_type
         )
-        if TicketService.can_receive_ws_new_notify(roles, client_type):
+        if await TicketService.can_receive_ws_new_notify(user, client_type):
             snapshot = await TicketService.build_unread_new_notify_snapshot(
-                tenant_id, user, roles
+                tenant_id, user
             )
             await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
         else:

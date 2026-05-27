@@ -1,22 +1,20 @@
 from fastapi import WebSocket
 from beanie import PydanticObjectId
 from collections import defaultdict
-from typing import Optional, Set, List
+from typing import Optional, List
 from app.core.logging_config import logger
 
 class _Conn:
-    __slots__ = ("ws", "user_id", "roles", "client_type")
+    __slots__ = ("ws", "user_id", "client_type")
 
     def __init__(
         self,
         ws: WebSocket,
         user_id: str,
-        roles: Set[str],
         client_type: str = "backend",
     ):
         self.ws = ws
         self.user_id = user_id
-        self.roles = roles
         self.client_type = client_type
 
 
@@ -40,12 +38,11 @@ class ConnectionManager:
         ws: WebSocket,
         tenant_id: PydanticObjectId,
         user_id: str,
-        roles: Optional[Set[str]] = None,
         client_type: str = "backend",
     ):
         await ws.accept()
         self._rooms[str(tenant_id)].append(
-            _Conn(ws, user_id, roles or set(), client_type)
+            _Conn(ws, user_id, client_type)
         )
 
     def disconnect(self, ws: WebSocket, tenant_id: PydanticObjectId):
@@ -81,17 +78,6 @@ class ConnectionManager:
         key = str(tenant_id)
         await self._send(list(self._rooms[key]), message, key)
 
-    async def broadcast_to_roles(
-        self,
-        tenant_id: PydanticObjectId,
-        message: dict,
-        roles: Set[str],
-    ):
-        """仅广播给具有指定角色的连接"""
-        key = str(tenant_id)
-        targets = [c for c in self._rooms[key] if c.roles & roles]
-        await self._send(targets, message, key)
-
     async def broadcast_to_user(
         self,
         tenant_id: PydanticObjectId,
@@ -124,11 +110,9 @@ class ConnectionManager:
         targets = self._get_user_targets(key, user_id, "collector")
         await self._send(targets, message, key)
         
-    def get_tenant_user_ids_by_permissions(
+    def get_tenant_backend_user_ids(
         self,
         tenant_id: PydanticObjectId,
-        required_permissions: Set[str],
-        exclude_permissions: Optional[Set[str]] = None,
     ) -> List[str]:
         key = str(tenant_id)
         seen: set[str] = set()
@@ -136,19 +120,11 @@ class ConnectionManager:
         for conn in self._rooms.get(key, []):
             if conn.user_id in seen:
                 continue
-            if not conn.roles & required_permissions:
-                continue
-            if exclude_permissions and conn.roles & exclude_permissions:
+            if conn.client_type != "backend":
                 continue
             seen.add(conn.user_id)
             user_ids.append(conn.user_id)
         return user_ids
-
-    def get_tenant_backend_user_ids(self, tenant_id: PydanticObjectId) -> List[str]:
-        return self.get_tenant_user_ids_by_permissions(
-            tenant_id,
-            {"ticket:backend", "superuser"},
-        )
 
     def iter_connections(self) -> List[tuple[str, _Conn]]:
         items: List[tuple[str, _Conn]] = []

@@ -14,6 +14,7 @@ from app.core.data_scope import (
     DATA_SCOPE_SUPERVISED,
     DATA_SCOPE_TEAM,
     DATA_SCOPE_TENANT,
+    get_default_data_scope_weight,
 )
 from app.models.ticket import Ticket, TicketLog
 from app.models.diagnostic import (
@@ -57,10 +58,7 @@ from app.models.sub_task import SubTask
 from app.services.data_scope_service import DataScopeService, ScopeContext
 from zoneinfo import ZoneInfo
 
-TICKET_BACKEND_PERMISSION = "ticket:backend"
-TICKET_MANAGED_SCOPE_PERMISSION = "ticket:managed_scope"
-TICKET_NEW_NOTIFY_PERMISSION = "ticket:new_notify"
-BACKEND_PERMS = {TICKET_BACKEND_PERMISSION, "superuser"}
+TICKET_BACKEND_MIN_SCOPE_WEIGHT = get_default_data_scope_weight(DATA_SCOPE_SUPERVISED)
 PENDING_NOTIFY_INTERVAL_SECONDS = 3
 
 
@@ -162,18 +160,10 @@ class TicketService:
         )
 
     @staticmethod
-    def has_managed_scope_permission(permissions: set[str]) -> bool:
-        return TICKET_MANAGED_SCOPE_PERMISSION in permissions
-
-    @staticmethod
-    def has_new_notify_permission(permissions: set[str]) -> bool:
-        return TICKET_NEW_NOTIFY_PERMISSION in permissions
-
-    @staticmethod
-    def can_receive_new_notify(permissions: set[str]) -> bool:
-        return TicketService.has_backend_permission(permissions) or (
-            TicketService.has_managed_scope_permission(permissions)
-            and TicketService.has_new_notify_permission(permissions)
+    async def can_receive_new_notify(user: User) -> bool:
+        return (
+            await DataScopeService.resolve_max_data_scope_weight(user)
+            >= TICKET_BACKEND_MIN_SCOPE_WEIGHT
         )
 
     @staticmethod
@@ -181,13 +171,13 @@ class TicketService:
         return "collector" if str(client_type).lower() == "collector" else "backend"
 
     @staticmethod
-    def can_receive_ws_new_notify(
-        permissions: set[str],
+    async def can_receive_ws_new_notify(
+        user: User,
         client_type: Optional[str] = "backend",
     ) -> bool:
         return TicketService.normalize_client_type(
             client_type
-        ) == "backend" and TicketService.can_receive_new_notify(permissions)
+        ) == "backend" and await TicketService.can_receive_new_notify(user)
 
     @staticmethod
     def _dedupe_object_ids(
@@ -380,7 +370,7 @@ class TicketService:
             scope_filter = await TicketService._build_ticket_scope_filter_from_context(
                 context
             )
-        logger.info("工单范围解析完成 有效数据范围={}", context.effective_data_scopes)
+        # logger.info("工单范围解析完成 有效数据范围={}", context.effective_data_scopes)
         return context, scope_filter
 
     @staticmethod
@@ -572,8 +562,7 @@ class TicketService:
         tenant_id: Optional[PydanticObjectId] = None,
     ) -> TicketListResponse:
         tid = tenant_id if user.is_superuser else user.tenant_id
-        permissions = await TicketService.get_user_permissions(user)
-        can_receive_new_notify = TicketService.can_receive_new_notify(permissions)
+        can_receive_new_notify = await TicketService.can_receive_new_notify(user)
         _, access_filter = await TicketService.build_ticket_scope_filter(user, tid)
 
         reporter_id_given = bool(reporter_id and str(reporter_id).strip())
@@ -803,10 +792,6 @@ class TicketService:
         )
 
     @staticmethod
-    def has_backend_permission(permissions: set[str]) -> bool:
-        return bool(permissions & BACKEND_PERMS)
-
-    @staticmethod
     async def _build_ticket_reads(docs: List[Ticket]) -> List[TicketRead]:
         items = [TicketRead.model_validate(doc) for doc in docs]
         await TicketService._populate_details(items)
@@ -895,10 +880,9 @@ class TicketService:
     async def build_unread_new_notify_snapshot(
         tenant_id: PydanticObjectId,
         user: User,
-        permissions: set[str],
     ) -> dict:
         items = await TicketService._list_unread_new_notify_tickets(
-            tenant_id, user, permissions
+            tenant_id, user
         )
         if not items:
             return {
@@ -916,10 +900,9 @@ class TicketService:
     async def _build_unread_new_notify_filter(
         tenant_id: PydanticObjectId,
         user: User,
-        permissions: set[str],
         state: Optional[TicketNotifyState] = None,
     ) -> Optional[dict]:
-        if not TicketService.can_receive_new_notify(permissions):
+        if not await TicketService.can_receive_new_notify(user):
             return None
 
         _, scope_filter = await TicketService.build_ticket_scope_filter(user, tenant_id)
@@ -963,7 +946,6 @@ class TicketService:
     async def build_pending_notify_replay_messages(
         tenant_id: PydanticObjectId,
         user: User,
-        permissions: set[str],
         client_type: Optional[str] = "backend",
     ) -> List[dict]:
         docs = await TicketService._list_pending_notify_ticket_docs(tenant_id, user.id)
@@ -990,9 +972,9 @@ class TicketService:
             tenant_id, user.id, pending_count
         )
         unread_count = None
-        if TicketService.can_receive_ws_new_notify(permissions, client_type):
+        if await TicketService.can_receive_ws_new_notify(user, client_type):
             unread_count = await TicketService._count_unread_new_notify(
-                tenant_id, user, permissions
+                tenant_id, user
             )
 
         messages: List[dict] = []
@@ -1012,13 +994,12 @@ class TicketService:
     async def _list_unread_new_notify_tickets(
         tenant_id: PydanticObjectId,
         user: User,
-        permissions: set[str],
     ) -> List[TicketRead]:
         state = await TicketNotifyState.find_one(
             {"tenant_id": tenant_id, "user_id": user.id}
         )
         filt = await TicketService._build_unread_new_notify_filter(
-            tenant_id, user, permissions, state
+            tenant_id, user, state
         )
         if not filt:
             return []
@@ -1037,13 +1018,12 @@ class TicketService:
     async def _count_unread_new_notify(
         tenant_id: PydanticObjectId,
         user: User,
-        permissions: set[str],
     ) -> int:
         state = await TicketNotifyState.find_one(
             {"tenant_id": tenant_id, "user_id": user.id}
         )
         filt = await TicketService._build_unread_new_notify_filter(
-            tenant_id, user, permissions, state
+            tenant_id, user, state
         )
         if not filt:
             return 0
@@ -1127,8 +1107,9 @@ class TicketService:
             now = datetime.now(timezone.utc)
             for room_key, conn in ticket_websocket_manager.iter_connections():
                 try:
-                    if TicketService.can_receive_ws_new_notify(
-                        conn.roles, conn.client_type
+                    user = await User.get(PydanticObjectId(conn.user_id))
+                    if user and await TicketService.can_receive_ws_new_notify(
+                        user, conn.client_type
                     ):
                         continue
                     tenant_id = PydanticObjectId(room_key)
@@ -1172,16 +1153,18 @@ class TicketService:
     async def _list_new_notify_users(
         tenant_id: PydanticObjectId,
     ) -> List[User]:
-        roles = await Role.find({"permissions": TICKET_NEW_NOTIFY_PERMISSION}).to_list()
+        roles = await Role.find(
+            {"data_scope_weight": {"$gte": TICKET_BACKEND_MIN_SCOPE_WEIGHT}}
+        ).to_list()
         role_codes = [role.code for role in roles]
-        query: dict = {"is_active": True}
+        query: dict = {
+            "is_active": True,
+            "$or": [{"is_superuser": True}],
+        }
         if role_codes:
-            query["$or"] = [
-                {"tenant_id": tenant_id, "roles": {"$in": role_codes}},
-                {"is_superuser": True},
-            ]
-        else:
-            query["is_superuser"] = True
+            query["$or"].append(
+                {"tenant_id": tenant_id, "roles": {"$in": role_codes}}
+            )
         return await User.find(query).to_list()
 
     # ── 今日统计 ──
@@ -2398,12 +2381,11 @@ class TicketService:
             notify_msg = {**message, "event": "ticket_new_notify"}
             notify_users = await TicketService._list_new_notify_users(ticket.tenant_id)
             for user in notify_users:
-                permissions = await TicketService.get_user_permissions(user)
                 should_send = await TicketService.can_access_ticket(ticket, user)
                 if not should_send:
                     continue
                 unread_count = await TicketService._count_unread_new_notify(
-                    ticket.tenant_id, user, permissions
+                    ticket.tenant_id, user
                 )
                 await ticket_websocket_manager.broadcast_to_user_backend_only(
                     ticket.tenant_id,
@@ -2426,16 +2408,15 @@ class TicketService:
                         last_stage, "from_status", None
                     ) in {"pending", "returned"}
                     if should_notify_assignee:
-                        permissions = await TicketService.get_user_permissions(assignee)
                         pending_count = await TicketService._count_pending_notify(
                             ticket.tenant_id, assignee_id
                         )
                         await TicketService._update_pending_notify_state(
                             ticket.tenant_id, assignee_id, pending_count
                         )
-                        if TicketService.can_receive_new_notify(permissions):
+                        if await TicketService.can_receive_new_notify(assignee):
                             unread_count = await TicketService._count_unread_new_notify(
-                                ticket.tenant_id, assignee, permissions
+                                ticket.tenant_id, assignee
                             )
                             backend_notify_msg = {
                                 **message,
