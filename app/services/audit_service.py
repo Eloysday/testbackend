@@ -16,6 +16,7 @@ from app.models.user import User
 
 class AuditService:
     AUDIT_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+    AUDIT_GET_PATHS = {"/api/v1/data/export"}
     SENSITIVE_KEYS = {
         "password",
         "old_password",
@@ -35,9 +36,15 @@ class AuditService:
     @staticmethod
     def should_audit(request: Request) -> bool:
         path = request.url.path
-        return request.method.upper() in AuditService.AUDIT_METHODS and path.startswith(
-            "/api/v1/"
-        )
+        method = request.method.upper()
+
+        if not path.startswith("/api/v1/"):
+            return False
+
+        if method in AuditService.AUDIT_METHODS:
+            return True
+
+        return method == "GET" and path in AuditService.AUDIT_GET_PATHS
 
     @staticmethod
     def _mask_value(value: Any) -> str:
