@@ -1,11 +1,5 @@
-<<<<<<< HEAD
-from datetime import date
-import logging
-=======
 ﻿from datetime import date
->>>>>>> feature/role_weight
 from typing import List, Optional
-
 import jwt as pyjwt
 from beanie import PydanticObjectId
 from fastapi import (
@@ -178,14 +172,7 @@ async def today_stats(
     user: User = Depends(current_active_user),
 ):
     try:
-<<<<<<< HEAD
-        tid = tenant_id if user.is_superuser else user.tenant_id
-        can_view_all = await _has_permission(user, "ticket:backend")
-        reporter_id = None if can_view_all else user.id
-        result = await TicketService.today_stats(tenant_id=tid, reporter_id=reporter_id)
-=======
         result = await TicketService.today_stats(user, tenant_id=tenant_id)
->>>>>>> feature/role_weight
         return ResponseModel.ok(result)
     except Exception:
         raise
@@ -195,13 +182,7 @@ async def today_stats(
     "/dashboard-stats",
     summary="工单系统仪表盘-总处理时长",
     response_model=ResponseModel[TicketDashboardStats],
-<<<<<<< HEAD
-    dependencies=[
-        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
-    ],
-=======
     dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
->>>>>>> feature/role_weight
 )
 async def dashboard_stats(
     tenant_id: Optional[PydanticObjectId] = Query(
@@ -220,13 +201,7 @@ async def dashboard_stats(
     "/top-helpers",
     summary="近一周/近一月求助人员排行Top-5",
     response_model=ResponseModel[TopHelpersResponse],
-<<<<<<< HEAD
-    dependencies=[
-        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
-    ],
-=======
     dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
->>>>>>> feature/role_weight
 )
 async def top_helpers(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -247,13 +222,7 @@ async def top_helpers(
     "/category-distribution",
     summary="问题类型占比统计",
     response_model=ResponseModel[CategoryDistributionResponse],
-<<<<<<< HEAD
-    dependencies=[
-        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
-    ],
-=======
     dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
->>>>>>> feature/role_weight
 )
 async def category_distribution(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -276,13 +245,7 @@ async def category_distribution(
     "/trend",
     summary="工单趋势分析",
     response_model=ResponseModel[TicketTrendResponse],
-<<<<<<< HEAD
-    dependencies=[
-        Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
-    ],
-=======
     dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
->>>>>>> feature/role_weight
 )
 async def ticket_trend(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
