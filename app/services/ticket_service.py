@@ -321,14 +321,16 @@ class TicketService:
                 scope_filters.append(team_filter)
 
         if DATA_SCOPE_SUPERVISED in context.effective_data_scopes:
-            supervised_sub_task_ids = await TicketService._resolve_subtask_ids_by_task_ids(
-                context.supervised_task_ids,
-                context.tenant_id,
-            )
-            supervised_filter = TicketService._task_link_filter(
-                task_ids=context.supervised_task_ids,
-                out_task_ids=context.supervised_out_task_ids,
-                sub_task_ids=supervised_sub_task_ids,
+            supervised_member_user_ids = []
+            if context.tenant_id and context.user_email:
+                supervised_member_user_ids = (
+                    await TicketService.get_managed_member_user_ids(
+                        context.tenant_id,
+                        context.user_email,
+                    )
+                )
+            supervised_filter = TicketService._reporter_or_assignee_filter(
+                supervised_member_user_ids
             )
             if supervised_filter:
                 scope_filters.append(supervised_filter)
