@@ -795,6 +795,20 @@ class DataService:
         query.setdefault("$and", []).append({"$or": or_conditions})
 
     @staticmethod
+    def _parse_public_query_time_range_value(
+        value: Optional[str], index: int
+    ) -> Optional[datetime]:
+        if value is None or not str(value).strip():
+            return None
+        parsed = parse_datetime_to_utc(str(value).strip())
+        if parsed is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"time_range_query[{index}] 日期格式不合法",
+            )
+        return parsed
+
+    @staticmethod
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
@@ -842,8 +856,12 @@ class DataService:
                     query["out_task_id"] = {"$in": matched_out_task_ids}
 
         if params.time_range_query and len(params.time_range_query) == 2:
-            start = parse_datetime_to_utc(params.time_range_query[0])
-            end = parse_datetime_to_utc(params.time_range_query[1])
+            start = DataService._parse_public_query_time_range_value(
+                params.time_range_query[0], 0
+            )
+            end = DataService._parse_public_query_time_range_value(
+                params.time_range_query[1], 1
+            )
             if start or end:
                 time_filter: Dict[str, Any] = {}
                 if start:
