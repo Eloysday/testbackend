@@ -7,11 +7,8 @@ from fastapi import HTTPException, status
 from app.core.data_scope import get_default_data_scope_weight, normalize_data_scope
 from app.models.role import Role
 from app.schemas.response import PaginationModel
-<<<<<<< HEAD
 from app.core.permissions import clear_role_permission_cache
-=======
 from app.schemas.role_schema import RoleCreate, RoleRead, RoleUpdate
->>>>>>> feature/role_weight
 
 
 class RoleService:
