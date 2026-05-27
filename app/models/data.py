@@ -237,8 +237,24 @@ class Data(Document):
                 [("tenant_id", 1), ("created_at", -1)],
                 name="idx_tenant_created_at",
             ),
+            IndexModel(
+                [("tenant_id", 1), ("user", 1)],
+                name="idx_data_tenant_user",
+            ),
+            IndexModel(
+                [("tenant_id", 1), ("project_id", 1)],
+                name="idx_data_tenant_project",
+            ),
             [("tenant_id", 1), ("collect_at", -1)],
+            IndexModel(
+                [("tenant_id", 1), ("out_task_id", 1)],
+                name="idx_data_tenant_out_task_id",
+            ),
             [("out_task_id", 1), ("tenant_id", 1)],
+            IndexModel(
+                [("tenant_id", 1), ("task_id", 1)],
+                name="idx_data_tenant_task",
+            ),
             [("task_id", 1), ("tenant_id", 1)],
             [("sub_task_id", 1), ("tenant_id", 1)],
             [("evaluate_status", 1), ("created_at", -1)],

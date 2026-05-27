@@ -10,10 +10,11 @@ from app.services.project_service import ProjectService
 from app.models.project import Project
 from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
-from app.core.dal import get_tenant_id_or_None
+from app.core.dal import get_scope_filter, get_tenant_id_or_None
 from typing import Optional
 from app.schemas.filter_schema import FilterOption
 from app.services.filter_option_service import FilterOptionService
+from app.services.data_scope_service import DataScopeService
 
 router = APIRouter(prefix="/project", tags=["项目管理"])
 
@@ -57,10 +58,15 @@ async def list_projects(
     kw: str = Query("", description="关键字, 模糊匹配名字和描述", example="小鹿"),
     user=Depends(require_permissions("project:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    scope_filter=Depends(get_scope_filter("project")),
 ):
     try:
         data = await ProjectService.list_projects(
-            size=size, current=current, kw=kw, tenant_id=tenant_id
+            size=size,
+            current=current,
+            kw=kw,
+            tenant_id=tenant_id,
+            scope_filter=scope_filter,
         )
         return ResponseModel.ok(data)
     except Exception:
@@ -78,13 +84,16 @@ async def filter_projects(
     kw: str = Query("", description="关键词，模糊匹配项目名称/需求方/备注"),
     user=Depends(require_permissions("project:filter")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+    scope_filter=Depends(get_scope_filter("project")),
 ):
     try:
         filter_dict = {"status": {"$ne": "DELETE"}}
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
-        filter_dict.update(
-            FilterOptionService.keyword_filter(kw, ["name", "demander", "remark"])
+        filter_dict = DataScopeService.and_filters(
+            filter_dict,
+            FilterOptionService.keyword_filter(kw, ["name", "demander", "remark"]),
+            scope_filter,
         )
         docs = (
             await Project.find(filter_dict)
@@ -125,9 +134,10 @@ async def get_project(
         description="项目id",
         example="64b2f9a8d65f9a0012345678",
     ),
+    scope_filter=Depends(get_scope_filter("project")),
 ):
     try:
-        project = await ProjectService.get_project(project_id)
+        project = await ProjectService.get_project(project_id, scope_filter=scope_filter)
         return ResponseModel.ok(project)
     except HTTPException:
         raise
@@ -152,9 +162,14 @@ async def update_project(
         ...,
         description="要修改的项目信息",
     ),
+    scope_filter=Depends(get_scope_filter("project")),
 ):
     try:
-        project = await ProjectService.update_project(project_id, data)
+        project = await ProjectService.update_project(
+            project_id,
+            data,
+            scope_filter=scope_filter,
+        )
         return ResponseModel.ok(project)
     except HTTPException:
         raise
@@ -175,9 +190,10 @@ async def delete_project(
         example="64b2f9a8d65f9a0012345678",
     ),
     user=Depends(require_permissions("project:delete")),
+    scope_filter=Depends(get_scope_filter("project")),
 ):
     try:
-        r = await ProjectService.delete_project(project_id)
+        r = await ProjectService.delete_project(project_id, scope_filter=scope_filter)
         if r:
             return ResponseModel.ok()
         raise HTTPException(status_code=404, detail="project not found")
@@ -199,9 +215,14 @@ async def close_project(
     ),
     data: ProjectCloseRequest = Body(default_factory=ProjectCloseRequest),
     user=Depends(require_permissions("project:update")),
+    scope_filter=Depends(get_scope_filter("project")),
 ):
     try:
-        r = await ProjectService.close_project(project_id, data.close_reason)
+        r = await ProjectService.close_project(
+            project_id,
+            data.close_reason,
+            scope_filter=scope_filter,
+        )
         if r:
             return ResponseModel.ok()
         raise HTTPException(status_code=404, detail="project not found")
@@ -222,9 +243,10 @@ async def reopen_project(
         example="64b2f9a8d65f9a0012345678",
     ),
     user=Depends(require_permissions("project:update")),
+    scope_filter=Depends(get_scope_filter("project")),
 ):
     try:
-        r = await ProjectService.reopen_project(project_id)
+        r = await ProjectService.reopen_project(project_id, scope_filter=scope_filter)
         if r:
             return ResponseModel.ok()
         raise HTTPException(status_code=404, detail="project not found")

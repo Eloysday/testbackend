@@ -1,8 +1,10 @@
 import re
-from typing import List
 from datetime import datetime
+from typing import List, Optional
+
 from fastapi import HTTPException, status
 from beanie import PydanticObjectId
+
 from app.models.project import Project
 from app.models.user import User
 from app.models.task import Task
@@ -13,10 +15,28 @@ from app.schemas.project_schema import (
     ProjectRead,
 )
 from app.schemas.response import PaginationModel
-from typing import Optional
+from app.services.data_scope_service import DataScopeService
 
 
 class ProjectService:
+    @staticmethod
+    def _merge_scope_filter(
+        business_filter: dict,
+        scope_filter: Optional[dict],
+    ) -> dict:
+        return DataScopeService.and_filters(business_filter, scope_filter)
+
+    @staticmethod
+    async def _find_project_with_scope(
+        project_id: PydanticObjectId,
+        scope_filter: Optional[dict] = None,
+    ) -> Optional[Project]:
+        query = ProjectService._merge_scope_filter(
+            {"_id": project_id, "status": {"$ne": "DELETE"}},
+            scope_filter,
+        )
+        return await Project.find_one(query)
+
     @staticmethod
     async def _aggregate_project_progress(
         tenant_id: Optional[PydanticObjectId],
@@ -153,8 +173,14 @@ class ProjectService:
         return await ProjectService._to_read(p)
 
     @staticmethod
-    async def get_project(project_id: PydanticObjectId) -> ProjectRead:
-        project = await Project.get(project_id)
+    async def get_project(
+        project_id: PydanticObjectId,
+        scope_filter: Optional[dict] = None,
+    ) -> ProjectRead:
+        project = await ProjectService._find_project_with_scope(
+            project_id,
+            scope_filter,
+        )
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
@@ -170,6 +196,7 @@ class ProjectService:
         current: int = 1,
         kw: str = "",
         tenant_id: Optional[PydanticObjectId] = None,
+        scope_filter: Optional[dict] = None,
     ) -> PaginationModel[ProjectRead]:
         filter_dict: dict = {}
         if tenant_id:
@@ -180,6 +207,7 @@ class ProjectService:
                 {"name": {"$regex": keyword, "$options": "i"}},
             ]
         filter_dict["status"] = {"$ne": "DELETE"}
+        filter_dict = ProjectService._merge_scope_filter(filter_dict, scope_filter)
 
         total = await Project.find(filter_dict).count()
         docs = (
@@ -199,9 +227,14 @@ class ProjectService:
 
     @staticmethod
     async def update_project(
-        project_id: PydanticObjectId, data: ProjectUpdate
+        project_id: PydanticObjectId,
+        data: ProjectUpdate,
+        scope_filter: Optional[dict] = None,
     ) -> ProjectRead:
-        project = await Project.get(project_id)
+        project = await ProjectService._find_project_with_scope(
+            project_id,
+            scope_filter,
+        )
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
@@ -209,27 +242,41 @@ class ProjectService:
         update_data = data.model_dump(exclude_unset=True)
         update_data["updated_at"] = datetime.utcnow()
         await project.set(update_data)
-        refreshed = await Project.get(project_id)
+        refreshed = await ProjectService._find_project_with_scope(
+            project_id,
+            scope_filter,
+        )
         progress_map = await ProjectService._aggregate_project_progress(
             refreshed.tenant_id, [refreshed.id]
         )
         return await ProjectService._to_read(refreshed, progress_map.get(refreshed.id))
 
     @staticmethod
-    async def delete_project(project_id: PydanticObjectId) -> bool:
-        project = await Project.get(project_id)
+    async def delete_project(
+        project_id: PydanticObjectId,
+        scope_filter: Optional[dict] = None,
+    ) -> bool:
+        project = await ProjectService._find_project_with_scope(
+            project_id,
+            scope_filter,
+        )
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="项目未找到"
             )
-        await project.set({"status": "DELETE"})
+        await project.set({"status": "DELETE", "updated_at": datetime.utcnow()})
         return True
 
     @staticmethod
     async def close_project(
-        project_id: PydanticObjectId, close_reason: Optional[str] = None
+        project_id: PydanticObjectId,
+        close_reason: Optional[str] = None,
+        scope_filter: Optional[dict] = None,
     ) -> bool:
-        project = await Project.get(project_id)
+        project = await ProjectService._find_project_with_scope(
+            project_id,
+            scope_filter,
+        )
         if not project:
             return False
 
@@ -254,8 +301,14 @@ class ProjectService:
         return True
 
     @staticmethod
-    async def reopen_project(project_id: PydanticObjectId) -> bool:
-        project = await Project.get(project_id)
+    async def reopen_project(
+        project_id: PydanticObjectId,
+        scope_filter: Optional[dict] = None,
+    ) -> bool:
+        project = await ProjectService._find_project_with_scope(
+            project_id,
+            scope_filter,
+        )
         if not project:
             return False
 

@@ -1,5 +1,9 @@
+<<<<<<< HEAD
 from datetime import date
 import logging
+=======
+﻿from datetime import date
+>>>>>>> feature/role_weight
 from typing import List, Optional
 
 import jwt as pyjwt
@@ -19,7 +23,8 @@ from fastapi import (
 from app.api.v1.auth import current_active_user
 from app.core.config import settings
 from app.core.dal import get_tenant_id_or_None
-from app.core.permissions import require_permissions, require_any_permissions
+from app.core.logging_config import logger
+from app.core.permissions import require_permissions, require_min_data_scope_weight
 from app.core.websocket_manager import ticket_websocket_manager
 from app.models.user import User
 from app.schemas.response import ResponseModel
@@ -43,10 +48,9 @@ from app.schemas.ticket_schema import (
     TicketVerifyCodeRequest,
     TopHelpersResponse,
 )
-from app.services.ticket_service import TicketService
+from app.services.ticket_service import TicketService, TICKET_BACKEND_MIN_SCOPE_WEIGHT
 
 router = APIRouter(prefix="/ticket", tags=["工单管理"])
-logger = logging.getLogger(__name__)
 
 
 async def _has_permission(user: User, perm: str) -> bool:
@@ -174,10 +178,14 @@ async def today_stats(
     user: User = Depends(current_active_user),
 ):
     try:
+<<<<<<< HEAD
         tid = tenant_id if user.is_superuser else user.tenant_id
         can_view_all = await _has_permission(user, "ticket:backend")
         reporter_id = None if can_view_all else user.id
         result = await TicketService.today_stats(tenant_id=tid, reporter_id=reporter_id)
+=======
+        result = await TicketService.today_stats(user, tenant_id=tenant_id)
+>>>>>>> feature/role_weight
         return ResponseModel.ok(result)
     except Exception:
         raise
@@ -187,9 +195,13 @@ async def today_stats(
     "/dashboard-stats",
     summary="工单系统仪表盘-总处理时长",
     response_model=ResponseModel[TicketDashboardStats],
+<<<<<<< HEAD
     dependencies=[
         Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
     ],
+=======
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
+>>>>>>> feature/role_weight
 )
 async def dashboard_stats(
     tenant_id: Optional[PydanticObjectId] = Query(
@@ -208,9 +220,13 @@ async def dashboard_stats(
     "/top-helpers",
     summary="近一周/近一月求助人员排行Top-5",
     response_model=ResponseModel[TopHelpersResponse],
+<<<<<<< HEAD
     dependencies=[
         Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
     ],
+=======
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
+>>>>>>> feature/role_weight
 )
 async def top_helpers(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -231,9 +247,13 @@ async def top_helpers(
     "/category-distribution",
     summary="问题类型占比统计",
     response_model=ResponseModel[CategoryDistributionResponse],
+<<<<<<< HEAD
     dependencies=[
         Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
     ],
+=======
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
+>>>>>>> feature/role_weight
 )
 async def category_distribution(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -256,9 +276,13 @@ async def category_distribution(
     "/trend",
     summary="工单趋势分析",
     response_model=ResponseModel[TicketTrendResponse],
+<<<<<<< HEAD
     dependencies=[
         Depends(require_any_permissions("ticket:backend", "ticket:statistics"))
     ],
+=======
+    dependencies=[Depends(require_min_data_scope_weight(TICKET_BACKEND_MIN_SCOPE_WEIGHT))],
+>>>>>>> feature/role_weight
 )
 async def ticket_trend(
     period: str = Query("week", description="统计周期: week(近一周) / month(近一月)"),
@@ -487,7 +511,6 @@ async def ticket_ws(
         "backend", description="客户端类型: backend(管理端) / collector(采集端)"
     ),
 ):
-    logger.warning(f"WebSocket 连接请求 - token: {token}")
     try:
         payload = pyjwt.decode(
             token,
@@ -512,26 +535,24 @@ async def ticket_ws(
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
+    tenant_id = user.tenant_id or tenant_id
     if tenant_id is None:
-        tenant_id = user.tenant_id
-    elif user.tenant_id != tenant_id and not user.is_superuser:
-        logger.warning(f"用户无权连接该组织：{user.id} -> {tenant_id}")
+        logger.warning(f"用户无可用租户信息，拒绝连接：{user.id}")
         await ws.close(code=http_status.WS_1008_POLICY_VIOLATION)
         return
 
     client_type = TicketService.normalize_client_type(client_type)
-    roles = await TicketService.get_user_permissions(user)
 
     await ticket_websocket_manager.connect(
-        ws, tenant_id, str(user.id), roles, client_type
+        ws, tenant_id, str(user.id), client_type
     )
     try:
         replay_messages = await TicketService.build_pending_notify_replay_messages(
-            tenant_id, user, roles, client_type
+            tenant_id, user, client_type
         )
-        if TicketService.can_receive_ws_new_notify(roles, client_type):
+        if await TicketService.can_receive_ws_new_notify(user, client_type):
             snapshot = await TicketService.build_unread_new_notify_snapshot(
-                tenant_id, user, roles
+                tenant_id, user
             )
             await ticket_websocket_manager.send_to_ws(ws, tenant_id, snapshot)
         else:

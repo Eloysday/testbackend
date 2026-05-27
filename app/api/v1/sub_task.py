@@ -29,12 +29,13 @@ from fastapi.responses import StreamingResponse
 import pandas as pd
 import io
 from app.api.v1.auth import current_active_user
-from app.core.dal import get_tenant_id, get_tenant_id_or_None, get_user_filter
+from app.core.dal import get_scope_filter, get_tenant_id, get_tenant_id_or_None
 from app.core.logging_config import logger
 from app.services.tag_service import TagService
 from app.models.sub_task import SubTask
 from app.models.task import Task
 from app.schemas.filter_schema import FilterOption
+from app.services.data_scope_service import DataScopeService
 from app.services.filter_option_service import FilterOptionService
 
 router = APIRouter(prefix="/subtask", tags=["任务排期"])
@@ -115,7 +116,7 @@ async def list_sub_tasks(
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
-    user_filter=Depends(get_user_filter),
+    scope_filter=Depends(get_scope_filter("subtask")),
 ):
     try:
         if task_tag_ids and include_child_tags:
@@ -135,7 +136,7 @@ async def list_sub_tasks(
             task_tag_ids=task_tag_ids,
             subtask_tag_ids=subtask_tag_ids,
             include_tag_detail=include_tag_detail,
-            user_filter=user_filter,
+            scope_filter=scope_filter,
         )
         return ResponseModel.ok(data)
     except Exception:
@@ -154,15 +155,14 @@ async def filter_subtask(
     task_type: str = Query(None, description="任务类型", example="PRO"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:filter")),
-    user_filter=Depends(get_user_filter),
+    scope_filter=Depends(get_scope_filter("subtask")),
 ):
     try:
         filter_dict = {
             "tenant_id": tenant_id,
             "status": {"$ne": "DELETE"},
         }
-        if user_filter:
-            filter_dict["user"] = user_filter
+        filter_dict = DataScopeService.and_filters(filter_dict, scope_filter)
         if task_type:
             task_docs = (
                 await Task.find(
@@ -254,11 +254,13 @@ async def export_data(
     target_date: date = Query(..., description="日期", example="2026-01-11"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:list")),
+    scope_filter=Depends(get_scope_filter("subtask")),
 ):
     try:
         rows = await SubTaskService.export_subtask(
             tenant_id=tenant_id,
             target_date=target_date,
+            scope_filter=scope_filter,
         )
         df = pd.DataFrame(rows)
         output = io.BytesIO()
