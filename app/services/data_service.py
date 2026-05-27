@@ -1,4 +1,4 @@
-﻿import re
+import re
 from typing import List, Optional, Dict, Any
 import json
 import os
@@ -776,6 +776,25 @@ class DataService:
         return parts or None
 
     @staticmethod
+    def _normalize_keyword_query(value: Optional[Any]) -> List[str]:
+        if value is None:
+            return []
+        values = value if isinstance(value, list) else [value]
+        return [
+            keyword
+            for keyword in (str(item).strip() for item in values if item is not None)
+            if keyword
+        ]
+
+    @staticmethod
+    def _append_and_or_condition(
+        query: Dict[str, Any], or_conditions: List[Dict[str, Any]]
+    ) -> None:
+        if not or_conditions:
+            return
+        query.setdefault("$and", []).append({"$or": or_conditions})
+
+    @staticmethod
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
@@ -790,20 +809,22 @@ class DataService:
         if task_ids:
             query["out_task_id"] = {"$in": task_ids}
         else:
-            keyword = (getattr(params, "keyword_query", None) or "").strip()
-            if keyword:
-                if len(keyword) < 2:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="keyword_query 至少需要 2 个字符",
+            keywords = DataService._normalize_keyword_query(
+                getattr(params, "keyword_query", None)
+            )
+            if keywords:
+                keyword_conditions = []
+                for keyword in keywords:
+                    safe_keyword = re.escape(keyword)
+                    keyword_conditions.extend(
+                        [
+                            {"name": {"$regex": safe_keyword, "$options": "i"}},
+                            {"en_name": {"$regex": safe_keyword, "$options": "i"}},
+                        ]
                     )
-                safe_keyword = re.escape(keyword)
                 task_query: Dict[str, Any] = {
                     "status": {"$ne": "DELETE"},
-                    "$or": [
-                        {"name": {"$regex": safe_keyword, "$options": "i"}},
-                        {"en_name": {"$regex": safe_keyword, "$options": "i"}},
-                    ],
+                    "$or": keyword_conditions,
                 }
                 if tenant_id:
                     task_query["tenant_id"] = tenant_id
@@ -853,7 +874,7 @@ class DataService:
                     or_conditions.append({"task_id": {"$in": matched_task_ids}})
                 if matched_out_task_ids:
                     or_conditions.append({"out_task_id": {"$in": matched_out_task_ids}})
-                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+                DataService._append_and_or_condition(query, or_conditions)
         if params.project_query:
             project_names = [
                 item.strip() for item in params.project_query if item and item.strip()
@@ -892,20 +913,19 @@ class DataService:
                     or_conditions.append({"task_id": {"$in": matched_task_ids}})
                 if matched_out_task_ids:
                     or_conditions.append({"out_task_id": {"$in": matched_out_task_ids}})
-                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+                DataService._append_and_or_condition(query, or_conditions)
         if params.data_source_query:
             data_source_values = params.data_source_query
             if "data_factory" in data_source_values:
-                query["$and"] = query.get("$and", []) + [
-                    {
-                        "$or": [
-                            {"data_source": {"$in": data_source_values}},
-                            {"data_source": {"$exists": False}},
-                            {"data_source": None},
-                            {"data_source": ""},
-                        ]
-                    }
-                ]
+                DataService._append_and_or_condition(
+                    query,
+                    [
+                        {"data_source": {"$in": data_source_values}},
+                        {"data_source": {"$exists": False}},
+                        {"data_source": None},
+                        {"data_source": ""},
+                    ],
+                )
             else:
                 query["data_source"] = {"$in": data_source_values}
         task_usage_type_query = params.task_usage_type_query or ["PROD"]
@@ -942,7 +962,7 @@ class DataService:
                 if and_conditions:
                     or_conditions.append({"$and": and_conditions})
             if or_conditions:
-                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+                DataService._append_and_or_condition(query, or_conditions)
 
         return query
 
