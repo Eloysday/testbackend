@@ -40,6 +40,7 @@ from app.core.translate import translate_text
 import numpy as np
 from app.utils.utc_util import today_local_date
 from app.utils.keyword_regex import build_keyword_regex
+from app.utils.mongo_query import prefix_query_fields
 from pymongo.errors import DuplicateKeyError
 
 TEAM_LEADER_ROLE = "team_leader"
@@ -892,6 +893,7 @@ class TaskService:
         size: int = 20,
         current: int = 1,
         kw: str = "",
+        out_task_id: Optional[str] = None,
         device_types: Optional[List[str]] = None,
         arm_count: Optional[int] = None,
         out_task_ids: Optional[List[str]] = None,
@@ -913,6 +915,8 @@ class TaskService:
                 {"en_name": {"$regex": keyword, "$options": "i"}},
                 {"out_task_id": {"$regex": keyword, "$options": "i"}},
             ]
+        if out_task_id and out_task_id.strip():
+            match_conditions["out_task_id"] = out_task_id.strip()
         if device_types:
             match_conditions["device_type"] = {"$in": device_types}
         if arm_count is not None:
@@ -977,9 +981,7 @@ class TaskService:
         if tenant_id is not None:
             data_match["tenant_id"] = tenant_id
 
-        task_match_conditions = {
-            f"task_doc.{key}": value for key, value in match_conditions.items()
-        }
+        task_match_conditions = prefix_query_fields(match_conditions, "task_doc")
         pipeline = [
             {"$match": data_match},
             {

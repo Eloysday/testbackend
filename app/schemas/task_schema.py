@@ -266,6 +266,7 @@ class TaskUnlistedPageRequest(BaseModel):
     size: int = Field(default=20, ge=1, le=200, description="每页条数")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="组织ID")
     kw: str = Field(default="", description="关键字，模糊匹配任务ID/中英文名称")
+    out_task_id: Optional[str] = Field(None, description="任务ID，精确匹配")
     device_types: Optional[List[str]] = Field(
         None, description="夹爪类型列表，支持多值"
     )

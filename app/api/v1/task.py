@@ -377,6 +377,7 @@ async def list_unlisted_tasks(
             size=request.size,
             current=request.current,
             kw=request.kw,
+            out_task_id=request.out_task_id,
             device_types=request.device_types,
             arm_count=request.arm_count,
             out_task_ids=request.out_task_ids,
