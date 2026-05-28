@@ -16,6 +16,22 @@ class AuditLogRead(BaseModel):
     operator_id: Optional[PydanticObjectId] = Field(None, description="操作人ID")
     operator_name: Optional[str] = Field(None, description="操作人姓名")
     operator_email: Optional[str] = Field(None, description="操作人邮箱")
+    ticket_no: Optional[str] = Field(None, description="工单号")
+    target_user_name: Optional[str] = Field(None, description="目标用户姓名")
+    target_user_email: Optional[str] = Field(None, description="目标用户邮箱")
+    team_name: Optional[str] = Field(None, description="小组名称")
+    task_name: Optional[str] = Field(None, description="任务名称")
+    out_task_id: Optional[str] = Field(None, description="任务ID")
+    delivery_order_id: Optional[str] = Field(None, description="交付订单ID")
+    diagnostic_resource_name: Optional[str] = Field(
+        None, description="智能诊断分类或问题名称"
+    )
+    related_user_names: dict[str, str] = Field(
+        default_factory=dict, description="相关用户邮箱到姓名的映射"
+    )
+    role_names: dict[str, str] = Field(
+        default_factory=dict, description="角色 code 到名称的映射"
+    )
     method: str = Field(..., description="HTTP 方法")
     path: str = Field(..., description="请求路径")
     module: str = Field(..., description="模块标识")
