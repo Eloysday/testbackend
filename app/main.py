@@ -62,6 +62,7 @@ from app.api.v1 import (
     ticket,
     video,
     image,
+    audit_log,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -229,6 +230,7 @@ app.include_router(diagnostic.router, prefix="/api/v1")
 app.include_router(ticket.router, prefix="/api/v1")
 app.include_router(video.router, prefix="/api/v1")
 app.include_router(image.router, prefix="/api/v1")
+app.include_router(audit_log.router, prefix="/api/v1")
 
 
 @app.get("/api/healthz")
