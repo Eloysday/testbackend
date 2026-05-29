@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from datetime import datetime
@@ -24,60 +25,84 @@ from app.schemas.audit_log_schema import AuditLogRead
 from app.schemas.response import PaginationModel
 
 
+AUDIT_ACTUAL_MODULES = {
+    "user": {"label": "用户", "path_prefixes": ["/api/v1/admin/user", "/api/v1/user"]},
+    "role": {"label": "角色", "path_prefixes": ["/api/v1/role"]},
+    "permission": {"label": "权限", "path_prefixes": ["/api/v1/permission"]},
+    "team": {"label": "小组", "path_prefixes": ["/api/v1/team"]},
+    "company": {"label": "外包公司", "path_prefixes": ["/api/v1/company"]},
+    "project": {"label": "项目", "path_prefixes": ["/api/v1/project"]},
+    "task": {"label": "任务", "path_prefixes": ["/api/v1/task"]},
+    "subtask": {
+        "label": "排期",
+        "path_prefixes": ["/api/v1/sub_task", "/api/v1/subtask"],
+    },
+    "workstation": {"label": "工位", "path_prefixes": ["/api/v1/workstation"]},
+    "scene": {"label": "场景", "path_prefixes": ["/api/v1/scene"]},
+    "tag": {"label": "标签", "path_prefixes": ["/api/v1/tag"]},
+    "tos_config": {"label": "上传配置", "path_prefixes": ["/api/v1/tos_config"]},
+    "delivery": {"label": "交付", "path_prefixes": ["/api/v1/delivery"]},
+    "offline_delivery": {
+        "label": "线下交付",
+        "path_prefixes": ["/api/v1/offline_delivery"],
+    },
+    "ticket": {"label": "工单", "path_prefixes": ["/api/v1/ticket"]},
+    "diagnostic": {"label": "智能诊断库", "path_prefixes": ["/api/v1/diagnostic"]},
+    "auth": {"label": "登录", "path_prefixes": ["/api/v1/auth"]},
+    "tenant": {"label": "租户", "path_prefixes": ["/api/v1/tenant"]},
+    "statistics": {"label": "统计", "path_prefixes": ["/api/v1/statistics"]},
+    "download": {"label": "下载", "path_prefixes": ["/api/v1/download"]},
+    "data": {"label": "数据", "path_prefixes": ["/api/v1/data"]},
+}
+
 AUDIT_MODULES = {
-    "user_permission": {
-        "label": "用户 & 权限",
-        "path_prefixes": [
-            "/api/v1/admin/user",
-            "/api/v1/role",
-            "/api/v1/permission",
-            "/api/v1/team",
-            "/api/v1/company",
-        ],
+    "user_management": {
+        "label": "用户管理",
+        "actual_modules": ["user", "team", "company"],
     },
-    "project_task": {
-        "label": "项目 & 任务",
-        "path_prefixes": [
-            "/api/v1/project",
-            "/api/v1/task",
-        ],
+    "project_management": {
+        "label": "项目管理",
+        "actual_modules": ["project"],
     },
-    "schedule_config": {
-        "label": "排期 & 配置",
-        "path_prefixes": [
-            "/api/v1/sub_task",
-            "/api/v1/workstation",
-            "/api/v1/scene",
-            "/api/v1/tag",
-            "/api/v1/tos_config",
-        ],
+    "task_management": {
+        "label": "任务管理",
+        "actual_modules": ["task"],
     },
-    "delivery": {
-        "label": "交付",
-        "path_prefixes": [
-            "/api/v1/delivery",
-            "/api/v1/offline_delivery",
-        ],
+    "schedule_management": {
+        "label": "排期管理",
+        "actual_modules": ["subtask", "workstation"],
     },
-    "ticket": {
-        "label": "工单",
-        "path_prefixes": [
-            "/api/v1/ticket",
-            "/api/v1/diagnostic",
-        ],
+    "permission_config": {
+        "label": "权限配置",
+        "actual_modules": ["role", "permission"],
     },
     "system": {
         "label": "系统",
-        "path_prefixes": [
-            "/api/v1/auth",
-            "/api/v1/tenant",
-            "/api/v1/statistics",
-            "/api/v1/download",
-        ],
+        "actual_modules": ["auth", "tenant", "statistics", "scene", "tos_config"],
+    },
+    "delivery": {
+        "label": "交付管理",
+        "actual_modules": ["delivery", "offline_delivery"],
+    },
+    "ticket": {
+        "label": "工单管理",
+        "actual_modules": ["ticket", "diagnostic"],
     },
 }
 
 AUDIT_MODULE_LABELS = {key: value["label"] for key, value in AUDIT_MODULES.items()}
+
+AUDIT_USER_PERMISSION_MODULES = {"user", "role", "permission", "team", "company"}
+AUDIT_PROJECT_TASK_MODULES = {"project", "task"}
+AUDIT_SCHEDULE_CONFIG_MODULES = {
+    "subtask",
+    "workstation",
+    "scene",
+    "tag",
+    "tos_config",
+}
+AUDIT_DELIVERY_MODULES = {"delivery", "offline_delivery"}
+AUDIT_TICKET_MODULES = {"ticket", "diagnostic"}
 
 AUDIT_DISPLAY_EXCLUDED_PATH_KEYWORDS = {
     "/api/v1/delivery/preview",
@@ -85,6 +110,43 @@ AUDIT_DISPLAY_EXCLUDED_PATH_KEYWORDS = {
     "prepare_direct_video_upload",
     "confirm_direct_video_upload",
 }
+
+AUDIT_SEARCH_FIELD_LABELS = {
+    "email": "邮箱",
+    "mobile": "手机号",
+    "phone": "手机号",
+    "roles": "角色",
+    "role": "角色",
+    "role_code": "角色",
+    "is_active": "启用状态 启用 停用",
+    "status": "状态",
+    "name": "名称",
+    "nickname": "姓名",
+    "member_emails": "成员",
+    "group_leader_email": "组长",
+    "team_leader_email": "组长",
+    "assignee_email": "处理人",
+    "operator_email": "操作人",
+    "ticket_no": "工单号",
+    "out_task_id": "任务ID ID",
+    "order_id": "订单号",
+    "company": "公司",
+    "products": "商品",
+    "deduplication_field": "去重字段",
+    "deduplication_value": "去重值",
+    "session_path": "数据路径",
+    "upload_tos": "上传结果 成功 失败",
+    "upload_duration_seconds": "耗时",
+}
+
+AUDIT_SEARCH_VALUE_LABELS = {
+    True: "是 启用 开启 成功",
+    False: "否 停用 关闭 失败",
+    "true": "是 启用 开启 成功",
+    "false": "否 停用 关闭 失败",
+}
+
+AUDIT_KEYWORD_SCAN_LIMIT = 1000
 
 
 class AuditService:
@@ -115,19 +177,19 @@ class AuditService:
     def _module_path_filter(module: str) -> Optional[dict]:
         if not module or module == "all":
             return None
+        if module in AUDIT_ACTUAL_MODULES:
+            return {"module": module}
         config = AUDIT_MODULES.get(module)
         if not config:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"未知日志模块: {module}",
             )
-        return {
-            "path": {"$regex": AuditService._path_prefix_regex(config["path_prefixes"])}
-        }
+        return {"module": {"$in": config["actual_modules"]}}
 
     @staticmethod
     def resolve_module(path: str) -> tuple[str, str]:
-        for module, config in AUDIT_MODULES.items():
+        for module, config in AUDIT_ACTUAL_MODULES.items():
             for prefix in config["path_prefixes"]:
                 normalized_prefix = prefix.rstrip("/")
                 if path == normalized_prefix or path.startswith(
@@ -149,7 +211,11 @@ class AuditService:
         team_name_map: Optional[dict[str, str]] = None,
         delivery_order_map: Optional[dict[str, str]] = None,
     ) -> AuditLogRead:
-        module, module_label = AuditService.resolve_module(doc.path)
+        module = doc.module
+        if module in AUDIT_ACTUAL_MODULES:
+            module_label = AUDIT_ACTUAL_MODULES[module]["label"]
+        else:
+            module, module_label = AuditService.resolve_module(doc.path)
         operator_name = None
         if operator_names and doc.operator_id:
             operator_name = operator_names.get(str(doc.operator_id))
@@ -272,6 +338,73 @@ class AuditService:
         return match.group(1)
 
     @staticmethod
+    def _is_display_excluded_path(path: str) -> bool:
+        lowered_path = path.lower()
+        return any(
+            keyword.lower() in lowered_path
+            for keyword in AUDIT_DISPLAY_EXCLUDED_PATH_KEYWORDS
+        )
+
+    @staticmethod
+    def _normalized_path(path: str) -> str:
+        return "/".join(
+            ":id" if re.match(r"^[a-f0-9]{24}$", part) or part.isdigit() else part
+            for part in path.split("?")[0].split("/")
+        )
+
+    @staticmethod
+    def _action_keywords(method: str, path: str, success: bool) -> list[str]:
+        key = f"{method.upper()} {AuditService._normalized_path(path)}"
+        action_map = {
+            "POST /api/v1/auth/login": "登录",
+            "POST /api/v1/auth/bearer/login": "登录",
+            "POST /api/v1/admin/user": "新增用户",
+            "POST /api/v1/admin/user/": "新增用户",
+            "POST /api/v1/admin/user/reset_password": "重置用户密码",
+            "POST /api/v1/admin/user/reset_password/": "重置用户密码",
+            "PUT /api/v1/admin/user/:id": "修改用户",
+            "PUT /api/v1/admin/user/:id/": "修改用户",
+            "PATCH /api/v1/admin/user/:id": "修改用户",
+            "PATCH /api/v1/admin/user/:id/": "修改用户",
+            "POST /api/v1/team": "新增小组",
+            "POST /api/v1/team/": "新增小组",
+            "PUT /api/v1/team/:id": "修改小组",
+            "PUT /api/v1/team/:id/": "修改小组",
+            "PATCH /api/v1/team/:id": "修改小组",
+            "PATCH /api/v1/team/:id/": "修改小组",
+            "PUT /api/v1/team/:id/leader": "设置小组组长",
+            "POST /api/v1/delivery": "新增线上交付",
+            "POST /api/v1/delivery/": "新增线上交付",
+            "POST /api/v1/delivery/:id/retry-tos": "重试线上交付",
+            "POST /api/v1/delivery/:id/execute": "发起线上交付",
+            "POST /api/v1/task": "新增任务",
+            "POST /api/v1/task/": "新增任务",
+            "PUT /api/v1/task/:id": "修改任务",
+            "PATCH /api/v1/task/:id": "修改任务",
+            "PUT /api/v1/task/close/:id": "关闭任务",
+            "PUT /api/v1/task/dispatch/:id": "下发任务",
+            "PUT /api/v1/task/assign_team_leader/:id": "指派督导",
+            "PUT /api/v1/subtask/accept/:id": "领取排期",
+            "POST /api/v1/data": "采集数据",
+            "POST /api/v1/data/": "采集数据",
+            "PUT /api/v1/data": "上传数据结果",
+            "PUT /api/v1/data/": "上传数据结果",
+            "POST /api/v1/ticket/:id/return": "退回工单",
+            "POST /api/v1/ticket/:id/assign": "指派工单",
+            "POST /api/v1/ticket/:id/cancel": "取消工单",
+            "POST /api/v1/ticket/online-help": "发起在线帮助",
+            "POST /api/v1/ticket/self-handling": "自行处理工单",
+            "POST /api/v1/ticket/diagnostic-used": "使用智能诊断",
+            "POST /api/v1/diagnostic/category": "新增诊断分类",
+            "PUT /api/v1/diagnostic/category/:id": "修改诊断分类",
+            "DELETE /api/v1/diagnostic/category/:id": "删除诊断分类",
+            "POST /api/v1/diagnostic/problem": "新增诊断问题",
+            "DELETE /api/v1/diagnostic/problem/:id": "删除诊断问题",
+        }
+        status_text = "成功" if success else "失败"
+        return [action_map.get(key, ""), status_text]
+
+    @staticmethod
     async def _operator_name_map(docs: list[AuditLog]) -> dict[str, str]:
         operator_ids = list(
             {doc.operator_id for doc in docs if doc.operator_id is not None}
@@ -279,11 +412,61 @@ class AuditService:
         if not operator_ids:
             return {}
 
-        users = await User.find({"_id": {"$in": operator_ids}}).to_list()
+        users = (
+            await User.get_motor_collection()
+            .find(
+                {"_id": {"$in": operator_ids}},
+                {"_id": 1, "nickname": 1, "email": 1},
+            )
+            .to_list(length=None)
+        )
         return {
-            str(user.id): (getattr(user, "nickname", None) or user.email)
+            str(user["_id"]): (user.get("nickname") or user.get("email") or "")
             for user in users
         }
+
+    @staticmethod
+    async def _user_identity_maps(
+        docs: list[AuditLog],
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        operator_ids = list(
+            {doc.operator_id for doc in docs if doc.operator_id is not None}
+        )
+        related_emails: set[str] = set()
+        for doc in docs:
+            related_emails.update(
+                AuditService._emails_from_values(doc.query_params, doc.request_body)
+            )
+
+        filters = []
+        if operator_ids:
+            filters.append({"_id": {"$in": operator_ids}})
+        if related_emails:
+            filters.append({"email": {"$in": list(related_emails)}})
+        if not filters:
+            return {}, {}
+
+        query = filters[0] if len(filters) == 1 else {"$or": filters}
+        users = (
+            await User.get_motor_collection()
+            .find(
+                query,
+                {"_id": 1, "nickname": 1, "email": 1},
+            )
+            .to_list(length=None)
+        )
+
+        operator_names = {
+            str(user["_id"]): (user.get("nickname") or user.get("email") or "")
+            for user in users
+            if user.get("_id") in operator_ids
+        }
+        related_user_names = {
+            user["email"]: (user.get("nickname") or user["email"])
+            for user in users
+            if user.get("email") in related_emails
+        }
+        return operator_names, related_user_names
 
     @staticmethod
     async def _ticket_no_map(docs: list[AuditLog]) -> dict[str, str]:
@@ -299,8 +482,15 @@ class AuditService:
         if not ticket_ids:
             return {}
 
-        tickets = await Ticket.find({"_id": {"$in": list(set(ticket_ids))}}).to_list()
-        return {str(ticket.id): ticket.ticket_no for ticket in tickets}
+        tickets = (
+            await Ticket.get_motor_collection()
+            .find(
+                {"_id": {"$in": list(set(ticket_ids))}},
+                {"_id": 1, "ticket_no": 1},
+            )
+            .to_list(length=None)
+        )
+        return {str(ticket["_id"]): ticket.get("ticket_no", "") for ticket in tickets}
 
     @staticmethod
     async def _diagnostic_name_map(docs: list[AuditLog]) -> dict[str, str]:
@@ -324,15 +514,32 @@ class AuditService:
 
         result: dict[str, str] = {}
         if category_ids:
-            categories = await DiagnosticCategory.find(
-                {"_id": {"$in": list(set(category_ids))}}
-            ).to_list()
-            result.update({str(category.id): category.name for category in categories})
+            categories = (
+                await DiagnosticCategory.get_motor_collection()
+                .find(
+                    {"_id": {"$in": list(set(category_ids))}},
+                    {"_id": 1, "name": 1},
+                )
+                .to_list(length=None)
+            )
+            result.update(
+                {
+                    str(category["_id"]): category.get("name", "")
+                    for category in categories
+                }
+            )
         if problem_ids:
-            problems = await DiagnosticProblem.find(
-                {"_id": {"$in": list(set(problem_ids))}}
-            ).to_list()
-            result.update({str(problem.id): problem.title for problem in problems})
+            problems = (
+                await DiagnosticProblem.get_motor_collection()
+                .find(
+                    {"_id": {"$in": list(set(problem_ids))}},
+                    {"_id": 1, "title": 1},
+                )
+                .to_list(length=None)
+            )
+            result.update(
+                {str(problem["_id"]): problem.get("title", "") for problem in problems}
+            )
         return result
 
     @staticmethod
@@ -351,9 +558,19 @@ class AuditService:
         if not task_ids:
             return {}
 
-        tasks = await Task.find({"_id": {"$in": list(set(task_ids))}}).to_list()
+        tasks = (
+            await Task.get_motor_collection()
+            .find(
+                {"_id": {"$in": list(set(task_ids))}},
+                {"_id": 1, "name": 1, "out_task_id": 1},
+            )
+            .to_list(length=None)
+        )
         return {
-            str(task.id): {"name": task.name, "out_task_id": task.out_task_id}
+            str(task["_id"]): {
+                "name": task.get("name"),
+                "out_task_id": task.get("out_task_id"),
+            }
             for task in tasks
         }
 
@@ -373,11 +590,18 @@ class AuditService:
         if not user_ids:
             return {}
 
-        users = await User.find({"_id": {"$in": list(set(user_ids))}}).to_list()
+        users = (
+            await User.get_motor_collection()
+            .find(
+                {"_id": {"$in": list(set(user_ids))}},
+                {"_id": 1, "nickname": 1, "email": 1},
+            )
+            .to_list(length=None)
+        )
         return {
-            str(user.id): {
-                "name": getattr(user, "nickname", None) or user.email,
-                "email": user.email,
+            str(user["_id"]): {
+                "name": user.get("nickname") or user.get("email"),
+                "email": user.get("email"),
             }
             for user in users
         }
@@ -396,8 +620,15 @@ class AuditService:
         if not team_ids:
             return {}
 
-        teams = await Team.find({"_id": {"$in": list(set(team_ids))}}).to_list()
-        return {str(team.id): team.name for team in teams}
+        teams = (
+            await Team.get_motor_collection()
+            .find(
+                {"_id": {"$in": list(set(team_ids))}},
+                {"_id": 1, "name": 1},
+            )
+            .to_list(length=None)
+        )
+        return {str(team["_id"]): team.get("name", "") for team in teams}
 
     @staticmethod
     async def _delivery_order_map(docs: list[AuditLog]) -> dict[str, str]:
@@ -413,26 +644,43 @@ class AuditService:
         if not delivery_ids:
             return {}
 
-        deliveries = await Delivery.find(
-            {"_id": {"$in": list(set(delivery_ids))}}
-        ).to_list()
-        return {str(delivery.id): delivery.order_id for delivery in deliveries}
+        deliveries = (
+            await Delivery.get_motor_collection()
+            .find(
+                {"_id": {"$in": list(set(delivery_ids))}},
+                {"_id": 1, "order_id": 1},
+            )
+            .to_list(length=None)
+        )
+        return {
+            str(delivery["_id"]): delivery.get("order_id", "")
+            for delivery in deliveries
+        }
 
     @staticmethod
     def _emails_from_values(*values: Any) -> set[str]:
         emails: set[str] = set()
+        user_name_keys = {
+            "member_emails",
+            "group_leader_email",
+            "team_leader_email",
+            "assignee_email",
+            "operator_email",
+        }
 
-        def collect(value: Any) -> None:
+        def collect(value: Any, key: str = "") -> None:
             if isinstance(value, dict):
-                for item in value.values():
-                    collect(item)
+                for item_key, item in value.items():
+                    collect(item, item_key)
                 return
             if isinstance(value, list):
                 for item in value:
-                    collect(item)
+                    collect(item, key)
                 return
-            if isinstance(value, str) and re.match(
-                r"^[^@\s]+@[^@\s]+\.[^@\s]+$", value
+            if (
+                key in user_name_keys
+                and isinstance(value, str)
+                and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", value)
             ):
                 emails.add(value)
 
@@ -450,11 +698,18 @@ class AuditService:
         if not emails:
             return {}
 
-        users = await User.find({"email": {"$in": list(emails)}}).to_list()
+        users = (
+            await User.get_motor_collection()
+            .find(
+                {"email": {"$in": list(emails)}},
+                {"_id": 0, "email": 1, "nickname": 1},
+            )
+            .to_list(length=None)
+        )
         return {
-            user.email: (getattr(user, "nickname", None) or user.email)
+            user["email"]: (user.get("nickname") or user["email"])
             for user in users
-            if user.email
+            if user.get("email")
         }
 
     @staticmethod
@@ -492,8 +747,112 @@ class AuditService:
         if not codes:
             return {}
 
-        roles = await Role.find({"code": {"$in": list(codes)}}).to_list()
-        return {role.code: role.name for role in roles}
+        roles = (
+            await Role.get_motor_collection()
+            .find(
+                {"code": {"$in": list(codes)}},
+                {"_id": 0, "code": 1, "name": 1},
+            )
+            .to_list(length=None)
+        )
+        return {role["code"]: role.get("name", role["code"]) for role in roles}
+
+    @staticmethod
+    async def _safe_enrichment_maps(
+        docs: list[AuditLog], module: str = "all"
+    ) -> tuple[
+        dict[str, str],
+        dict[str, str],
+        dict[str, str],
+        dict[str, dict[str, Optional[str]]],
+        dict[str, str],
+        dict[str, dict[str, Optional[str]]],
+        dict[str, str],
+        dict[str, str],
+    ]:
+        async def safe_load(label: str, coro):
+            try:
+                return await coro
+            except Exception as exc:
+                logger.warning(f"加载审计日志{label}补全失败: {exc}")
+                return {}
+
+        module_enabled = {
+            "ticket": module == "all" or module in AUDIT_TICKET_MODULES,
+            "delivery": module == "all" or module in AUDIT_DELIVERY_MODULES,
+            "project_task": module == "all" or module in AUDIT_PROJECT_TASK_MODULES,
+            "user_permission": module == "all"
+            or module in AUDIT_USER_PERMISSION_MODULES,
+            "schedule_config": module == "all"
+            or module in AUDIT_SCHEDULE_CONFIG_MODULES,
+        }
+
+        def has_path(pattern: str) -> bool:
+            return any(re.match(pattern, doc.path) for doc in docs)
+
+        def has_role_codes() -> bool:
+            return any(
+                AuditService._role_codes_from_values(doc.query_params, doc.request_body)
+                for doc in docs
+            )
+
+        async def empty_map():
+            return {}
+
+        (
+            ticket_no_map,
+            user_name_map,
+            diagnostic_name_map,
+            task_info_map,
+            role_name_map,
+            target_user_map,
+            team_name_map,
+            delivery_order_map,
+        ) = await asyncio.gather(
+            safe_load("工单号", AuditService._ticket_no_map(docs))
+            if module_enabled["ticket"]
+            and has_path(r"^/api/v1/ticket/[a-f0-9]{24}(?:/|$)")
+            else empty_map(),
+            empty_map(),
+            safe_load("诊断名称", AuditService._diagnostic_name_map(docs))
+            if module_enabled["ticket"]
+            and has_path(
+                r"^/api/v1/diagnostic/(?:category|problem)/[a-f0-9]{24}(?:/|$)"
+            )
+            else empty_map(),
+            safe_load("任务信息", AuditService._task_info_map(docs))
+            if module_enabled["project_task"]
+            and has_path(
+                r"^/api/v1/task/(?:close|dispatch|assign_team_leader)/[a-f0-9]{24}(?:/|$)"
+            )
+            else empty_map(),
+            safe_load("角色名称", AuditService._role_name_map(docs))
+            if module_enabled["user_permission"] and has_role_codes()
+            else empty_map(),
+            safe_load("目标用户", AuditService._target_user_map(docs))
+            if module_enabled["user_permission"]
+            and has_path(r"^/api/v1/admin/user/[a-f0-9]{24}(?:/|$)")
+            else empty_map(),
+            safe_load("小组名称", AuditService._team_name_map(docs))
+            if module_enabled["user_permission"]
+            and has_path(r"^/api/v1/team/[a-f0-9]{24}(?:/|$)")
+            else empty_map(),
+            safe_load("交付订单", AuditService._delivery_order_map(docs))
+            if module_enabled["delivery"]
+            and has_path(r"^/api/v1/delivery/[a-f0-9]{24}(?:/|$)")
+            else empty_map(),
+        )
+
+        return (
+            ticket_no_map,
+            user_name_map,
+            diagnostic_name_map,
+            task_info_map,
+            role_name_map,
+            target_user_map,
+            team_name_map,
+            delivery_order_map,
+        )
 
     @staticmethod
     def _contains_kw(value: Any, keyword: str) -> bool:
@@ -504,6 +863,92 @@ class AuditService:
         except TypeError:
             text = str(value)
         return keyword.lower() in text.lower()
+
+    @staticmethod
+    def _flatten_search_parts(value: Any, parts: list[str]) -> None:
+        if value is None:
+            return
+        if isinstance(value, dict):
+            for key, item in value.items():
+                parts.append(str(key))
+                label = AUDIT_SEARCH_FIELD_LABELS.get(str(key))
+                if label:
+                    parts.append(label)
+                AuditService._flatten_search_parts(item, parts)
+            return
+        if isinstance(value, list):
+            for item in value:
+                AuditService._flatten_search_parts(item, parts)
+            return
+
+        parts.append(str(value))
+        value_label = AUDIT_SEARCH_VALUE_LABELS.get(value)
+        if value_label:
+            parts.append(value_label)
+
+    @staticmethod
+    def _search_text(
+        doc: AuditLog,
+        *,
+        operator_names: dict[str, str],
+        ticket_no_map: dict[str, str],
+        user_name_map: dict[str, str],
+        diagnostic_name_map: dict[str, str],
+        task_info_map: dict[str, dict[str, Optional[str]]],
+        role_name_map: dict[str, str],
+        target_user_map: dict[str, dict[str, Optional[str]]],
+        team_name_map: dict[str, str],
+        delivery_order_map: dict[str, str],
+    ) -> str:
+        module, module_label = AuditService.resolve_module(doc.path)
+        parts = [
+            doc.path,
+            doc.method,
+            module,
+            module_label,
+            doc.operator_email or "",
+            operator_names.get(str(doc.operator_id), "") if doc.operator_id else "",
+            "成功" if doc.success else "失败",
+            "失败" if doc.status_code != 200 else "",
+            str(doc.status_code),
+            *AuditService._action_keywords(doc.method, doc.path, doc.success),
+        ]
+
+        ticket_id = AuditService._ticket_id_from_path(doc.path)
+        if ticket_id:
+            parts.append(ticket_no_map.get(ticket_id, ""))
+
+        diagnostic_id = AuditService._diagnostic_id_from_path(doc.path)
+        if diagnostic_id:
+            parts.append(diagnostic_name_map.get(diagnostic_id, ""))
+
+        task_id = AuditService._task_id_from_path(doc.path)
+        if task_id:
+            task_info = task_info_map.get(task_id) or {}
+            parts.extend(
+                [task_info.get("name") or "", task_info.get("out_task_id") or ""]
+            )
+
+        target_user_id = AuditService._target_user_id_from_path(doc.path)
+        if target_user_id:
+            target_user = target_user_map.get(target_user_id) or {}
+            parts.extend(
+                [target_user.get("name") or "", target_user.get("email") or ""]
+            )
+
+        team_id = AuditService._team_id_from_path(doc.path)
+        if team_id:
+            parts.append(team_name_map.get(team_id, ""))
+
+        delivery_id = AuditService._delivery_id_from_path(doc.path)
+        if delivery_id:
+            parts.append(delivery_order_map.get(delivery_id, ""))
+
+        parts.extend(user_name_map.values())
+        parts.extend(role_name_map.values())
+        AuditService._flatten_search_parts(doc.query_params, parts)
+        AuditService._flatten_search_parts(doc.request_body, parts)
+        return " ".join(str(part) for part in parts if part)
 
     @staticmethod
     async def list_logs(
@@ -519,14 +964,6 @@ class AuditService:
         end_at: Optional[datetime] = None,
     ) -> PaginationModel[AuditLogRead]:
         filter_dict: dict[str, Any] = {"tenant_id": tenant_id}
-        filter_dict["path"] = {
-            "$not": {
-                "$regex": "|".join(
-                    re.escape(keyword)
-                    for keyword in AUDIT_DISPLAY_EXCLUDED_PATH_KEYWORDS
-                )
-            }
-        }
 
         if operator_email and operator_email.strip():
             filter_dict["operator_email"] = operator_email.strip()
@@ -542,6 +979,7 @@ class AuditService:
                 created_at_filter["$lte"] = end_at
             filter_dict["created_at"] = created_at_filter
 
+        keyword = kw.strip()
         and_conditions: list[dict] = [filter_dict]
         module_filter = AuditService._module_path_filter(module)
         if module_filter:
@@ -551,33 +989,55 @@ class AuditService:
             and_conditions[0] if len(and_conditions) == 1 else {"$and": and_conditions}
         )
         skip = (current - 1) * size
-        keyword = kw.strip()
 
         if keyword:
-            docs = await AuditLog.find(query).sort(-AuditLog.created_at).to_list()
-            operator_names = await AuditService._operator_name_map(docs)
+            docs = (
+                await AuditLog.find(query)
+                .sort(-AuditLog.created_at)
+                .limit(AUDIT_KEYWORD_SCAN_LIMIT)
+                .to_list()
+            )
+            docs = [
+                doc
+                for doc in docs
+                if not AuditService._is_display_excluded_path(doc.path)
+            ]
+            (
+                (operator_names, user_name_map),
+                enrichment_maps,
+            ) = await asyncio.gather(
+                AuditService._user_identity_maps(docs),
+                AuditService._safe_enrichment_maps(docs, module),
+            )
+            (
+                ticket_no_map,
+                _unused_user_name_map,
+                diagnostic_name_map,
+                task_info_map,
+                role_name_map,
+                target_user_map,
+                team_name_map,
+                delivery_order_map,
+            ) = enrichment_maps
+            normalized_keyword = keyword.lower()
             filtered_docs = [
                 doc
                 for doc in docs
-                if (
-                    keyword.lower()
-                    in operator_names.get(str(doc.operator_id), "").lower()
-                    or keyword.lower() in (doc.operator_email or "").lower()
-                    or keyword.lower() in doc.path.lower()
-                    or keyword.lower() in doc.method.lower()
-                    or AuditService._contains_kw(doc.query_params, keyword)
-                    or AuditService._contains_kw(doc.request_body, keyword)
-                )
+                if normalized_keyword
+                in AuditService._search_text(
+                    doc,
+                    operator_names=operator_names,
+                    ticket_no_map=ticket_no_map,
+                    user_name_map=user_name_map,
+                    diagnostic_name_map=diagnostic_name_map,
+                    task_info_map=task_info_map,
+                    role_name_map=role_name_map,
+                    target_user_map=target_user_map,
+                    team_name_map=team_name_map,
+                    delivery_order_map=delivery_order_map,
+                ).lower()
             ]
             page_docs = filtered_docs[skip : skip + size]
-            ticket_no_map = await AuditService._ticket_no_map(page_docs)
-            user_name_map = await AuditService._user_name_by_email_map(page_docs)
-            diagnostic_name_map = await AuditService._diagnostic_name_map(page_docs)
-            task_info_map = await AuditService._task_info_map(page_docs)
-            role_name_map = await AuditService._role_name_map(page_docs)
-            target_user_map = await AuditService._target_user_map(page_docs)
-            team_name_map = await AuditService._team_name_map(page_docs)
-            delivery_order_map = await AuditService._delivery_order_map(page_docs)
             filtered_items = [
                 AuditService._to_read(
                     doc,
@@ -600,24 +1060,42 @@ class AuditService:
                 items=filtered_items,
             )
 
-        total = await AuditLog.find(query).count()
+        should_count_total = module == "all"
+        query_limit = size if should_count_total else size + 1
+        total = await AuditLog.find(query).count() if should_count_total else 0
         docs = (
             await AuditLog.find(query)
             .sort(-AuditLog.created_at)
             .skip(skip)
-            .limit(size)
+            .limit(query_limit)
             .to_list()
         )
+        docs = [
+            doc for doc in docs if not AuditService._is_display_excluded_path(doc.path)
+        ]
+        has_more = not should_count_total and len(docs) > size
+        if has_more:
+            docs = docs[:size]
+        if not should_count_total:
+            total = skip + len(docs) + (1 if has_more else 0)
 
-        operator_names = await AuditService._operator_name_map(docs)
-        ticket_no_map = await AuditService._ticket_no_map(docs)
-        user_name_map = await AuditService._user_name_by_email_map(docs)
-        diagnostic_name_map = await AuditService._diagnostic_name_map(docs)
-        task_info_map = await AuditService._task_info_map(docs)
-        role_name_map = await AuditService._role_name_map(docs)
-        target_user_map = await AuditService._target_user_map(docs)
-        team_name_map = await AuditService._team_name_map(docs)
-        delivery_order_map = await AuditService._delivery_order_map(docs)
+        (
+            (operator_names, user_name_map),
+            enrichment_maps,
+        ) = await asyncio.gather(
+            AuditService._user_identity_maps(docs),
+            AuditService._safe_enrichment_maps(docs, module),
+        )
+        (
+            ticket_no_map,
+            _unused_user_name_map,
+            diagnostic_name_map,
+            task_info_map,
+            role_name_map,
+            target_user_map,
+            team_name_map,
+            delivery_order_map,
+        ) = enrichment_maps
         items = [
             AuditService._to_read(
                 doc,
@@ -756,6 +1234,7 @@ class AuditService:
                 operator_email=getattr(user, "email", None),
                 method=request.method.upper(),
                 path=request.url.path,
+                module=AuditService.resolve_module(request.url.path)[0],
                 query_params=query_params,
                 request_body=request_body,
                 status_code=status_code,

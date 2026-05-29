@@ -1,6 +1,7 @@
 import os
 
 from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
 
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://mongo:27017/lumos_fastumi_manager")
@@ -13,6 +14,22 @@ INDEX_SPECS = {
         {"key": {"operator_id": 1}, "name": "operator_id_1"},
         {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
         {"key": {"path": 1, "created_at": -1}, "name": "path_1_created_at_-1"},
+        {
+            "key": {"tenant_id": 1, "created_at": -1},
+            "name": "idx_audit_tenant_created_at",
+        },
+        {
+            "key": {"tenant_id": 1, "module": 1, "created_at": -1},
+            "name": "idx_audit_tenant_module_created_at",
+        },
+        {
+            "key": {"tenant_id": 1, "path": 1, "created_at": -1},
+            "name": "idx_audit_tenant_path_created_at",
+        },
+        {
+            "key": {"tenant_id": 1, "operator_email": 1, "created_at": -1},
+            "name": "idx_audit_tenant_operator_created_at",
+        },
     ],
     "permission": [
         {"key": {"code": 1}, "name": "code_1", "unique": True},
@@ -436,6 +453,7 @@ def ensure_indexes(collection, index_specs):
 
     created = 0
     skipped = 0
+    failed = 0
 
     for spec in index_specs:
         spec = dict(spec)
@@ -468,10 +486,14 @@ def ensure_indexes(collection, index_specs):
             continue
 
         print("  create:", index_name)
-        collection.create_index(index_keys, name=index_name, **spec)
-        created += 1
+        try:
+            collection.create_index(index_keys, name=index_name, **spec)
+            created += 1
+        except DuplicateKeyError as exc:
+            print("  failed duplicate:", index_name, exc.details or str(exc))
+            failed += 1
 
-    return created, skipped
+    return created, skipped, failed
 
 
 def main():
@@ -485,20 +507,25 @@ def main():
 
         total_created = 0
         total_skipped = 0
+        total_failed = 0
         total_collections = 0
 
         for collection_name in sorted(INDEX_SPECS.keys()):
             print("\n== {} ==".format(collection_name))
             collection = database[collection_name]
-            created, skipped = ensure_indexes(collection, INDEX_SPECS[collection_name])
+            created, skipped, failed = ensure_indexes(
+                collection, INDEX_SPECS[collection_name]
+            )
             total_created += created
             total_skipped += skipped
+            total_failed += failed
             total_collections += 1
 
         print("\n处理完成")
         print("集合数: {}".format(total_collections))
         print("新建索引数: {}".format(total_created))
         print("已存在跳过数: {}".format(total_skipped))
+        print("失败跳过数: {}".format(total_failed))
     finally:
         client.close()
 
