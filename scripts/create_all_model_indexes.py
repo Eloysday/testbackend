@@ -77,6 +77,56 @@ INDEX_SPECS = {
             "name": "idx_stats_tenant_status_start_user_task",
         },
     ],
+    "task_stats": [
+        {"key": {"task_id": 1}, "name": "uniq_task_stats_task_id", "unique": True},
+        {
+            "key": {"out_task_id": 1},
+            "name": "uniq_task_stats_out_task_id",
+            "unique": True,
+            "partialFilterExpression": {"out_task_id": {"$type": "string"}},
+        },
+        {
+            "key": {"tenant_id": 1, "task_id": 1},
+            "name": "idx_task_stats_tenant_task",
+        },
+        {
+            "key": {"tenant_id": 1, "out_task_id": 1},
+            "name": "idx_task_stats_tenant_out_task_id",
+            "partialFilterExpression": {"out_task_id": {"$type": "string"}},
+        },
+        {
+            "key": {"tenant_id": 1, "current_evaluate_pass_data_count": -1},
+            "name": "idx_task_stats_tenant_evaluate_pass_count",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "current_evaluate_pass_data_count": -1,
+                "task_id": 1,
+            },
+            "name": "idx_task_stats_tenant_evaluate_pass_task",
+        },
+    ],
+    "sub_task_stats": [
+        {
+            "key": {"sub_task_id": 1},
+            "name": "uniq_sub_task_stats_sub_task_id",
+            "unique": True,
+        },
+        {
+            "key": {"tenant_id": 1, "sub_task_id": 1},
+            "name": "idx_sub_task_stats_tenant_sub_task",
+        },
+        {
+            "key": {"tenant_id": 1, "task_id": 1},
+            "name": "idx_sub_task_stats_tenant_task",
+        },
+        {
+            "key": {"tenant_id": 1, "out_task_id": 1},
+            "name": "idx_sub_task_stats_tenant_out_task_id",
+            "partialFilterExpression": {"out_task_id": {"$type": "string"}},
+        },
+    ],
     "data": [
         {"key": {"task_id": 1}, "name": "task_id_1"},
         {"key": {"sub_task_id": 1}, "name": "sub_task_id_1"},

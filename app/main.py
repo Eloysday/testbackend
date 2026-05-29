@@ -17,6 +17,7 @@ from app.models.project import Project
 from app.models.task import Task
 from app.models.sub_task import SubTask
 from app.models.data import Data
+from app.models.data_collection_stats import SubTaskStats, TaskStats
 from app.models.scene import Scene
 from app.models.company import Company
 from app.models.tenant import Tenant
@@ -143,6 +144,8 @@ async def lifespan(app: FastAPI):
             Task,
             SubTask,
             Data,
+            TaskStats,
+            SubTaskStats,
             Scene,
             Company,
             Tenant,

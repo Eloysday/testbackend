@@ -8,6 +8,7 @@ from app.models.task import (
     Task,
     normalize_task_usage_type,
 )
+from app.models.data_collection_stats import TaskStats
 from app.models.project import Project
 from app.models.scene import Scene
 from app.models.user import User
@@ -18,6 +19,7 @@ from app.schemas.response import PaginationModel
 from app.services.data_scope_service import DataScopeService
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
+from app.services.task_stats_service import TaskStatsService
 from app.services.tag_service import TagService
 from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
@@ -973,68 +975,59 @@ class TaskService:
             items = [TaskUnlistedPageItem.model_validate(doc) for doc in docs]
             return PaginationModel(total=total, current=current, size=size, items=items)
 
-        data_match: dict[str, Any] = {
-            "status": {"$ne": "DELETE"},
-            "baseline1": "PASS",
-            "evaluate_status": "PASS",
+        stats_match: dict[str, Any] = {
+            "current_evaluate_pass_data_count": {"$gte": min_count}
         }
         if tenant_id is not None:
-            data_match["tenant_id"] = tenant_id
+            stats_match["tenant_id"] = tenant_id
+        if excluded_out_task_ids:
+            stats_match["out_task_id"] = {"$nin": excluded_out_task_ids}
+        if out_task_id and out_task_id.strip():
+            stats_match["out_task_id"] = out_task_id.strip()
 
         task_match_conditions = prefix_query_fields(match_conditions, "task_doc")
         pipeline = [
-            {"$match": data_match},
-            {
-                "$group": {
-                    "_id": {"task_id": "$task_id", "tenant_id": "$tenant_id"},
-                    "current_evaluate_pass_data_count": {"$sum": 1},
-                }
-            },
-            {"$match": {"current_evaluate_pass_data_count": {"$gte": min_count}}},
+            {"$match": stats_match},
             {
                 "$lookup": {
                     "from": "task",
-                    "localField": "_id.task_id",
+                    "localField": "task_id",
                     "foreignField": "_id",
                     "as": "task_docs",
                 }
             },
             {"$unwind": "$task_docs"},
-            {"$set": {"task_doc": "$task_docs", "tenant_id": "$_id.tenant_id"}},
             {
-                "$match": {
-                    "$expr": {"$eq": ["$task_doc.tenant_id", "$tenant_id"]},
-                    **task_match_conditions,
-                }
-            },
-            {
-                "$replaceRoot": {
-                    "newRoot": {
+                "$set": {
+                    "task_doc": {
                         "$mergeObjects": [
-                            "$task_doc",
+                            "$task_docs",
                             {
                                 "current_evaluate_pass_data_count": (
                                     "$current_evaluate_pass_data_count"
-                                ),
+                                )
                             },
                         ]
-                    }
+                    },
                 }
             },
-            *TaskService._task_unlisted_scene_lookup_pipeline(),
-            projection_stage,
+            {"$match": task_match_conditions},
+            {"$replaceRoot": {"newRoot": "$task_doc"}},
+            {"$set": {"id": "$_id"}},
             {
                 "$facet": {
                     "paginated_results": [
                         {"$sort": {"created_at": -1}},
                         {"$skip": size * (current - 1)},
                         {"$limit": size},
+                        *TaskService._task_unlisted_scene_lookup_pipeline(),
+                        projection_stage,
                     ],
                     "total_count": [{"$count": "count"}],
                 }
             },
         ]
-        aggregation_result = await Data.aggregate(pipeline).to_list(length=1)
+        aggregation_result = await TaskStats.aggregate(pipeline).to_list(length=1)
         result = aggregation_result[0] if aggregation_result else {}
         docs = result.get("paginated_results", [])
         total_count_list = result.get("total_count", [])
@@ -1592,6 +1585,10 @@ class TaskService:
                 detail=f"任务ID '{update_data.get('out_task_id')}' 已存在",
             )
         task = await Task.get(task.id)
+        if "out_task_id" in update_data:
+            await TaskStatsService.update_out_task_id_for_task(
+                task.id, task.out_task_id
+            )
         return await TaskService._to_task_read(task)
 
     async def prepare_direct_video_upload(

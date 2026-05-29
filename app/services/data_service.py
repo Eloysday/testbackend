@@ -36,6 +36,7 @@ from app.services.data_scope_service import DataScopeService
 from app.services.task_service import TaskService
 from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
+from app.services.task_stats_service import TaskStatsService
 from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.public_query_vepfs_download_task import PublicQueryVepfsDownloadTask
 from datetime import datetime, date, timezone, timedelta
@@ -94,6 +95,20 @@ class DataService:
         "left_fusion": 1,
         "right_fusion": 1,
     }
+
+    @staticmethod
+    async def _sync_stats_for_data_change(
+        old_doc: Optional[Data], new_doc: Optional[Data]
+    ) -> None:
+        try:
+            await TaskStatsService.sync_for_data_change(old_doc, new_doc)
+        except Exception:
+            logger.exception(
+                "同步任务/排期统计失败: old_id={} new_id={}",
+                getattr(old_doc, "id", None),
+                getattr(new_doc, "id", None),
+            )
+
     LIST_DATA_PROJECTION = {
         "_id": 1,
         "task_id": 1,
@@ -1582,9 +1597,11 @@ class DataService:
             Data.tenant_id == d["tenant_id"], Data.session_path == session_path
         )
         if existing:
+            old_existing = existing.model_copy(deep=True)
             for key, value in d.items():
                 setattr(existing, key, value)
             await existing.save()
+            await DataService._sync_stats_for_data_change(old_existing, existing)
             logger.info(
                 "create_data idempotent upsert merged into existing, "
                 f"tenant_id={d['tenant_id']} session_path={session_path}"
@@ -1593,6 +1610,7 @@ class DataService:
         datadoc = Data(**d)
         try:
             await datadoc.insert()
+            await DataService._sync_stats_for_data_change(None, datadoc)
             return DataRead.model_validate(datadoc)
         except DuplicateKeyError:
             existing = await Data.find_one(
@@ -1601,9 +1619,11 @@ class DataService:
                 Data.status == "NORMAL",
             )
             if existing:
+                old_existing = existing.model_copy(deep=True)
                 for key, value in d.items():
                     setattr(existing, key, value)
                 await existing.save()
+                await DataService._sync_stats_for_data_change(old_existing, existing)
                 logger.warning(
                     "create_data duplicate session_path detected, merged into existing, "
                     f"tenant_id={d['tenant_id']} session_path={session_path}"
@@ -1683,15 +1703,18 @@ class DataService:
             Data.tenant_id == d["tenant_id"], Data.session_path == session_path
         )
         if existing:
+            old_existing = existing.model_copy(deep=True)
             for key, value in d.items():
                 setattr(existing, key, value)
             await existing.save()
+            await DataService._sync_stats_for_data_change(old_existing, existing)
             return DataRead.model_validate(existing)
         else:
             d["session_path"] = session_path
             datadoc = Data(**d)
             try:
                 await datadoc.insert()
+                await DataService._sync_stats_for_data_change(None, datadoc)
                 return DataRead.model_validate(datadoc)
             except DuplicateKeyError:
                 existing = await Data.find_one(
@@ -1701,9 +1724,11 @@ class DataService:
                 )
                 if not existing:
                     raise
+                old_existing = existing.model_copy(deep=True)
                 for key, value in d.items():
                     setattr(existing, key, value)
                 await existing.save()
+                await DataService._sync_stats_for_data_change(old_existing, existing)
                 logger.warning(
                     "insert_data duplicate session_path detected, "
                     f"tenant_id={d['tenant_id']} merged into existing: {session_path}"
@@ -1713,9 +1738,11 @@ class DataService:
     @staticmethod
     async def create_direct_data(data: DataDirectCreate) -> DataRead:
         d = data.model_dump(exclude_none=True)
+        d["is_lumos"] = True
         datadoc = Data(**d)
         try:
             await datadoc.insert()
+            await DataService._sync_stats_for_data_change(None, datadoc)
             return DataRead.model_validate(datadoc)
         except DuplicateKeyError:
             existing = await Data.find_one(
@@ -1735,26 +1762,13 @@ class DataService:
     async def recompute_task_stats(
         tenant_id: PydanticObjectId, include_subtask: bool = False
     ) -> Dict[str, int]:
-        task_count = await Data.find(
-            {
-                "tenant_id": tenant_id,
-                "status": {"$ne": "DELETE"},
-                "task_id": {"$ne": None},
-            }
-        ).count()
-        subtask_count = 0
-        if include_subtask:
-            subtask_count = await Data.find(
-                {
-                    "tenant_id": tenant_id,
-                    "status": {"$ne": "DELETE"},
-                    "sub_task_id": {"$ne": None},
-                }
-            ).count()
+        result = await TaskStatsService.recompute_tenant_stats(tenant_id)
         logger.info(
-            "recompute_stats 已切换为按 data 实时统计，不再回写 task/sub_task 统计字段"
+            "任务/排期统计已重算: tenant_id={} result={}",
+            tenant_id,
+            result,
         )
-        return {"task_updated": task_count, "subtask_updated": subtask_count}
+        return result
 
     @staticmethod
     async def update_data(d: DataUpdate) -> DataRead:
@@ -1763,8 +1777,10 @@ class DataService:
         update_data["updated_at"] = datetime.utcnow()
         existing = await Data.find_one({"session_path": d.session_path})
         if existing:
+            old_existing = existing.model_copy(deep=True)
             await existing.set(update_data)
             refreshed = await Data.get(existing.id)
+            await DataService._sync_stats_for_data_change(old_existing, refreshed)
             return DataRead.model_validate(refreshed)
         else:
             raise HTTPException(
@@ -1922,8 +1938,10 @@ class DataService:
                 if key in upload_payload:
                     update_data[key] = upload_payload[key]
 
+        old_existing = existing.model_copy(deep=True)
         await existing.set(update_data)
         refreshed = await Data.get(existing.id)
+        await DataService._sync_stats_for_data_change(old_existing, refreshed)
         return DataRead.model_validate(refreshed)
 
     @staticmethod
@@ -1941,7 +1959,10 @@ class DataService:
         if not existing:
             return False
 
+        old_existing = existing.model_copy(deep=True)
         await existing.set({"status": "DELETE", "updated_at": datetime.utcnow()})
+        refreshed = await Data.get(existing.id)
+        await DataService._sync_stats_for_data_change(old_existing, refreshed)
         return True
 
     @staticmethod
@@ -1997,8 +2018,11 @@ class DataService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
             )
 
+        old_existing = existing.model_copy(deep=True)
         await existing.set(update_data)
-        return DataRead(**existing.model_dump(exclude_none=True))
+        refreshed = await Data.get(existing.id)
+        await DataService._sync_stats_for_data_change(old_existing, refreshed)
+        return DataRead.model_validate(refreshed)
 
     @staticmethod
     def _build_offline_dispatch_available_query(now: datetime) -> Dict[str, Any]:
@@ -2695,20 +2719,27 @@ class DataService:
             raise ValueError("外部任务ID不能为空")
 
         try:
-            pipeline = [
-                {
-                    "$match": {
-                        "tenant_id": tenant_id,
-                        "out_task_id": out_task_id.strip(),
-                        "evaluate_status": "PASS",
-                        "baseline1": "PASS",
-                        "status": "NORMAL",
-                    }
-                },
-                {"$count": "total"},
-            ]
-            result = await Data.aggregate(pipeline).to_list(length=1)
-            return result[0]["total"] if result else 0
+            from app.models.data_collection_stats import TaskStats
+
+            stats = await TaskStats.find_one(
+                {"tenant_id": tenant_id, "out_task_id": out_task_id.strip()}
+            )
+            if stats is None:
+                pipeline = [
+                    {
+                        "$match": {
+                            "tenant_id": tenant_id,
+                            "out_task_id": out_task_id.strip(),
+                            "evaluate_status": "PASS",
+                            "baseline1": "PASS",
+                            "status": "NORMAL",
+                        }
+                    },
+                    {"$count": "total"},
+                ]
+                result = await Data.aggregate(pipeline).to_list(length=1)
+                return result[0]["total"] if result else 0
+            return int(getattr(stats, "current_evaluate_pass_data_count", 0) or 0)
 
         except Exception as e:
             logger.error(f"统计数据数量失败 | out_task_id={out_task_id}: {e}")
