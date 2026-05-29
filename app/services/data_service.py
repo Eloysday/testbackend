@@ -824,6 +824,24 @@ class DataService:
         return parsed
 
     @staticmethod
+    def _parse_list_data_time_bound(
+        value: Optional[str], field_name: str, is_end: bool = False
+    ) -> Optional[datetime]:
+        if value is None or not str(value).strip():
+            return None
+        text = str(value).strip()
+        if is_end and re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            _, end = date_to_utc_range(datetime.strptime(text, "%Y-%m-%d").date())
+            return end
+        parsed = parse_datetime_to_utc(text)
+        if parsed is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{field_name} 日期格式不合法",
+            )
+        return parsed
+
+    @staticmethod
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
@@ -2360,9 +2378,13 @@ class DataService:
         sub_task_id: PydanticObjectId = None,
         project_id: PydanticObjectId = None,
         start_date: date = None,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
         email: str = None,
+        workstation: Optional[str] = None,
         scene_type: Optional[str] = None,
         task_type: Optional[str] = None,
+        task_usage_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
         scope_filter: Optional[dict[str, Any]] = None,
@@ -2378,11 +2400,31 @@ class DataService:
             filter_dict["sub_task_id"] = sub_task_id
         if project_id:
             filter_dict["project_id"] = project_id
+        if workstation:
+            filter_dict["workstation"] = workstation
         if scene_type:
             filter_dict["scene_type"] = scene_type
         if task_type:
             filter_dict["task_type"] = task_type
-        if start_date:
+        if task_usage_type:
+            filter_dict["task_usage_type"] = task_usage_type
+        if start_time or end_time:
+            start_at = DataService._parse_list_data_time_bound(start_time, "start_time")
+            end_at = DataService._parse_list_data_time_bound(
+                end_time, "end_time", is_end=True
+            )
+            if start_at and end_at and start_at > end_at:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="start_time 不能晚于 end_time",
+                )
+            collect_at_filter: Dict[str, Any] = {}
+            if start_at:
+                collect_at_filter["$gte"] = start_at
+            if end_at:
+                collect_at_filter["$lt"] = end_at
+            filter_dict["collect_at"] = collect_at_filter
+        elif start_date:
             start_of_day, next_day_start = date_to_utc_range(start_date)
             filter_dict["collect_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
