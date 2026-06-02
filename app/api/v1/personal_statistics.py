@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.dal import get_scope_filter, get_tenant_id_or_None
 from app.core.permissions import require_permissions
+from app.services.data_scope_service import DataScopeService
 from app.schemas.personal_statistics_schema import (
     PersonalStatisticsBatchReportItem,
     PersonalStatisticsDistributionInfo,
@@ -61,7 +62,6 @@ async def personal_distribution(
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("statistics:daily_total")),
     scope_filter=Depends(get_scope_filter("data")),
-    subtask_scope_filter=Depends(get_scope_filter("subtask")),
 ):
     try:
         data = await PersonalStatisticsService.get_distribution(
@@ -70,7 +70,6 @@ async def personal_distribution(
             kw=kw,
             tenant_id=tenant_id,
             scope_filter=scope_filter,
-            subtask_scope_filter=subtask_scope_filter,
         )
         return ResponseModel.ok(data)
     except ValueError as exc:
@@ -102,6 +101,7 @@ async def batch_report(
             kw=kw,
             tenant_id=tenant_id,
             scope_filter=scope_filter,
+            scope_context=await DataScopeService.build_scope_context(user),
         )
         return ResponseModel.ok(data)
     except ValueError as exc:
@@ -113,7 +113,7 @@ async def batch_report(
 @router.get(
     "/export/detail",
     summary="导出单人详情",
-    description="导出指定采集员在日期区间内的每日工作明细。权限要求：`statistics:daily_total`",
+    description="导出指定采集员在选中日期区间内的每日工作明细。权限要求：`statistics:daily_total`",
     response_model=None,
 )
 async def export_personal_detail(
@@ -147,8 +147,8 @@ async def export_personal_detail(
 
 @router.get(
     "/export/report",
-    summary="批量导出个人统计报告",
-    description="导出日期区间内所有可见采集员的汇总表现。权限要求：`statistics:daily_total`",
+    summary="批量导出报告",
+    description="导出日期区间内所有可见采集员的绩效汇总。权限要求：`statistics:daily_total`",
     response_model=None,
 )
 async def export_batch_report(
@@ -164,6 +164,7 @@ async def export_batch_report(
             end_date=end_date,
             tenant_id=tenant_id,
             scope_filter=scope_filter,
+            scope_context=await DataScopeService.build_scope_context(user),
         )
         return PersonalStatisticsService.build_xlsx_response(
             rows,

@@ -19,7 +19,7 @@ from app.schemas.personal_statistics_schema import (
     PersonalStatisticsSummaryInfo,
     PersonalStatisticsUserInfo,
 )
-from app.services.data_scope_service import DataScopeService
+from app.services.data_scope_service import DataScopeService, ScopeContext
 from app.utils.utc_util import date_to_utc_end, date_to_utc_start, today_local_date
 
 
@@ -117,10 +117,15 @@ class PersonalStatisticsService:
         }
 
     @staticmethod
-    def _distribution_time_filter(statistic_date: date) -> dict[str, Any]:
+    def _data_time_filter(
+        start_date: Optional[date],
+        end_date: Optional[date],
+    ) -> dict[str, Any]:
         date_filter = PersonalStatisticsService._date_range_filter(
-            statistic_date, statistic_date
+            start_date, end_date
         )
+        if not date_filter:
+            return {}
         return {
             "$or": [
                 {"collect_at": date_filter},
@@ -139,6 +144,41 @@ class PersonalStatisticsService:
         }
 
     @staticmethod
+    def _distribution_time_filter(statistic_date: date) -> dict[str, Any]:
+        return PersonalStatisticsService._data_time_filter(
+            statistic_date, statistic_date
+        )
+
+    @staticmethod
+    def _build_data_match(
+        tenant_id: Optional[PydanticObjectId],
+        start_date: Optional[date],
+        end_date: Optional[date],
+        emails: Optional[list[str]],
+        scope_filter: Optional[dict[str, Any]],
+        require_user: bool = False,
+    ) -> dict[str, Any]:
+        match_conditions: dict[str, Any] = {
+            "status": {"$ne": PersonalStatisticsService.DELETE_STATUS},
+        }
+        if tenant_id:
+            match_conditions["tenant_id"] = tenant_id
+        if emails is not None:
+            match_conditions["user"] = {"$in": emails}
+        match_conditions = DataScopeService.and_filters(
+            match_conditions,
+            PersonalStatisticsService._distribution_task_usage_filter(),
+            PersonalStatisticsService._data_time_filter(start_date, end_date),
+            scope_filter,
+        )
+        if require_user:
+            match_conditions = DataScopeService.and_filters(
+                match_conditions,
+                {"user": {"$nin": [None, ""]}},
+            )
+        return match_conditions
+
+    @staticmethod
     async def _resolve_emails(
         tenant_id: Optional[PydanticObjectId],
         email: Optional[str] = None,
@@ -147,7 +187,15 @@ class PersonalStatisticsService:
     ) -> Optional[list[str]]:
         normalized_email = (email or "").strip()
         if normalized_email:
-            return [normalized_email]
+            filter_dict: dict[str, Any] = {"email": normalized_email}
+            if tenant_id:
+                filter_dict["tenant_id"] = tenant_id
+            matched_user = await User.find_one(filter_dict)
+            if matched_user and matched_user.email:
+                return [matched_user.email]
+            if require_single:
+                raise ValueError("采集员不存在或不属于当前组织")
+            return []
 
         keyword = (kw or "").strip()
         if not keyword:
@@ -200,161 +248,6 @@ class PersonalStatisticsService:
         return result
 
     @staticmethod
-    def _build_subtask_match(
-        tenant_id: Optional[PydanticObjectId],
-        start_date: Optional[date],
-        end_date: Optional[date],
-        emails: Optional[list[str]],
-        scope_filter: Optional[dict[str, Any]],
-    ) -> dict[str, Any]:
-        match_conditions: dict[str, Any] = {"status": {"$ne": PersonalStatisticsService.DELETE_STATUS}}
-        if tenant_id:
-            match_conditions["tenant_id"] = tenant_id
-        date_filter = PersonalStatisticsService._date_range_filter(start_date, end_date)
-        if date_filter:
-            match_conditions["start_date"] = date_filter
-        if emails is not None:
-            match_conditions["user"] = {"$in": emails}
-        return DataScopeService.and_filters(match_conditions, scope_filter)
-    
-    @staticmethod
-    def _subtask_stat_stages(match_conditions: dict[str, Any]) -> list[dict[str, Any]]:
-        return [
-            {"$match": match_conditions},
-            {
-                "$lookup": {
-                    "from": "task",
-                    "localField": "task_id",
-                    "foreignField": "_id",
-                    "as": "task_doc",
-                }
-            },
-            {"$set": {"task_doc": {"$arrayElemAt": ["$task_doc", 0]}}},
-            {
-                "$match": {
-                    "task_doc.status": {"$ne": PersonalStatisticsService.DELETE_STATUS},
-                    "$or": [
-                        {"task_doc": None},
-                        {"task_doc.task_usage_type": PersonalStatisticsService.PROD_TASK_USAGE_TYPE},
-                        {"task_doc.task_usage_type": None},
-                        {"task_doc.task_usage_type": {"$exists": False}},
-                    ],
-                }
-            },
-            {
-                "$lookup": {
-                    "from": "data",
-                    "let": {"sub_task_id": "$_id", "current_tenant_id": "$tenant_id"},
-                    "pipeline": [
-                        {
-                            "$match": {
-                                "$expr": {
-                                    "$and": [
-                                        {"$eq": ["$sub_task_id", "$$sub_task_id"]},
-                                        {"$eq": ["$tenant_id", "$$current_tenant_id"]},
-                                        {
-                                            "$ne": [
-                                                "$status",
-                                                PersonalStatisticsService.DELETE_STATUS,
-                                            ]
-                                        },
-                                    ]
-                                }
-                            }
-                        },
-                        {
-                            "$group": {
-                                "_id": None,
-                                "current_data_count": {"$sum": 1},
-                                "current_pass_data_count": {
-                                    "$sum": {
-                                        "$cond": [
-                                            {
-                                                "$eq": [
-                                                    "$baseline0",
-                                                    PersonalStatisticsService.PASS_STATUS,
-                                                ]
-                                            },
-                                            1,
-                                            0,
-                                        ]
-                                    }
-                                },
-                                "current_unevaluated_data_count": {
-                                    "$sum": {
-                                        "$cond": [
-                                            {
-                                                "$or": [
-                                                    {"$eq": ["$baseline1", None]},
-                                                    {"$eq": ["$baseline1", ""]},
-                                                ]
-                                            },
-                                            1,
-                                            0,
-                                        ]
-                                    }
-                                },
-                                "current_pass_data_duration": {
-                                    "$sum": {
-                                        "$cond": [
-                                            {
-                                                "$eq": [
-                                                    "$baseline0",
-                                                    PersonalStatisticsService.PASS_STATUS,
-                                                ]
-                                            },
-                                            {"$ifNull": ["$duration", 0]},
-                                            0,
-                                        ]
-                                    }
-                                },
-                                "current_offline_pass_data_count": {
-                                    "$sum": {
-                                        "$cond": [
-                                            {
-                                                "$eq": [
-                                                    "$baseline1",
-                                                    PersonalStatisticsService.PASS_STATUS,
-                                                ]
-                                            },
-                                            1,
-                                            0,
-                                        ]
-                                    }
-                                },
-                            }
-                        },
-                    ],
-                    "as": "data_stats",
-                }
-            },
-            {
-                "$set": {
-                    "data_stats": {"$ifNull": [{"$arrayElemAt": ["$data_stats", 0]}, {}]}
-                }
-            },
-            {
-                "$set": {
-                    "current_data_count": {
-                        "$ifNull": ["$data_stats.current_data_count", 0]
-                    },
-                    "current_pass_data_count": {
-                        "$ifNull": ["$data_stats.current_pass_data_count", 0]
-                    },
-                    "current_unevaluated_data_count": {
-                        "$ifNull": ["$data_stats.current_unevaluated_data_count", 0]
-                    },
-                    "current_pass_data_duration": {
-                        "$ifNull": ["$data_stats.current_pass_data_duration", 0]
-                    },
-                    "current_offline_pass_data_count": {
-                        "$ifNull": ["$data_stats.current_offline_pass_data_count", 0]
-                    },
-                }
-            },
-        ]
-
-    @staticmethod
     def _build_daily_detail(doc: dict[str, Any]) -> PersonalStatisticsDailyDetail:
         collected_count = int(doc.get("collected_count", 0) or 0)
         instant_pass_count = int(doc.get("instant_pass_count", 0) or 0)
@@ -379,63 +272,6 @@ class PersonalStatisticsService:
                 offline_pass_count, evaluated_count
             ),
         )
-
-    @staticmethod
-    def _summary_daily_stages(
-        daily_details_limit: Optional[int],
-    ) -> list[dict[str, Any]]:
-        stages = [
-            {
-                "$group": {
-                    "_id": {
-                        "$dateToString": {
-                            "format": "%Y-%m-%d",
-                            "date": "$start_date",
-                            "timezone": PersonalStatisticsService.TIMEZONE,
-                        }
-                    },
-                    "target_count": {"$sum": "$data_count"},
-                    "output_count": {"$sum": "$current_data_count"},
-                    "instant_pass_count": {
-                        "$sum": "$current_pass_data_count"
-                    },
-                    "collected_count": {"$sum": "$current_data_count"},
-                    "unevaluated_count": {
-                        "$sum": "$current_unevaluated_data_count"
-                    },
-                    "offline_pass_count": {
-                        "$sum": "$current_offline_pass_data_count"
-                    },
-                    "effective_duration_seconds": {
-                        "$sum": "$current_pass_data_duration"
-                    },
-                }
-            },
-            {
-                "$project": {
-                    "_id": 0,
-                    "statistic_date": "$_id",
-                    "target_count": 1,
-                    "output_count": 1,
-                    "instant_pass_count": 1,
-                    "collected_count": 1,
-                    "unevaluated_count": 1,
-                    "offline_pass_count": 1,
-                    "effective_duration_seconds": 1,
-                }
-            },
-        ]
-        if daily_details_limit is None:
-            stages.append({"$sort": {"statistic_date": 1}})
-            return stages
-        stages.extend(
-            [
-                {"$sort": {"statistic_date": -1}},
-                {"$limit": daily_details_limit},
-                {"$sort": {"statistic_date": 1}},
-            ]
-        )
-        return stages
 
     async def get_personal_summary(
         start_date: Optional[date] = None,
@@ -475,7 +311,7 @@ class PersonalStatisticsService:
         if emails == []:
             return PersonalStatisticsService._empty_summary(start_date, end_date)
 
-        match_conditions = PersonalStatisticsService._build_subtask_match(
+        match_conditions = PersonalStatisticsService._build_data_match(
             tenant_id=tenant_id,
             start_date=start_date,
             end_date=end_date,
@@ -483,45 +319,261 @@ class PersonalStatisticsService:
             scope_filter=scope_filter,
         )
         pipeline = [
-            *PersonalStatisticsService._subtask_stat_stages(match_conditions),
+            {"$match": match_conditions},
+            {"$addFields": {"statistic_time": {"$ifNull": ["$collect_at", "$created_at"]}}},
+            {
+                "$addFields": {
+                    "statistic_date": {
+                        "$dateToString": {
+                            "format": "%Y-%m-%d",
+                            "date": "$statistic_time",
+                            "timezone": PersonalStatisticsService.TIMEZONE,
+                        }
+                    }
+                }
+            },
             {
                 "$facet": {
-                    "summary": [
+                    "summary_counts": [
                         {
                             "$group": {
                                 "_id": None,
-                                "total_target_count": {"$sum": "$data_count"},
-                                "total_output_count": {"$sum": "$current_data_count"},
+                                "total_output_count": {"$sum": 1},
                                 "total_instant_pass_count": {
-                                    "$sum": "$current_pass_data_count"
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$eq": [
+                                                    "$baseline0",
+                                                    PersonalStatisticsService.PASS_STATUS,
+                                                ]
+                                            },
+                                            1,
+                                            0,
+                                        ]
+                                    }
                                 },
-                                "total_collected_count": {"$sum": "$current_data_count"},
+                                "total_collected_count": {"$sum": 1},
                                 "total_unevaluated_count": {
-                                    "$sum": "$current_unevaluated_data_count"
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$or": [
+                                                    {"$eq": ["$baseline1", None]},
+                                                    {"$eq": ["$baseline1", ""]},
+                                                ]
+                                            },
+                                            1,
+                                            0,
+                                        ]
+                                    }
                                 },
                                 "total_offline_pass_count": {
-                                    "$sum": "$current_offline_pass_data_count"
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$eq": [
+                                                    "$baseline1",
+                                                    PersonalStatisticsService.PASS_STATUS,
+                                                ]
+                                            },
+                                            1,
+                                            0,
+                                        ]
+                                    }
                                 },
                                 "total_effective_duration_seconds": {
-                                    "$sum": "$current_pass_data_duration"
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$eq": [
+                                                    "$baseline0",
+                                                    PersonalStatisticsService.PASS_STATUS,
+                                                ]
+                                            },
+                                            {"$ifNull": ["$duration", 0]},
+                                            0,
+                                        ]
+                                    }
                                 },
                             }
                         }
                     ],
-                    "daily": [
-                        *PersonalStatisticsService._summary_daily_stages(
-                            daily_details_limit
-                        ),
+                    "daily_counts": [
+                        {
+                            "$group": {
+                                "_id": "$statistic_date",
+                                "output_count": {"$sum": 1},
+                                "instant_pass_count": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$eq": [
+                                                    "$baseline0",
+                                                    PersonalStatisticsService.PASS_STATUS,
+                                                ]
+                                            },
+                                            1,
+                                            0,
+                                        ]
+                                    }
+                                },
+                                "collected_count": {"$sum": 1},
+                                "unevaluated_count": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$or": [
+                                                    {"$eq": ["$baseline1", None]},
+                                                    {"$eq": ["$baseline1", ""]},
+                                                ]
+                                            },
+                                            1,
+                                            0,
+                                        ]
+                                    }
+                                },
+                                "offline_pass_count": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$eq": [
+                                                    "$baseline1",
+                                                    PersonalStatisticsService.PASS_STATUS,
+                                                ]
+                                            },
+                                            1,
+                                            0,
+                                        ]
+                                    }
+                                },
+                                "effective_duration_seconds": {
+                                    "$sum": {
+                                        "$cond": [
+                                            {
+                                                "$eq": [
+                                                    "$baseline0",
+                                                    PersonalStatisticsService.PASS_STATUS,
+                                                ]
+                                            },
+                                            {"$ifNull": ["$duration", 0]},
+                                            0,
+                                        ]
+                                    }
+                                },
+                            }
+                        },
+                        {
+                            "$project": {
+                                "_id": 0,
+                                "statistic_date": "$_id",
+                                "output_count": 1,
+                                "instant_pass_count": 1,
+                                "collected_count": 1,
+                                "unevaluated_count": 1,
+                                "offline_pass_count": 1,
+                                "effective_duration_seconds": 1,
+                            }
+                        },
+                        {"$sort": {"statistic_date": 1}},
+                    ],
+                    "summary_targets": [
+                        {"$group": {"_id": "$sub_task_id"}},
+                        {
+                            "$lookup": {
+                                "from": "sub_task",
+                                "localField": "_id",
+                                "foreignField": "_id",
+                                "as": "subtask_doc",
+                            }
+                        },
+                        {"$set": {"subtask_doc": {"$arrayElemAt": ["$subtask_doc", 0]}}},
+                        {
+                            "$group": {
+                                "_id": None,
+                                "total_target_count": {
+                                    "$sum": {"$ifNull": ["$subtask_doc.data_count", 0]}
+                                },
+                            }
+                        },
+                    ],
+                    "daily_targets": [
+                        {
+                            "$group": {
+                                "_id": {
+                                    "statistic_date": "$statistic_date",
+                                    "sub_task_id": "$sub_task_id",
+                                }
+                            }
+                        },
+                        {
+                            "$lookup": {
+                                "from": "sub_task",
+                                "localField": "_id.sub_task_id",
+                                "foreignField": "_id",
+                                "as": "subtask_doc",
+                            }
+                        },
+                        {"$set": {"subtask_doc": {"$arrayElemAt": ["$subtask_doc", 0]}}},
+                        {
+                            "$group": {
+                                "_id": "$_id.statistic_date",
+                                "target_count": {
+                                    "$sum": {"$ifNull": ["$subtask_doc.data_count", 0]}
+                                },
+                            }
+                        },
+                        {
+                            "$project": {
+                                "_id": 0,
+                                "statistic_date": "$_id",
+                                "target_count": 1,
+                            }
+                        },
+                        {"$sort": {"statistic_date": 1}},
                     ],
                 }
             },
         ]
-        result = await SubTask.aggregate(pipeline).to_list()
+        result = await Data.aggregate(pipeline).to_list()
         doc = result[0] if result else {}
-        summary_doc = (doc.get("summary") or [{}])[0] if doc.get("summary") else {}
+        summary_doc = (
+            (doc.get("summary_counts") or [{}])[0]
+            if doc.get("summary_counts")
+            else {}
+        )
+        summary_target_doc = (
+            (doc.get("summary_targets") or [{}])[0]
+            if doc.get("summary_targets")
+            else {}
+        )
+        daily_doc_map = {
+            item["statistic_date"]: item for item in doc.get("daily_counts", [])
+        }
+        for item in doc.get("daily_targets", []):
+            statistic_date = item["statistic_date"]
+            merged_doc = daily_doc_map.setdefault(
+                statistic_date,
+                {
+                    "statistic_date": statistic_date,
+                    "output_count": 0,
+                    "instant_pass_count": 0,
+                    "collected_count": 0,
+                    "unevaluated_count": 0,
+                    "offline_pass_count": 0,
+                    "effective_duration_seconds": 0,
+                },
+            )
+            merged_doc["target_count"] = int(item.get("target_count", 0) or 0)
+        daily_docs = []
+        for statistic_date in sorted(daily_doc_map):
+            daily_doc = daily_doc_map[statistic_date]
+            daily_doc.setdefault("target_count", 0)
+            daily_docs.append(daily_doc)
+        if daily_details_limit is not None:
+            daily_docs = daily_docs[-daily_details_limit:]
         daily_details = [
-            PersonalStatisticsService._build_daily_detail(item)
-            for item in doc.get("daily", [])
+            PersonalStatisticsService._build_daily_detail(item) for item in daily_docs
         ]
 
         total_collected_count = int(summary_doc.get("total_collected_count", 0) or 0)
@@ -537,7 +589,9 @@ class PersonalStatisticsService:
         total_effective_seconds = int(
             summary_doc.get("total_effective_duration_seconds", 0) or 0
         )
-        total_target_count = int(summary_doc.get("total_target_count", 0) or 0)
+        total_target_count = int(
+            summary_target_doc.get("total_target_count", 0) or 0
+        )
         total_output_count = int(summary_doc.get("total_output_count", 0) or 0)
         total_evaluated_count = max(total_collected_count - total_unevaluated_count, 0)
         users = await PersonalStatisticsService._selected_user_infos(
@@ -575,6 +629,125 @@ class PersonalStatisticsService:
             tenant_id, emails
         )
         return [info_map[email] for email in emails if email in info_map]
+
+    @staticmethod
+    async def _resolve_visible_user_emails(
+        tenant_id: Optional[PydanticObjectId],
+        scope_filter: Optional[dict[str, Any]],
+        scope_context: Optional[ScopeContext],
+    ) -> list[str]:
+        if scope_context is not None:
+            if scope_context.is_superuser:
+                user_filter: dict[str, Any] = {}
+                if tenant_id is not None:
+                    user_filter["tenant_id"] = tenant_id
+            elif tenant_id is not None and DataScopeService.is_tenant_only_scope_filter(
+                scope_filter, tenant_id
+            ):
+                user_filter = {"tenant_id": tenant_id}
+            else:
+                emails: list[str] = []
+                if scope_context.user_email:
+                    emails.append(scope_context.user_email)
+                emails.extend(scope_context.team_member_emails)
+                if scope_context.supervised_task_ids or scope_context.project_task_ids:
+                    task_ids = list(
+                        dict.fromkeys(
+                            [
+                                *scope_context.supervised_task_ids,
+                                *scope_context.project_task_ids,
+                            ]
+                        )
+                    )
+                    if task_ids:
+                        subtask_emails = await SubTask.aggregate(
+                            [
+                                {
+                                    "$match": {
+                                        "status": {
+                                            "$ne": PersonalStatisticsService.DELETE_STATUS
+                                        },
+                                        "task_id": {"$in": task_ids},
+                                        "user": {"$nin": [None, ""]},
+                                        **(
+                                            {"tenant_id": tenant_id}
+                                            if tenant_id is not None
+                                            else {}
+                                        ),
+                                    }
+                                },
+                                {"$group": {"_id": "$user"}},
+                                {"$sort": {"_id": 1}},
+                            ]
+                        ).to_list()
+                        emails.extend(
+                            item["_id"] for item in subtask_emails if item.get("_id")
+                        )
+                candidate_emails = list(dict.fromkeys(email for email in emails if email))
+                if not candidate_emails:
+                    return []
+                user_filter = {
+                    "email": {"$in": candidate_emails},
+                    **(
+                        {"tenant_id": tenant_id}
+                        if tenant_id is not None
+                        else {}
+                    ),
+                }
+                users = await User.find(user_filter).to_list()
+                return list(dict.fromkeys(user.email for user in users if user.email))
+
+            users = await User.find(user_filter).to_list()
+            return list(dict.fromkeys(user.email for user in users if user.email))
+
+        data_match = PersonalStatisticsService._build_data_match(
+            tenant_id=tenant_id,
+            start_date=None,
+            end_date=None,
+            emails=None,
+            scope_filter=scope_filter,
+            require_user=True,
+        )
+        docs = await Data.aggregate(
+            [
+                {"$match": data_match},
+                {"$group": {"_id": "$user"}},
+                {"$sort": {"_id": 1}},
+            ]
+        ).to_list()
+        return [doc["_id"] for doc in docs if doc.get("_id")]
+
+    @staticmethod
+    def _build_batch_report_item(
+        doc: dict[str, Any],
+        date_range: str,
+        user_info: Optional[PersonalStatisticsUserInfo],
+    ) -> PersonalStatisticsBatchReportItem:
+        email = doc.get("_id") or ""
+        collected_count = int(doc.get("total_collected_count", 0) or 0)
+        instant_pass_count = int(doc.get("total_instant_pass_count", 0) or 0)
+        unevaluated_count = int(doc.get("total_unevaluated_count", 0) or 0)
+        offline_pass_count = int(doc.get("total_offline_pass_count", 0) or 0)
+        evaluated_count = max(collected_count - unevaluated_count, 0)
+        effective_seconds = int(doc.get("total_effective_duration_seconds", 0) or 0)
+        return PersonalStatisticsBatchReportItem(
+            email=email,
+            user_name=user_info.nickname if user_info else None,
+            date_range=date_range,
+            total_effective_duration_seconds=effective_seconds,
+            total_effective_duration_minutes=PersonalStatisticsService._duration_minutes(
+                effective_seconds
+            ),
+            total_output_count=int(doc.get("total_output_count", 0) or 0),
+            total_instant_pass_count=instant_pass_count,
+            total_collected_count=collected_count,
+            instant_pass_rate=PersonalStatisticsService._calc_rate(
+                instant_pass_count, collected_count
+            ),
+            offline_pass_rate=PersonalStatisticsService._calc_rate(
+                offline_pass_count, evaluated_count
+            ),
+        )
 
     @staticmethod
     def _empty_summary(
@@ -632,7 +805,6 @@ class PersonalStatisticsService:
         kw: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         scope_filter: Optional[dict[str, Any]] = None,
-        subtask_scope_filter: Optional[dict[str, Any]] = None,
     ) -> PersonalStatisticsDistributionInfo:
         statistic_date = target_date or today_local_date(PersonalStatisticsService.TIMEZONE)
         emails = await PersonalStatisticsService._resolve_emails(
@@ -785,7 +957,7 @@ class PersonalStatisticsService:
                 statistic_date=statistic_date,
                 tenant_id=tenant_id,
                 emails=emails,
-                scope_filter=subtask_scope_filter,
+                scope_filter=scope_filter,
             ) if emails is not None else None,
         )
 
@@ -834,20 +1006,32 @@ class PersonalStatisticsService:
     ) -> Optional[float]:
         if not emails:
             return None
-        match_conditions = PersonalStatisticsService._build_subtask_match(
+        match_conditions = PersonalStatisticsService._build_data_match(
             tenant_id=tenant_id,
             start_date=statistic_date,
             end_date=statistic_date,
             emails=emails,
             scope_filter=scope_filter,
         )
-        docs = await SubTask.aggregate(
+        docs = await Data.aggregate(
             [
                 {"$match": match_conditions},
+                {"$group": {"_id": "$sub_task_id"}},
+                {
+                    "$lookup": {
+                        "from": "sub_task",
+                        "localField": "_id",
+                        "foreignField": "_id",
+                        "as": "subtask_doc",
+                    }
+                },
+                {"$set": {"subtask_doc": {"$arrayElemAt": ["$subtask_doc", 0]}}},
                 {
                     "$group": {
                         "_id": None,
-                        "total_target_count": {"$sum": "$data_count"},
+                        "total_target_count": {
+                            "$sum": {"$ifNull": ["$subtask_doc.data_count", 0]}
+                        },
                     }
                 },
             ]
@@ -905,8 +1089,8 @@ class PersonalStatisticsService:
             mode="personal" if is_personal else "all",
             users=users,
             hourly_average_output=normalized_hourly_average_output,
-            peak=PersonalStatisticsService._peak_from_point(peak_point) if is_personal else None,
-            valley=PersonalStatisticsService._peak_from_point(valley_point) if is_personal else None,
+            peak=PersonalStatisticsService._peak_from_point(peak_point),
+            valley=PersonalStatisticsService._peak_from_point(valley_point),
             total_output_count=total_output_count,
             total_effective_duration_seconds=total_effective_duration_seconds,
             suggested_daily_target=normalized_suggested_daily_target,
@@ -965,6 +1149,7 @@ class PersonalStatisticsService:
         kw: Optional[str],
         tenant_id: Optional[PydanticObjectId],
         scope_filter: Optional[dict[str, Any]],
+        scope_context: Optional[ScopeContext] = None,
     ) -> list[PersonalStatisticsBatchReportItem]:
         PersonalStatisticsService._ensure_valid_date_range(start_date, end_date)
         return await PersonalStatisticsService._get_batch_report(
@@ -974,6 +1159,7 @@ class PersonalStatisticsService:
             kw=kw,
             tenant_id=tenant_id,
             scope_filter=scope_filter,
+            scope_context=scope_context,
         )
 
     @staticmethod
@@ -984,6 +1170,7 @@ class PersonalStatisticsService:
         kw: Optional[str],
         tenant_id: Optional[PydanticObjectId],
         scope_filter: Optional[dict[str, Any]],
+        scope_context: Optional[ScopeContext] = None,
     ) -> list[PersonalStatisticsBatchReportItem]:
         emails = await PersonalStatisticsService._resolve_emails(
             tenant_id=tenant_id,
@@ -993,74 +1180,124 @@ class PersonalStatisticsService:
         )
         if emails == []:
             return []
-        match_conditions = PersonalStatisticsService._build_subtask_match(
+        match_conditions = PersonalStatisticsService._build_data_match(
             tenant_id=tenant_id,
             start_date=start_date,
             end_date=end_date,
             emails=emails,
             scope_filter=scope_filter,
-        )
-        match_conditions = DataScopeService.and_filters(
-            match_conditions,
-            {"user": {"$nin": [None, ""]}},
+            require_user=True,
         )
         pipeline = [
-            *PersonalStatisticsService._subtask_stat_stages(match_conditions),
+            {"$match": match_conditions},
             {
                 "$group": {
                     "_id": "$user",
                     "total_effective_duration_seconds": {
-                        "$sum": "$current_pass_data_duration"
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$eq": [
+                                        "$baseline0",
+                                        PersonalStatisticsService.PASS_STATUS,
+                                    ]
+                                },
+                                {"$ifNull": ["$duration", 0]},
+                                0,
+                            ]
+                        }
                     },
-                    "total_output_count": {"$sum": "$current_data_count"},
-                    "total_instant_pass_count": {"$sum": "$current_pass_data_count"},
-                    "total_collected_count": {"$sum": "$current_data_count"},
+                    "total_output_count": {"$sum": 1},
+                    "total_instant_pass_count": {
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$eq": [
+                                        "$baseline0",
+                                        PersonalStatisticsService.PASS_STATUS,
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
+                    },
+                    "total_collected_count": {"$sum": 1},
                     "total_unevaluated_count": {
-                        "$sum": "$current_unevaluated_data_count"
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$or": [
+                                        {"$eq": ["$baseline1", None]},
+                                        {"$eq": ["$baseline1", ""]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
                     },
                     "total_offline_pass_count": {
-                        "$sum": "$current_offline_pass_data_count"
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$eq": [
+                                        "$baseline1",
+                                        PersonalStatisticsService.PASS_STATUS,
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
                     },
                 }
             },
             {"$sort": {"_id": 1}},
         ]
-        docs = await SubTask.aggregate(pipeline).to_list()
-        emails = [doc["_id"] for doc in docs if doc.get("_id")]
+        docs = await Data.aggregate(pipeline).to_list()
+        doc_map = {doc["_id"]: doc for doc in docs if doc.get("_id")}
+
+        if emails is None:
+            visible_emails = await PersonalStatisticsService._resolve_visible_user_emails(
+                tenant_id=tenant_id,
+                scope_filter=scope_filter,
+                scope_context=scope_context,
+            )
+        else:
+            visible_emails = emails
+
+        ordered_emails = list(
+            dict.fromkeys(
+                [*visible_emails, *[doc["_id"] for doc in docs if doc.get("_id")]]
+            )
+        )
+        if not ordered_emails:
+            return []
+
         user_info_map = await PersonalStatisticsService._get_user_info_map(
-            tenant_id, emails
+            tenant_id, ordered_emails
         )
         date_range = PersonalStatisticsService._date_range_label(start_date, end_date)
         items = []
-        for doc in docs:
-            email = doc["_id"]
-            collected_count = int(doc.get("total_collected_count", 0) or 0)
-            instant_pass_count = int(doc.get("total_instant_pass_count", 0) or 0)
-            unevaluated_count = int(doc.get("total_unevaluated_count", 0) or 0)
-            offline_pass_count = int(doc.get("total_offline_pass_count", 0) or 0)
-            evaluated_count = max(collected_count - unevaluated_count, 0)
-            effective_seconds = int(
-                doc.get("total_effective_duration_seconds", 0) or 0
+        for selected_email in ordered_emails:
+            doc = doc_map.get(
+                selected_email,
+                {
+                    "_id": selected_email,
+                    "total_effective_duration_seconds": 0,
+                    "total_output_count": 0,
+                    "total_instant_pass_count": 0,
+                    "total_collected_count": 0,
+                    "total_unevaluated_count": 0,
+                    "total_offline_pass_count": 0,
+                },
             )
-            user_info = user_info_map.get(email)
             items.append(
-                PersonalStatisticsBatchReportItem(
-                    email=email,
-                    user_name=user_info.nickname if user_info else None,
+                PersonalStatisticsService._build_batch_report_item(
+                    doc=doc,
                     date_range=date_range,
-                    total_effective_duration_seconds=effective_seconds,
-                    total_effective_duration_minutes=PersonalStatisticsService._duration_minutes(
-                        effective_seconds
-                    ),
-                    total_output_count=int(doc.get("total_output_count", 0) or 0),
-                    total_instant_pass_count=instant_pass_count,
-                    total_collected_count=collected_count,
-                    instant_pass_rate=PersonalStatisticsService._calc_rate(
-                        instant_pass_count, collected_count
-                    ),
-                    offline_pass_rate=PersonalStatisticsService._calc_rate(
-                        offline_pass_count, evaluated_count
-                    ),
+                    user_info=user_info_map.get(selected_email),
                 )
             )
         return items
@@ -1071,6 +1308,7 @@ class PersonalStatisticsService:
         end_date: Optional[date],
         tenant_id: Optional[PydanticObjectId],
         scope_filter: Optional[dict[str, Any]],
+        scope_context: Optional[ScopeContext] = None,
     ) -> list[dict[str, Any]]:
         PersonalStatisticsService._ensure_valid_date_range(start_date, end_date)
         items = await PersonalStatisticsService._get_batch_report(
@@ -1080,6 +1318,7 @@ class PersonalStatisticsService:
             kw=None,
             tenant_id=tenant_id,
             scope_filter=scope_filter,
+            scope_context=scope_context,
         )
         return [
             {
