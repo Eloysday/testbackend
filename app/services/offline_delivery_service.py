@@ -9,6 +9,7 @@ from beanie import PydanticObjectId
 from fastapi import BackgroundTasks, HTTPException, status
 from pymongo import ReturnDocument
 
+from app.models.data_collection_stats import TaskStats
 from app.models.data import Data
 from app.models.delivery import (
     DeliveryFailedZipResult,
@@ -68,56 +69,74 @@ class OfflineDeliveryService:
         name: Optional[str] = None,
         scene_name: Optional[str] = None,
     ) -> PaginationModel[OfflineDeliveryTaskListItem]:
-        match_stage: dict[str, Any] = {
+        stats_match_stage: dict[str, Any] = {
             "tenant_id": tenant_id,
-            "status": {"$ne": "DELETE"},
+            "current_evaluate_pass_data_count": {"$gt": 0},
         }
         out_task_keyword = (out_task_id or "").strip()
         name_keyword = (name or "").strip()
         scene_name_keyword = (scene_name or "").strip()
-        if out_task_keyword:
-            match_stage["out_task_id"] = {
-                "$regex": out_task_keyword,
-                "$options": "i",
-            }
-        if name_keyword:
-            match_stage["name"] = {
-                "$regex": name_keyword,
-                "$options": "i",
-            }
 
         pipeline = [
-            {"$match": match_stage},
+            {"$match": stats_match_stage},
             {
                 "$lookup": {
-                    "from": "data",
-                    "let": {"task_id": "$_id", "tenant_id": "$tenant_id"},
+                    "from": Task.Settings.name,
+                    "let": {
+                        "stats_task_id": "$task_id",
+                        "stats_tenant_id": "$tenant_id",
+                    },
                     "pipeline": [
                         {
                             "$match": {
                                 "$expr": {
                                     "$and": [
-                                        {"$eq": ["$task_id", "$$task_id"]},
-                                        {"$eq": ["$tenant_id", "$$tenant_id"]},
-                                        {"$eq": ["$status", "NORMAL"]},
-                                        {"$eq": ["$baseline1", "PASS"]},
-                                        {"$eq": ["$evaluate_status", "PASS"]},
+                                        {"$eq": ["$_id", "$$stats_task_id"]},
+                                        {"$eq": ["$tenant_id", "$$stats_tenant_id"]},
+                                        {"$ne": ["$status", "DELETE"]},
                                     ]
                                 },
                             }
                         },
-                        {"$group": {"_id": "$session_path"}},
-                        {"$count": "count"},
+                        *(
+                            [
+                                {
+                                    "$match": {
+                                        "out_task_id": {
+                                            "$regex": out_task_keyword,
+                                            "$options": "i",
+                                        }
+                                    }
+                                }
+                            ]
+                            if out_task_keyword
+                            else []
+                        ),
+                        *(
+                            [
+                                {
+                                    "$match": {
+                                        "name": {
+                                            "$regex": name_keyword,
+                                            "$options": "i",
+                                        }
+                                    }
+                                }
+                            ]
+                            if name_keyword
+                            else []
+                        ),
                     ],
-                    "as": "pass_stats",
+                    "as": "task_docs",
                 }
             },
+            {"$unwind": "$task_docs"},
             {
                 "$lookup": {
-                    "from": "scene",
+                    "from": Scene.Settings.name,
                     "let": {
-                        "scene_code": "$scene_type",
-                        "current_tenant_id": "$tenant_id",
+                        "scene_code": "$task_docs.scene_type",
+                        "current_tenant_id": "$task_docs.tenant_id",
                     },
                     "pipeline": [
                         {
@@ -142,10 +161,6 @@ class OfflineDeliveryService:
             },
             {
                 "$addFields": {
-                    "task_id": "$_id",
-                    "current_evaluate_pass_data_count": {
-                        "$ifNull": [{"$arrayElemAt": ["$pass_stats.count", 0]}, 0]
-                    },
                     "scene_name": {
                         "$ifNull": [{"$arrayElemAt": ["$scene_docs.name", 0]}, None]
                     },
@@ -165,16 +180,15 @@ class OfflineDeliveryService:
                 if scene_name_keyword
                 else []
             ),
-            {"$match": {"current_evaluate_pass_data_count": {"$gt": 0}}},
             {
                 "$project": {
                     "_id": 0,
                     "task_id": 1,
-                    "out_task_id": 1,
-                    "name": 1,
+                    "out_task_id": "$task_docs.out_task_id",
+                    "name": "$task_docs.name",
                     "scene_name": 1,
                     "current_evaluate_pass_data_count": 1,
-                    "created_at": 1,
+                    "created_at": "$task_docs.created_at",
                 }
             },
             {
@@ -189,7 +203,7 @@ class OfflineDeliveryService:
             },
         ]
 
-        aggregation_result = await Task.aggregate(pipeline).to_list(length=1)
+        aggregation_result = await TaskStats.aggregate(pipeline).to_list(length=1)
         result = aggregation_result[0] if aggregation_result else {}
         docs = result.get("paginated_results", [])
         total_count_list = result.get("total_count", [])
@@ -257,7 +271,10 @@ class OfflineDeliveryService:
                 "$addFields": {
                     "id": "$_id",
                     "creator_nickname": {
-                        "$ifNull": [{"$arrayElemAt": ["$creator_docs.nickname", 0]}, None]
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$creator_docs.nickname", 0]},
+                            None,
+                        ]
                     },
                     "created_by": {
                         "$ifNull": [
@@ -491,16 +508,12 @@ class OfflineDeliveryService:
                             },
                         }
                     },
-                    "arm_factor": {
-                        "$cond": [{"$eq": ["$arm_count_value", 2]}, 1.8, 1]
-                    },
+                    "arm_factor": {"$cond": [{"$eq": ["$arm_count_value", 2]}, 1.8, 1]},
                 }
             },
             {
                 "$addFields": {
-                    "item_amount": {
-                        "$multiply": ["$base_price", "$arm_factor"]
-                    }
+                    "item_amount": {"$multiply": ["$base_price", "$arm_factor"]}
                 }
             },
             {
@@ -1054,7 +1067,10 @@ class OfflineDeliveryService:
                 "$addFields": {
                     "id": "$_id",
                     "creator_nickname": {
-                        "$ifNull": [{"$arrayElemAt": ["$creator_docs.nickname", 0]}, None]
+                        "$ifNull": [
+                            {"$arrayElemAt": ["$creator_docs.nickname", 0]},
+                            None,
+                        ]
                     },
                     "created_by": {
                         "$ifNull": [
