@@ -123,10 +123,27 @@ async def list_data(
     sub_task_id: PydanticObjectId = Query(
         None, description="(子任务)排期id", example="64b2f9a8d65f9a0012345678"
     ),
+    project_id: PydanticObjectId = Query(
+        None, description="项目id", example="64b2f9a8d65f9a0012345678"
+    ),
     start_date: date = Query(None, description="日期", example="2026-01-11"),
+    start_time: Optional[str] = Query(
+        None,
+        description="采集时间区间开始，支持 ISO 时间或 YYYY-MM-DD，可单独传",
+        example="2026-03-19T09:21:40.000Z",
+    ),
+    end_time: Optional[str] = Query(
+        None,
+        description="采集时间区间结束，支持 ISO 时间或 YYYY-MM-DD，可单独传",
+        example="2026-03-19T10:21:40.000Z",
+    ),
     email: str = Query(None, description="采集员邮箱", example="xxx@qq.com"),
+    workstation: str = Query(None, description="工位号", example="1"),
     scene_type: str = Query(None, description="场景", example="O"),
     task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_usage_type: Optional[str] = Query(
+        None, description="任务用途类型", example="PROD"
+    ),
     user=Depends(require_permissions("data:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     out_task_id: str = Query(None, description="任务ID", example="20260202W001"),
@@ -138,10 +155,15 @@ async def list_data(
             current=current,
             task_id=task_id,
             sub_task_id=sub_task_id,
+            project_id=project_id,
             start_date=start_date,
+            start_time=start_time,
+            end_time=end_time,
             email=email,
+            workstation=workstation,
             scene_type=scene_type,
             task_type=task_type,
+            task_usage_type=task_usage_type,
             tenant_id=tenant_id,
             out_task_id=out_task_id,
             scope_filter=scope_filter,
