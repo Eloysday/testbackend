@@ -9,6 +9,7 @@ from app.models.task import Task
 from app.models.task_gt import TaskGT
 from app.schemas.data_schema import DataRead
 from app.services.data_service import DataService
+from app.services.task_stats_service import TaskStatsService
 
 
 class PipelineService:
@@ -134,6 +135,9 @@ class PipelineService:
             tasks = await Task.find({"_id": {"$in": affected_task_ids}}).to_list()
             for task in tasks:
                 await PipelineService._refresh_task_gt_status(task, now)
+                await TaskStatsService.refresh_pipeline_stats_for_task(
+                    task.id, task.tenant_id
+                )
 
     @staticmethod
     async def pull_dispatch_data(
@@ -280,6 +284,9 @@ class PipelineService:
                     claimed_docs.extend(claimed_batch)
                     selected_task = task
                     selected_gt = gt
+                    await TaskStatsService.refresh_pipeline_stats_for_task(
+                        task.id, task.tenant_id
+                    )
                     logger.info(
                         "pipeline_dispatch_pull 本次选择单任务分发: "
                         f"machine_id={machine_id} task_id={selected_task_id} "

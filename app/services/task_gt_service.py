@@ -13,6 +13,7 @@ from app.schemas.task_gt_schema import (
     TaskGTCreate,
     TaskGTRead,
 )
+from app.services.task_stats_service import TaskStatsService
 
 
 class TaskGTService:
@@ -207,6 +208,7 @@ class TaskGTService:
             # 选择立即重跑时，任务下已通过离线评估的数据重新进入批跑队列。
             # 旧Pipeline结果基于旧GT，必须清空，避免stage/verdict/segments出现矛盾状态。
             await TaskGTService._reset_task_pipeline_data(task, tenant_id, now)
+            await TaskStatsService.refresh_pipeline_stats_for_task(task.id, tenant_id)
         return TaskGTService._to_read(gt, task)
 
     @staticmethod
@@ -235,6 +237,7 @@ class TaskGTService:
             task.gt_status = "gt_updated"
 
         result = await TaskGTService._reset_task_pipeline_data(task, tenant_id, now)
+        await TaskStatsService.refresh_pipeline_stats_for_task(task.id, tenant_id)
         return TaskGTRerunPipelineResponse(
             task_id=task.id,
             gt_id=task.gt_id,
