@@ -2,7 +2,7 @@ from datetime import datetime, date
 from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from beanie import PydanticObjectId
-from app.models.task import DeviceType, normalize_task_usage_type
+from app.models.task import DeviceType, GTStatus, normalize_task_usage_type
 from app.schemas.user_schema import UserRead
 from app.schemas.sub_task_schema import SubTaskRead
 
@@ -103,6 +103,17 @@ class TaskRead(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     sub_tasks: Optional[list[SubTaskRead]] = Field(None, description="分配信息")
     priority: int = Field(..., description="优先级", example=0)
+    gt_id: Optional[PydanticObjectId] = Field(None, description="当前生效GT记录ID")
+    gt_status: GTStatus = Field(
+        default="no_gt",
+        description="Task级GT状态：no_gt/has_gt/gt_updated",
+        example="no_gt",
+    )
+    pipeline_priority: int = Field(
+        default=0,
+        description="Pipeline批跑调度优先级；数值越大越优先领取",
+        example=0,
+    )
     scene_type: str = Field(..., description="场景类型", example="W")
     scene_name: Optional[str] = Field(
         None, description="场景类型", example="办公室场景"

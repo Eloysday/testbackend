@@ -9,6 +9,7 @@ from app.models.task import Task
 from app.models.task_gt import TaskGT
 from app.schemas.response import PaginationModel
 from app.schemas.task_gt_schema import (
+    TaskGTRerunPipelineResponse,
     TaskGTCreate,
     TaskGTRead,
 )
@@ -46,6 +47,40 @@ class TaskGTService:
         read = TaskGTRead.model_validate(doc)
         read.is_current = bool(task and task.gt_id == doc.id)
         return read
+
+    @staticmethod
+    async def _reset_task_pipeline_data(
+        task: Task,
+        tenant_id: PydanticObjectId,
+        now: datetime,
+    ):
+        return await Data.get_motor_collection().update_many(
+            {
+                "tenant_id": tenant_id,
+                "task_id": task.id,
+                "status": {"$ne": "DELETE"},
+                "evaluate_status": "PASS",
+            },
+            {
+                "$set": {
+                    "pipeline_stage": "unlabeled",
+                    "pipeline_verdict": "na",
+                    "pipeline_gt_id": None,
+                    "pipeline_label_segments": [],
+                    "pipeline_job_id": None,
+                    "pipeline_confidence_score": None,
+                    "pipeline_error_reason": None,
+                    "pipeline_dispatch_status": "PENDING",
+                    "pipeline_dispatch_machine_id": None,
+                    "pipeline_dispatch_claimed_at": None,
+                    "pipeline_dispatch_lease_expire_at": None,
+                    "pipeline_retry_count": 0,
+                    "pipeline_checked_by": None,
+                    "pipeline_checked_at": None,
+                    "pipeline_updated_at": now,
+                }
+            },
+        )
 
     @staticmethod
     async def create_gt(
@@ -141,6 +176,8 @@ class TaskGTService:
         task_id: PydanticObjectId,
         gt_id: PydanticObjectId,
         tenant_id: PydanticObjectId,
+        pipeline_priority: int = 0,
+        rerun_pipeline: bool = False,
     ) -> TaskGTRead:
         task = await TaskGTService._get_normal_task(task_id, tenant_id)
         gt = await TaskGT.find_one(
@@ -154,36 +191,54 @@ class TaskGTService:
 
         now = datetime.now(timezone.utc)
         # 真值记录保持不可变；当前生效版本只通过Task.gt_id表达。
-        await task.set({"gt_id": gt.id, "updated_at": now})
-        task.gt_id = gt.id
-
-        # 更换GT后，任务下已通过离线评估的数据需要重新进入批跑队列。
-        # 旧Pipeline结果基于旧GT，必须清空，避免stage/verdict/segments出现矛盾状态。
-        await Data.get_motor_collection().update_many(
+        await task.set(
             {
-                "tenant_id": tenant_id,
-                "task_id": task.id,
-                "status": {"$ne": "DELETE"},
-                "evaluate_status": "PASS",
-            },
-            {
-                "$set": {
-                    "pipeline_stage": "unlabeled",
-                    "pipeline_verdict": "na",
-                    "pipeline_gt_id": None,
-                    "pipeline_label_segments": [],
-                    "pipeline_job_id": None,
-                    "pipeline_confidence_score": None,
-                    "pipeline_error_reason": None,
-                    "pipeline_dispatch_status": "PENDING",
-                    "pipeline_dispatch_machine_id": None,
-                    "pipeline_dispatch_claimed_at": None,
-                    "pipeline_dispatch_lease_expire_at": None,
-                    "pipeline_retry_count": 0,
-                    "pipeline_checked_by": None,
-                    "pipeline_checked_at": None,
-                    "pipeline_updated_at": now,
-                }
-            },
+                "gt_id": gt.id,
+                "gt_status": "gt_updated",
+                "pipeline_priority": pipeline_priority,
+                "updated_at": now,
+            }
         )
+        task.gt_id = gt.id
+        task.gt_status = "gt_updated"
+        task.pipeline_priority = pipeline_priority
+
+        if rerun_pipeline:
+            # 选择立即重跑时，任务下已通过离线评估的数据重新进入批跑队列。
+            # 旧Pipeline结果基于旧GT，必须清空，避免stage/verdict/segments出现矛盾状态。
+            await TaskGTService._reset_task_pipeline_data(task, tenant_id, now)
         return TaskGTService._to_read(gt, task)
+
+    @staticmethod
+    async def rerun_task_pipeline(
+        task_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+        pipeline_priority: Optional[int] = None,
+    ) -> TaskGTRerunPipelineResponse:
+        task = await TaskGTService._get_normal_task(task_id, tenant_id)
+        if not task.gt_id:
+            raise HTTPException(status_code=400, detail="任务未设置GT，不能触发重跑")
+
+        now = datetime.now(timezone.utc)
+        if pipeline_priority is not None:
+            await task.set(
+                {
+                    "pipeline_priority": pipeline_priority,
+                    "gt_status": "gt_updated",
+                    "updated_at": now,
+                }
+            )
+            task.pipeline_priority = pipeline_priority
+            task.gt_status = "gt_updated"
+        elif task.gt_status != "gt_updated":
+            await task.set({"gt_status": "gt_updated", "updated_at": now})
+            task.gt_status = "gt_updated"
+
+        result = await TaskGTService._reset_task_pipeline_data(task, tenant_id, now)
+        return TaskGTRerunPipelineResponse(
+            task_id=task.id,
+            gt_id=task.gt_id,
+            pipeline_priority=task.pipeline_priority,
+            matched_count=result.matched_count,
+            modified_count=result.modified_count,
+        )

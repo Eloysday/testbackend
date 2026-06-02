@@ -1,10 +1,12 @@
 from datetime import datetime, date, timezone
-from typing import Optional, List
+from typing import Literal, Optional, List
 from beanie import Document, PydanticObjectId
 from pydantic import Field, field_validator
 from enum import Enum
 from pydantic.json_schema import GenerateJsonSchema
 from pymongo import ASCENDING, IndexModel
+
+GTStatus = Literal["no_gt", "has_gt", "gt_updated"]
 
 
 class DeviceType(str, Enum):
@@ -104,8 +106,20 @@ class Task(Document):
         None,
         description=(
             "当前生效真值记录ID，指向task_gt；为空表示GT未建立。"
-            "Task级GT状态由该字段及Data.pipeline_gt_id是否匹配动态计算，不额外存gt_status。"
+            "Task级GT状态通过gt_status字段维护，列表接口直接读取。"
         ),
+    )
+    gt_status: GTStatus = Field(
+        default="no_gt",
+        description=(
+            "Task级GT状态：no_gt=未建立GT，has_gt=已建立且无需重跑，"
+            "gt_updated=GT已更新或存在待批跑/过期批跑结果"
+        ),
+    )
+    pipeline_priority: int = Field(
+        default=0,
+        ge=0,
+        description="Pipeline批跑调度优先级；设置GT时写入，数值越大越优先领取",
     )
 
     @field_validator("task_type", mode="before")
@@ -192,5 +206,20 @@ class Task(Document):
             IndexModel(
                 [("tenant_id", ASCENDING), ("gt_id", ASCENDING)],
                 name="idx_task_tenant_gt_id",
+            ),
+            IndexModel(
+                [("tenant_id", ASCENDING), ("gt_status", ASCENDING)],
+                name="idx_task_tenant_gt_status",
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", ASCENDING),
+                    ("status", ASCENDING),
+                    ("gt_status", ASCENDING),
+                    ("gt_id", ASCENDING),
+                    ("pipeline_priority", -1),
+                    ("created_at", -1),
+                ],
+                name="idx_task_tenant_gt_pipeline_priority",
             ),
         ]

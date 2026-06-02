@@ -51,6 +51,7 @@ from app.api.v1 import (
     task_gt,
     sub_task,
     data,
+    pipeline,
     statistics,
     scene,
     company,
@@ -226,6 +227,7 @@ app.include_router(task.router, prefix="/api/v1")
 app.include_router(task_gt.router, prefix="/api/v1")
 app.include_router(sub_task.router, prefix="/api/v1")
 app.include_router(data.router, prefix="/api/v1")
+app.include_router(pipeline.router, prefix="/api/v1")
 app.include_router(statistics.router, prefix="/api/v1")
 app.include_router(delivery.router, prefix="/api/v1")
 app.include_router(offline_delivery.router, prefix="/api/v1")

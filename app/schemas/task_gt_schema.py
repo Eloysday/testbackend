@@ -22,6 +22,33 @@ class TaskGTSetCurrent(BaseModel):
     gt_id: PydanticObjectId = Field(
         ..., description="要设置为当前生效真值的task_gt记录ID"
     )
+    pipeline_priority: int = Field(
+        default=0,
+        ge=0,
+        description="设置当前GT时写入任务的Pipeline批跑优先级；数值越大越优先领取",
+    )
+    rerun_pipeline: bool = Field(
+        default=False,
+        description="是否立即重跑Pipeline；为true时清空当前任务下PASS数据的旧批跑结果并重新入队",
+    )
+
+
+class TaskGTRerunPipelineRequest(BaseModel):
+    pipeline_priority: Optional[int] = Field(
+        None,
+        ge=0,
+        description="可选；触发重跑时同步更新任务的Pipeline批跑优先级，数值越大越优先领取",
+    )
+
+
+class TaskGTRerunPipelineResponse(BaseModel):
+    model_config = ConfigDict(json_encoders={PydanticObjectId: str})
+
+    task_id: PydanticObjectId = Field(..., description="任务ID")
+    gt_id: PydanticObjectId = Field(..., description="当前生效GT记录ID")
+    pipeline_priority: int = Field(..., description="当前任务Pipeline批跑优先级")
+    matched_count: int = Field(..., description="符合重跑条件的数据条数")
+    modified_count: int = Field(..., description="本次实际重置的数据条数")
 
 
 class TaskGTRead(BaseModel):

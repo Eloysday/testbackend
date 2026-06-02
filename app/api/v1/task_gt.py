@@ -7,13 +7,15 @@ from app.core.dal import get_tenant_id
 from app.core.permissions import require_permissions
 from app.schemas.response import PaginationModel, ResponseModel
 from app.schemas.task_gt_schema import (
+    TaskGTRerunPipelineRequest,
+    TaskGTRerunPipelineResponse,
     TaskGTCreate,
     TaskGTRead,
     TaskGTSetCurrent,
 )
 from app.services.task_gt_service import TaskGTService
 
-router = APIRouter(prefix="/task-gt", tags=["任务GT"])
+router = APIRouter(prefix="/task_gt", tags=["任务GT"])
 
 
 @router.post(
@@ -98,8 +100,36 @@ async def set_current_task_gt(
         task_id=task_id,
         gt_id=data.gt_id,
         tenant_id=tenant_id,
+        pipeline_priority=data.pipeline_priority,
+        rerun_pipeline=data.rerun_pipeline,
     )
     return ResponseModel.ok(gt)
+
+
+@router.post(
+    "/task/{task_id}/rerun_pipeline",
+    summary="触发任务Pipeline重跑",
+    description=(
+        "任务已设置GT后，手动清空当前任务下PASS数据的旧批跑结果并重新入队。"
+        "可选同步更新任务Pipeline批跑优先级。权限要求：`task_gt:set`"
+    ),
+    response_model=ResponseModel[TaskGTRerunPipelineResponse],
+)
+async def rerun_task_pipeline(
+    task_id: PydanticObjectId = Path(..., description="任务ID"),
+    data: TaskGTRerunPipelineRequest = Body(
+        ...,
+        description="Pipeline重跑参数",
+    ),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    user=Depends(require_permissions("task_gt:set")),
+):
+    result = await TaskGTService.rerun_task_pipeline(
+        task_id=task_id,
+        tenant_id=tenant_id,
+        pipeline_priority=data.pipeline_priority,
+    )
+    return ResponseModel.ok(result)
 
 
 @router.get(

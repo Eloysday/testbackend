@@ -83,6 +83,21 @@ INDEX_SPECS = {
             "key": {"tenant_id": 1, "gt_id": 1},
             "name": "idx_task_tenant_gt_id",
         },
+        {
+            "key": {"tenant_id": 1, "gt_status": 1},
+            "name": "idx_task_tenant_gt_status",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "gt_status": 1,
+                "gt_id": 1,
+                "pipeline_priority": -1,
+                "created_at": -1,
+            },
+            "name": "idx_task_tenant_gt_pipeline_priority",
+        },
     ],
     "task_gt": [
         {"key": {"task_id": 1}, "name": "task_id_1"},
