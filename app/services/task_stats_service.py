@@ -78,7 +78,7 @@ class TaskStatsService:
         if baseline1 == "PASS":
             stats["current_offline_pass_data_count"] = 1
             stats["current_offline_pass_data_duration"] = duration
-        if baseline1 == "PASS" and evaluate_status == "PASS":
+        if evaluate_status == "PASS":
             stats["current_evaluate_pass_data_count"] = 1
             stats["current_evaluate_pass_data_duration"] = duration
         if TaskStatsService._doc_value(doc, "urdf_acone") == "PASS":
@@ -386,25 +386,11 @@ class TaskStatsService:
                         ]
                     },
                     "current_evaluate_pass_data_count": {
-                        "$cond": [
-                            {
-                                "$and": [
-                                    {"$eq": ["$baseline1", "PASS"]},
-                                    {"$eq": ["$evaluate_status", "PASS"]},
-                                ]
-                            },
-                            1,
-                            0,
-                        ]
+                        "$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]
                     },
                     "current_evaluate_pass_data_duration": {
                         "$cond": [
-                            {
-                                "$and": [
-                                    {"$eq": ["$baseline1", "PASS"]},
-                                    {"$eq": ["$evaluate_status", "PASS"]},
-                                ]
-                            },
+                            {"$eq": ["$evaluate_status", "PASS"]},
                             {"$ifNull": ["$duration", 0]},
                             0,
                         ]
