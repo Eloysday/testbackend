@@ -22,7 +22,7 @@ class PipelineService:
         return {
             "status": {"$ne": "DELETE"},
             "evaluate_status": "PASS",
-            "pipeline_stage": "unlabeled",
+            "pipeline_stage": {"$in": ["unlabeled", "failed"]},
             "$and": [
                 {
                     "$or": [
@@ -82,7 +82,7 @@ class PipelineService:
                 "status": {"$ne": "DELETE"},
                 "evaluate_status": "PASS",
                 "$or": [
-                    {"pipeline_stage": "unlabeled"},
+                    {"pipeline_stage": {"$in": ["unlabeled", "failed"]}},
                     {"pipeline_dispatch_status": "CLAIMED"},
                     {
                         "$and": [
@@ -102,7 +102,7 @@ class PipelineService:
     async def _mark_expired_dead_letters(now: datetime) -> None:
         filter_dict = {
             "status": {"$ne": "DELETE"},
-            "pipeline_stage": "unlabeled",
+            "pipeline_stage": {"$in": ["unlabeled", "failed"]},
             "pipeline_dispatch_status": "CLAIMED",
             "pipeline_dispatch_lease_expire_at": {"$lte": now},
             "pipeline_retry_count": {
@@ -123,6 +123,7 @@ class PipelineService:
                     "pipeline_stage": "dead_letter",
                     "pipeline_verdict": "na",
                     "pipeline_error_reason": "Pipeline批跑领取超限且租约过期",
+                    "pipeline_reject_reason": None,
                     "pipeline_dispatch_status": "DONE",
                     "pipeline_dispatch_machine_id": None,
                     "pipeline_dispatch_claimed_at": None,
@@ -362,6 +363,7 @@ class PipelineService:
                 "pipeline_gt_id": task.gt_id if task else None,
                 "pipeline_label_segments": data.label_segments,
                 "pipeline_error_reason": None,
+                "pipeline_reject_reason": None,
                 "pipeline_dispatch_status": "DONE",
             }
         else:
@@ -371,13 +373,56 @@ class PipelineService:
             )
             update_data = {
                 **base_update,
-                "pipeline_stage": "dead_letter" if is_dead_letter else "unlabeled",
+                "pipeline_stage": "dead_letter" if is_dead_letter else "failed",
                 "pipeline_verdict": "na",
                 "pipeline_gt_id": None,
                 "pipeline_label_segments": [],
                 "pipeline_error_reason": data.error_reason,
+                "pipeline_reject_reason": None,
                 "pipeline_dispatch_status": "DONE" if is_dead_letter else "PENDING",
             }
+
+        old_existing = existing.model_copy(deep=True)
+        await existing.set(update_data)
+        refreshed = await Data.get(existing.id)
+        await DataService._sync_stats_for_data_change(old_existing, refreshed)
+        await PipelineService._refresh_task_gt_status(task, now)
+        return DataRead.model_validate(refreshed)
+
+    @staticmethod
+    async def review_result(data, reviewer_email: Optional[str] = None) -> DataRead:
+        if not data.data_id and not data.session_path:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="data_id和session_path至少需要一个",
+            )
+        if data.verdict not in {"pass", "reject"}:
+            raise HTTPException(status_code=400, detail="verdict只能是pass或reject")
+
+        query: Dict[str, Any] = {"_id": data.data_id} if data.data_id else {}
+        if not data.data_id and data.session_path:
+            query = {"session_path": data.session_path}
+        existing = await Data.find_one(query)
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
+            )
+        if existing.pipeline_stage != "auto":
+            raise HTTPException(status_code=400, detail="仅支持核验切分成功的数据")
+
+        task = None
+        if existing.task_id:
+            task = await Task.find_one(Task.id == existing.task_id)
+        now = datetime.now(timezone.utc)
+        update_data = {
+            "pipeline_verdict": data.verdict,
+            "pipeline_checked_by": reviewer_email,
+            "pipeline_checked_at": now,
+            "pipeline_reject_reason": (
+                data.reject_reason if data.verdict == "reject" else None
+            ),
+            "pipeline_updated_at": now,
+        }
 
         old_existing = existing.model_copy(deep=True)
         await existing.set(update_data)

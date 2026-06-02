@@ -78,6 +78,7 @@ class TaskGTService:
                     "pipeline_retry_count": 0,
                     "pipeline_checked_by": None,
                     "pipeline_checked_at": None,
+                    "pipeline_reject_reason": None,
                     "pipeline_updated_at": now,
                 }
             },

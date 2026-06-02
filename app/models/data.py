@@ -290,6 +290,10 @@ class Data(Document):
         None,
         description="人工核验时间；pipeline_verdict为pass/reject时记录",
     )
+    pipeline_reject_reason: Optional[str] = Field(
+        None,
+        description="人工核验驳回原因；pipeline_verdict为reject时记录",
+    )
     pipeline_updated_at: Optional[datetime] = Field(
         None,
         description="Pipeline结果最近更新时间",

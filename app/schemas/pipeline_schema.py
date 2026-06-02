@@ -1,10 +1,12 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.task_gt import PipelineLabelSegment
+
+PipelineReviewVerdict = Literal["pass", "reject"]
 
 
 class PipelineDispatchPullRequest(BaseModel):
@@ -68,3 +70,22 @@ class PipelineResultCallbackRequest(BaseModel):
     @classmethod
     def normalize_session_path(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+
+class PipelineReviewRequest(BaseModel):
+    data_id: Optional[PydanticObjectId] = Field(None, description="数据ID")
+    session_path: Optional[str] = Field(None, description="数据路径；data_id为空时使用")
+    verdict: PipelineReviewVerdict = Field(..., description="人工核验结论：pass/reject")
+    reject_reason: Optional[str] = Field(
+        None, description="人工核验驳回原因；verdict=reject时建议填写"
+    )
+
+    @field_validator("session_path", mode="before")
+    @classmethod
+    def normalize_session_path(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("verdict", mode="before")
+    @classmethod
+    def normalize_verdict(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value

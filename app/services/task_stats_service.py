@@ -164,6 +164,7 @@ class TaskStatsService:
             "pipeline_dispatch_status",
             "pipeline_gt_id",
             "pipeline_verdict",
+            "pipeline_reject_reason",
         ]
         return any(
             TaskStatsService._doc_value(old_doc, field)
