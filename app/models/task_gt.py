@@ -30,7 +30,7 @@ class PipelineLabelSegment(BaseModel):
         return self
 
 
-class TaskGroundTruth(Document):
+class TaskGT(Document):
     tenant_id: PydanticObjectId = Field(..., description="归属组织ID，用于权限过滤")
     task_id: PydanticObjectId = Field(..., description="归属任务ID")
     out_task_id: Optional[str] = Field(
@@ -57,7 +57,7 @@ class TaskGroundTruth(Document):
     remark: Optional[str] = Field(None, description="真值记录备注")
 
     class Settings:
-        name = "task_ground_truth"
+        name = "task_gt"
         indexes = [
             "task_id",
             "data_id",

@@ -15,7 +15,7 @@ from app.models.role import Role
 from app.models.permission import Permission
 from app.models.project import Project
 from app.models.task import Task
-from app.models.task_ground_truth import TaskGroundTruth
+from app.models.task_gt import TaskGT
 from app.models.sub_task import SubTask
 from app.models.data import Data
 from app.models.data_collection_stats import SubTaskStats, TaskStats
@@ -48,6 +48,7 @@ from app.api.v1 import (
     project,
     user_admin,
     task,
+    task_gt,
     sub_task,
     data,
     statistics,
@@ -143,7 +144,7 @@ async def lifespan(app: FastAPI):
             Permission,
             Project,
             Task,
-            TaskGroundTruth,
+            TaskGT,
             SubTask,
             Data,
             TaskStats,
@@ -222,6 +223,7 @@ app.include_router(workstation.router, prefix="/api/v1")
 app.include_router(scene.router, prefix="/api/v1")
 app.include_router(company.router, prefix="/api/v1")
 app.include_router(task.router, prefix="/api/v1")
+app.include_router(task_gt.router, prefix="/api/v1")
 app.include_router(sub_task.router, prefix="/api/v1")
 app.include_router(data.router, prefix="/api/v1")
 app.include_router(statistics.router, prefix="/api/v1")

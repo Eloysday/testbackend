@@ -4,11 +4,12 @@ from beanie import Document, PydanticObjectId
 from pydantic import BaseModel, Field, field_validator, ConfigDict
 from pymongo import IndexModel
 from app.models.task import normalize_task_usage_type
-from app.models.task_ground_truth import PipelineLabelSegment
+from app.models.task_gt import PipelineLabelSegment
 
 
 PipelineStage = Literal["unlabeled", "auto", "failed", "dead_letter"]
 PipelineVerdict = Literal["na", "unverified", "pass", "reject"]
+PipelineDispatchStatus = Literal["PENDING", "CLAIMED", "DONE"]
 
 
 MANUAL_INDEXES = {
@@ -255,6 +256,27 @@ class Data(Document):
         None,
         description="Pipeline失败原因或死信说明；仅failed/dead_letter阶段使用",
     )
+    pipeline_dispatch_status: PipelineDispatchStatus = Field(
+        default="PENDING",
+        description=(
+            "Pipeline批跑领取状态：PENDING=待领取，CLAIMED=已被批跑机器领取，"
+            "DONE=本轮批跑已完成/无需继续领取。"
+            "批跑筛选需同时满足evaluate_status=PASS、pipeline_stage=unlabeled、"
+            "pipeline_dispatch_status=PENDING。"
+        ),
+    )
+    pipeline_dispatch_machine_id: Optional[str] = Field(
+        None,
+        description="领取Pipeline批跑任务的机器标识；CLAIMED状态下记录",
+    )
+    pipeline_dispatch_claimed_at: Optional[datetime] = Field(
+        None,
+        description="Pipeline批跑任务领取时间；CLAIMED状态下记录",
+    )
+    pipeline_dispatch_lease_expire_at: Optional[datetime] = Field(
+        None,
+        description="Pipeline批跑领取租约过期时间，用于机器异常后的重新领取",
+    )
     pipeline_retry_count: int = Field(
         default=0,
         ge=0,
@@ -393,10 +415,11 @@ class Data(Document):
                 [
                     ("tenant_id", 1),
                     ("task_id", 1),
+                    ("evaluate_status", 1),
                     ("pipeline_stage", 1),
-                    ("pipeline_verdict", 1),
+                    ("pipeline_dispatch_status", 1),
                 ],
-                name="idx_data_pipeline_task_status",
+                name="idx_data_pipeline_task_claim",
             ),
             IndexModel(
                 [("tenant_id", 1), ("task_id", 1), ("pipeline_gt_id", 1)],

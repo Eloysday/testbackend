@@ -84,7 +84,7 @@ INDEX_SPECS = {
             "name": "idx_task_tenant_gt_id",
         },
     ],
-    "task_ground_truth": [
+    "task_gt": [
         {"key": {"task_id": 1}, "name": "task_id_1"},
         {"key": {"data_id": 1}, "name": "data_id_1"},
         {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
@@ -302,10 +302,11 @@ INDEX_SPECS = {
             "key": {
                 "tenant_id": 1,
                 "task_id": 1,
+                "evaluate_status": 1,
                 "pipeline_stage": 1,
-                "pipeline_verdict": 1,
+                "pipeline_dispatch_status": 1,
             },
-            "name": "idx_data_pipeline_task_status",
+            "name": "idx_data_pipeline_task_claim",
         },
         {
             "key": {"tenant_id": 1, "task_id": 1, "pipeline_gt_id": 1},

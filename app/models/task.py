@@ -103,7 +103,7 @@ class Task(Document):
     gt_id: Optional[PydanticObjectId] = Field(
         None,
         description=(
-            "当前生效真值记录ID，指向task_ground_truth；为空表示GT未建立。"
+            "当前生效真值记录ID，指向task_gt；为空表示GT未建立。"
             "Task级GT状态由该字段及Data.pipeline_gt_id是否匹配动态计算，不额外存gt_status。"
         ),
     )
