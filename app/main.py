@@ -15,6 +15,7 @@ from app.models.role import Role
 from app.models.permission import Permission
 from app.models.project import Project
 from app.models.task import Task
+from app.models.task_ground_truth import TaskGroundTruth
 from app.models.sub_task import SubTask
 from app.models.data import Data
 from app.models.data_collection_stats import SubTaskStats, TaskStats
@@ -142,6 +143,7 @@ async def lifespan(app: FastAPI):
             Permission,
             Project,
             Task,
+            TaskGroundTruth,
             SubTask,
             Data,
             TaskStats,

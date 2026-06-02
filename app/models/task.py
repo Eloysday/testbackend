@@ -100,6 +100,13 @@ class Task(Document):
         None, description="物料确认人id"
     )
     material_confirm_time: Optional[datetime] = Field(None, description="物料确认时间")
+    gt_id: Optional[PydanticObjectId] = Field(
+        None,
+        description=(
+            "当前生效真值记录ID，指向task_ground_truth；为空表示GT未建立。"
+            "Task级GT状态由该字段及Data.pipeline_gt_id是否匹配动态计算，不额外存gt_status。"
+        ),
+    )
 
     @field_validator("task_type", mode="before")
     @classmethod
@@ -181,5 +188,9 @@ class Task(Document):
                     ("created_at", -1),
                 ],
                 name="idx_task_tenant_status_supervisor_dispatch_created",
+            ),
+            IndexModel(
+                [("tenant_id", ASCENDING), ("gt_id", ASCENDING)],
+                name="idx_task_tenant_gt_id",
             ),
         ]

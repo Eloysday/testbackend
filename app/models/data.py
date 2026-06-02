@@ -1,9 +1,14 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 from beanie import Document, PydanticObjectId
 from pydantic import BaseModel, Field, field_validator, ConfigDict
 from pymongo import IndexModel
 from app.models.task import normalize_task_usage_type
+from app.models.task_ground_truth import PipelineLabelSegment
+
+
+PipelineStage = Literal["unlabeled", "auto", "failed", "dead_letter"]
+PipelineVerdict = Literal["na", "unverified", "pass", "reject"]
 
 
 MANUAL_INDEXES = {
@@ -210,6 +215,63 @@ class Data(Document):
     )
     left_fusion: Optional[float] = Field(None, description="", example=100.0)
     right_fusion: Optional[float] = Field(None, description="", example=100.0)
+    pipeline_stage: PipelineStage = Field(
+        default="unlabeled",
+        description=(
+            "标注Pipeline处理阶段：unlabeled=未处理，auto=算法已切分成功，"
+            "failed=切分失败，dead_letter=失败超限/死信。"
+            "当前Data是否为GT不由该字段表示，而由Task.gt_id关联的真值记录动态判断。"
+        ),
+    )
+    pipeline_verdict: PipelineVerdict = Field(
+        default="na",
+        description=(
+            "标注Pipeline质量结论：na=不适用/未进入Pipeline，"
+            "unverified=已有结果但未人工核验，pass=人工核验通过，reject=人工核验不通过。"
+        ),
+    )
+    pipeline_gt_id: Optional[PydanticObjectId] = Field(
+        None,
+        description=(
+            "当前Data上的Pipeline结果基于的真值记录ID。"
+            "若该值与Task.gt_id不一致，则接口层应视为过期结果。"
+        ),
+    )
+    pipeline_label_segments: list[PipelineLabelSegment] = Field(
+        default_factory=list,
+        description="当前最新Pipeline切分/label结果；重跑成功时覆盖，不保存历史批跑版本",
+    )
+    pipeline_job_id: Optional[PydanticObjectId] = Field(
+        None,
+        description="未来接入算法批跑后的Job ID；本期不接算法时为空",
+    )
+    pipeline_confidence_score: Optional[float] = Field(
+        None,
+        ge=0,
+        le=1,
+        description="算法切分置信度，范围0-1；人工创建或本期无算法时可为空",
+    )
+    pipeline_error_reason: Optional[str] = Field(
+        None,
+        description="Pipeline失败原因或死信说明；仅failed/dead_letter阶段使用",
+    )
+    pipeline_retry_count: int = Field(
+        default=0,
+        ge=0,
+        description="Pipeline批跑重试次数；本期不接算法时默认0",
+    )
+    pipeline_checked_by: Optional[str] = Field(
+        None,
+        description="人工核验人邮箱；pipeline_verdict为pass/reject时记录",
+    )
+    pipeline_checked_at: Optional[datetime] = Field(
+        None,
+        description="人工核验时间；pipeline_verdict为pass/reject时记录",
+    )
+    pipeline_updated_at: Optional[datetime] = Field(
+        None,
+        description="Pipeline结果最近更新时间",
+    )
 
     @field_validator("task_type", mode="before")
     @classmethod
@@ -326,5 +388,18 @@ class Data(Document):
                 [("tenant_id", 1), ("collect_at", -1), ("_id", -1)],
                 name="idx_normal_tenant_collect_id",
                 partialFilterExpression={"status": "NORMAL"},
+            ),
+            IndexModel(
+                [
+                    ("tenant_id", 1),
+                    ("task_id", 1),
+                    ("pipeline_stage", 1),
+                    ("pipeline_verdict", 1),
+                ],
+                name="idx_data_pipeline_task_status",
+            ),
+            IndexModel(
+                [("tenant_id", 1), ("task_id", 1), ("pipeline_gt_id", 1)],
+                name="idx_data_pipeline_task_gt",
             ),
         ]
