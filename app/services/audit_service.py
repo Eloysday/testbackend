@@ -951,6 +951,41 @@ class AuditService:
         return " ".join(str(part) for part in parts if part)
 
     @staticmethod
+    async def _visible_page_docs(
+        query: dict,
+        *,
+        skip: int,
+        size: int,
+    ) -> tuple[list[AuditLog], int, bool]:
+        visible_docs: list[AuditLog] = []
+        raw_skip = 0
+        batch_size = max(size * 3, 100)
+        target_count = skip + size + 1
+
+        while len(visible_docs) < target_count:
+            batch = (
+                await AuditLog.find(query)
+                .sort(-AuditLog.created_at)
+                .skip(raw_skip)
+                .limit(batch_size)
+                .to_list()
+            )
+            if not batch:
+                break
+            raw_skip += len(batch)
+            visible_docs.extend(
+                doc
+                for doc in batch
+                if not AuditService._is_display_excluded_path(doc.path)
+            )
+            if len(batch) < batch_size:
+                break
+
+        page_docs = visible_docs[skip : skip + size]
+        has_more = len(visible_docs) > skip + size
+        return page_docs, len(visible_docs), has_more
+
+    @staticmethod
     async def list_logs(
         *,
         size: int = 20,
@@ -1060,24 +1095,12 @@ class AuditService:
                 items=filtered_items,
             )
 
-        should_count_total = module == "all"
-        query_limit = size if should_count_total else size + 1
-        total = await AuditLog.find(query).count() if should_count_total else 0
-        docs = (
-            await AuditLog.find(query)
-            .sort(-AuditLog.created_at)
-            .skip(skip)
-            .limit(query_limit)
-            .to_list()
+        docs, scanned_visible_count, has_more = await AuditService._visible_page_docs(
+            query,
+            skip=skip,
+            size=size,
         )
-        docs = [
-            doc for doc in docs if not AuditService._is_display_excluded_path(doc.path)
-        ]
-        has_more = not should_count_total and len(docs) > size
-        if has_more:
-            docs = docs[:size]
-        if not should_count_total:
-            total = skip + len(docs) + (1 if has_more else 0)
+        total = skip + len(docs) + 1 if has_more else scanned_visible_count
 
         (
             (operator_names, user_name_map),
