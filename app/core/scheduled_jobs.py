@@ -7,6 +7,7 @@ from app.core.delivery_archive import delivery_archive_job
 from app.core.logging_config import logger
 from app.services.statistics_service import StatisticsService
 from app.services.task_service import TaskService
+from app.services.task_stats_service import TaskStatsService
 
 scheduler = AsyncIOScheduler()
 
@@ -46,9 +47,21 @@ def start_scheduler():
         coalesce=True,
     )
 
+    scheduler.add_job(
+        TaskStatsService.refresh_all_tenant_stats,
+        trigger=IntervalTrigger(minutes=10),
+        id="task_stats_refresh",
+        name="任务/排期统计纠偏任务",
+        replace_existing=True,
+        next_run_time=datetime.now(timezone.utc),
+        misfire_grace_time=600,
+        max_instances=1,
+        coalesce=True,
+    )
+
     scheduler.start()
     logger.info(
-        "定时任务调度器已启动，已注册Delivery归档、任务逾期标记和首页统计缓存刷新任务"
+        "定时任务调度器已启动，已注册Delivery归档、任务逾期标记、首页统计缓存刷新和任务统计纠偏任务"
     )
 
 

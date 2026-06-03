@@ -8,16 +8,20 @@ from app.models.task import (
     Task,
     normalize_task_usage_type,
 )
+from app.models.data_collection_stats import TaskStats
 from app.models.project import Project
 from app.models.scene import Scene
 from app.models.user import User
 from app.models.data import Data
 from app.models.sub_task import SubTask
+from app.models.task_close_notify import TaskCloseNotify
 from app.models.tos_config import TOSConfig
+from app.core.websocket_manager import ticket_websocket_manager
 from app.schemas.response import PaginationModel
 from app.services.data_scope_service import DataScopeService
 from app.services.sub_task_service import SubTaskService
 from app.services.data_stats_service import DataStatsService
+from app.services.task_stats_service import TaskStatsService
 from app.services.tag_service import TagService
 from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
@@ -80,6 +84,260 @@ class TaskService:
         TASK_FILTER_STATUS_UNCOMPLETE,
         TASK_FILTER_STATUS_CLOSED,
     }
+
+    @staticmethod
+    async def _list_task_close_collector_emails(
+        task_id: PydanticObjectId,
+    ) -> List[str]:
+        docs = await SubTask.get_motor_collection().find(
+            {
+                "task_id": task_id,
+                "status": {"$ne": "DELETE"},
+                "user": {"$type": "string"},
+            },
+            {"user": 1},
+        ).to_list(length=None)
+        emails: List[str] = []
+        seen: set[str] = set()
+        for doc in docs:
+            user_email = doc.get("user") if isinstance(doc, dict) else None
+            if not user_email:
+                continue
+            email = str(user_email).strip()
+            if not email or email in seen:
+                continue
+            seen.add(email)
+            emails.append(email)
+        return emails
+
+    @staticmethod
+    async def _collect_task_close_recipient_sources(task: Task) -> dict[str, dict[str, bool]]:
+        recipients: dict[str, dict[str, bool]] = {}
+        for email in task.assigned_supervisor_emails or []:
+            normalized = str(email).strip()
+            if not normalized:
+                continue
+            recipients.setdefault(
+                normalized,
+                {"from_supervisor": False, "from_collector": False},
+            )["from_supervisor"] = True
+        for email in await TaskService._list_task_close_collector_emails(task.id):
+            recipients.setdefault(
+                email,
+                {"from_supervisor": False, "from_collector": False},
+            )["from_collector"] = True
+        return recipients
+
+    @staticmethod
+    async def _resolve_task_close_users(
+        tenant_id: PydanticObjectId,
+        recipient_sources: dict[str, dict[str, bool]],
+    ) -> List[dict[str, Any]]:
+        emails = list(recipient_sources.keys())
+        if not emails:
+            return []
+        users = await User.find(
+            {
+                "tenant_id": tenant_id,
+                "email": {"$in": emails},
+                "is_active": True,
+            }
+        ).to_list()
+        recipients: List[dict[str, Any]] = []
+        resolved_emails = set()
+        for user in users:
+            email = str(getattr(user, "email", "") or "").strip()
+            if not email:
+                continue
+            resolved_emails.add(email)
+            recipient = recipient_sources.get(email)
+            if not recipient:
+                continue
+            recipients.append(
+                {
+                    "user_id": str(user.id),
+                    "email": email,
+                    "from_supervisor": bool(recipient.get("from_supervisor")),
+                    "from_collector": bool(recipient.get("from_collector")),
+                }
+            )
+        missing_emails = [email for email in emails if email not in resolved_emails]
+        if missing_emails:
+            logger.warning(
+                "任务关闭通知存在未匹配用户 tenant_id={} emails={}",
+                tenant_id,
+                missing_emails,
+            )
+        return recipients
+
+    @staticmethod
+    def _build_task_closed_ws_message(task_read: TaskRead) -> dict[str, Any]:
+        return {
+            "event": "task_updated",
+            "action": "close",
+            "task_closed": True,
+            "task": task_read.model_dump(mode="json"),
+        }
+
+    @staticmethod
+    async def _upsert_task_close_notify_record(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        client_type: str,
+        task_id: PydanticObjectId,
+        message: dict[str, Any],
+    ):
+        now = datetime.now(timezone.utc)
+        record = await TaskCloseNotify.find_one(
+            {
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "client_type": client_type,
+                "task_id": task_id,
+                "event": "task_updated",
+                "action": "close",
+                "is_sent": False,
+            }
+        )
+        if record:
+            await record.set({"message": message, "updated_at": now})
+            return
+        await TaskCloseNotify(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            client_type=client_type,
+            task_id=task_id,
+            message=message,
+            updated_at=now,
+        ).insert()
+
+    @staticmethod
+    async def _mark_task_close_notify_sent(record_id: PydanticObjectId):
+        now = datetime.now(timezone.utc)
+        record = await TaskCloseNotify.get(record_id)
+        if not record:
+            return
+        await record.set({"is_sent": True, "sent_at": now, "updated_at": now})
+
+    @staticmethod
+    async def _dispatch_task_close_message(
+        tenant_id: PydanticObjectId,
+        user_id: str,
+        client_type: str,
+        task_id: PydanticObjectId,
+        message: dict[str, Any],
+    ):
+        user_object_id = PydanticObjectId(user_id)
+        if not ticket_websocket_manager.has_user_connection(
+            tenant_id,
+            user_id,
+            client_type,
+        ):
+            await TaskService._upsert_task_close_notify_record(
+                tenant_id,
+                user_object_id,
+                client_type,
+                task_id,
+                message,
+            )
+            return
+        if client_type == "backend":
+            result = await ticket_websocket_manager.broadcast_to_user_backend_only(
+                tenant_id,
+                message,
+                user_id,
+            )
+        else:
+            result = await ticket_websocket_manager.broadcast_to_user_collector_only(
+                tenant_id,
+                message,
+                user_id,
+            )
+        if result.sent > 0:
+            pending = await TaskCloseNotify.find_one(
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": user_object_id,
+                    "client_type": client_type,
+                    "task_id": task_id,
+                    "event": "task_updated",
+                    "action": "close",
+                    "is_sent": False,
+                }
+            )
+            if pending:
+                await TaskService._mark_task_close_notify_sent(pending.id)
+            return
+        await TaskService._upsert_task_close_notify_record(
+            tenant_id,
+            user_object_id,
+            client_type,
+            task_id,
+            message,
+        )
+
+    @staticmethod
+    async def _dispatch_task_closed_notifications(
+        tenant_id: PydanticObjectId,
+        task_id: PydanticObjectId,
+        recipients: List[dict[str, Any]],
+        message: dict[str, Any],
+    ):
+        for recipient in recipients:
+            user_id = recipient["user_id"]
+            await TaskService._dispatch_task_close_message(
+                tenant_id,
+                user_id,
+                "collector",
+                task_id,
+                message,
+            )
+            if recipient.get("from_supervisor"):
+                await TaskService._dispatch_task_close_message(
+                    tenant_id,
+                    user_id,
+                    "backend",
+                    task_id,
+                    message,
+                )
+
+    @staticmethod
+    async def build_task_close_replay_messages(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        client_type: str,
+    ) -> List[dict[str, Any]]:
+        records = await TaskCloseNotify.find(
+            {
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "client_type": client_type,
+                "is_sent": False,
+            }
+        ).sort([("created_at", 1)]).to_list()
+        return [record.message for record in records]
+
+    @staticmethod
+    async def mark_task_close_replay_message_sent(
+        tenant_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        client_type: str,
+        task_id: PydanticObjectId,
+    ):
+        record = await TaskCloseNotify.find_one(
+            {
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "client_type": client_type,
+                "task_id": task_id,
+                "event": "task_updated",
+                "action": "close",
+                "is_sent": False,
+            }
+        )
+        if not record:
+            return
+        await TaskService._mark_task_close_notify_sent(record.id)
 
     @staticmethod
     async def _resolve_upload_configs(
@@ -973,68 +1231,59 @@ class TaskService:
             items = [TaskUnlistedPageItem.model_validate(doc) for doc in docs]
             return PaginationModel(total=total, current=current, size=size, items=items)
 
-        data_match: dict[str, Any] = {
-            "status": {"$ne": "DELETE"},
-            "baseline1": "PASS",
-            "evaluate_status": "PASS",
+        stats_match: dict[str, Any] = {
+            "current_evaluate_pass_data_count": {"$gte": min_count}
         }
         if tenant_id is not None:
-            data_match["tenant_id"] = tenant_id
+            stats_match["tenant_id"] = tenant_id
+        if excluded_out_task_ids:
+            stats_match["out_task_id"] = {"$nin": excluded_out_task_ids}
+        if out_task_id and out_task_id.strip():
+            stats_match["out_task_id"] = out_task_id.strip()
 
         task_match_conditions = prefix_query_fields(match_conditions, "task_doc")
         pipeline = [
-            {"$match": data_match},
-            {
-                "$group": {
-                    "_id": {"task_id": "$task_id", "tenant_id": "$tenant_id"},
-                    "current_evaluate_pass_data_count": {"$sum": 1},
-                }
-            },
-            {"$match": {"current_evaluate_pass_data_count": {"$gte": min_count}}},
+            {"$match": stats_match},
             {
                 "$lookup": {
                     "from": "task",
-                    "localField": "_id.task_id",
+                    "localField": "task_id",
                     "foreignField": "_id",
                     "as": "task_docs",
                 }
             },
             {"$unwind": "$task_docs"},
-            {"$set": {"task_doc": "$task_docs", "tenant_id": "$_id.tenant_id"}},
             {
-                "$match": {
-                    "$expr": {"$eq": ["$task_doc.tenant_id", "$tenant_id"]},
-                    **task_match_conditions,
-                }
-            },
-            {
-                "$replaceRoot": {
-                    "newRoot": {
+                "$set": {
+                    "task_doc": {
                         "$mergeObjects": [
-                            "$task_doc",
+                            "$task_docs",
                             {
                                 "current_evaluate_pass_data_count": (
                                     "$current_evaluate_pass_data_count"
-                                ),
+                                )
                             },
                         ]
-                    }
+                    },
                 }
             },
-            *TaskService._task_unlisted_scene_lookup_pipeline(),
-            projection_stage,
+            {"$match": task_match_conditions},
+            {"$replaceRoot": {"newRoot": "$task_doc"}},
+            {"$set": {"id": "$_id"}},
             {
                 "$facet": {
                     "paginated_results": [
                         {"$sort": {"created_at": -1}},
                         {"$skip": size * (current - 1)},
                         {"$limit": size},
+                        *TaskService._task_unlisted_scene_lookup_pipeline(),
+                        projection_stage,
                     ],
                     "total_count": [{"$count": "count"}],
                 }
             },
         ]
-        aggregation_result = await Data.aggregate(pipeline).to_list(length=1)
+        aggregation_result = await TaskStats.aggregate(pipeline).to_list(length=1)
         result = aggregation_result[0] if aggregation_result else {}
         docs = result.get("paginated_results", [])
         total_count_list = result.get("total_count", [])
@@ -1592,6 +1841,10 @@ class TaskService:
                 detail=f"任务ID '{update_data.get('out_task_id')}' 已存在",
             )
         task = await Task.get(task.id)
+        if "out_task_id" in update_data:
+            await TaskStatsService.update_out_task_id_for_task(
+                task.id, task.out_task_id
+            )
         return await TaskService._to_task_read(task)
 
     async def prepare_direct_video_upload(
@@ -1840,6 +2093,11 @@ class TaskService:
         task = await Task.get(task_id)
         if not task:
             return False
+        recipient_sources = await TaskService._collect_task_close_recipient_sources(task)
+        recipients = await TaskService._resolve_task_close_users(
+            task.tenant_id,
+            recipient_sources,
+        )
         closed_subtask_count = await SubTaskService.close_subtasks_by_task(
             task_id, close_reason
         )
@@ -1847,9 +2105,19 @@ class TaskService:
             {
                 "status": "CLOSE",
                 "close_reason": close_reason,
-                "updated_at": datetime.utcnow(),
+                "updated_at": datetime.now(timezone.utc),
             }
         )
+        task = await Task.get(task.id)
+        if task and recipients:
+            task_read = await TaskService._to_task_read(task)
+            message = TaskService._build_task_closed_ws_message(task_read)
+            await TaskService._dispatch_task_closed_notifications(
+                task.tenant_id,
+                task.id,
+                recipients,
+                message,
+            )
         logger.info(
             f"关闭任务并自动关闭旗下排期: task_id={task_id}, "
             f"closed_subtask_count={closed_subtask_count}"

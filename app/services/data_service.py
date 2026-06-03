@@ -1,4 +1,4 @@
-﻿import re
+import re
 from typing import List, Optional, Dict, Any
 import json
 import os
@@ -36,6 +36,7 @@ from app.services.data_scope_service import DataScopeService
 from app.services.task_service import TaskService
 from app.services.storage_service import StorageService
 from app.services.tos_config_service import TOSConfigService
+from app.services.task_stats_service import TaskStatsService
 from app.models.public_query_export_record import PublicQueryExportRecord
 from app.models.public_query_vepfs_download_task import PublicQueryVepfsDownloadTask
 from datetime import datetime, date, timezone, timedelta
@@ -94,6 +95,20 @@ class DataService:
         "left_fusion": 1,
         "right_fusion": 1,
     }
+
+    @staticmethod
+    async def _sync_stats_for_data_change(
+        old_doc: Optional[Data], new_doc: Optional[Data]
+    ) -> None:
+        try:
+            await TaskStatsService.sync_for_data_change(old_doc, new_doc)
+        except Exception:
+            logger.exception(
+                "同步任务/排期统计失败: old_id={} new_id={}",
+                getattr(old_doc, "id", None),
+                getattr(new_doc, "id", None),
+            )
+
     LIST_DATA_PROJECTION = {
         "_id": 1,
         "task_id": 1,
@@ -776,6 +791,57 @@ class DataService:
         return parts or None
 
     @staticmethod
+    def _normalize_keyword_query(value: Optional[Any]) -> List[str]:
+        if value is None:
+            return []
+        values = value if isinstance(value, list) else [value]
+        return [
+            keyword
+            for keyword in (str(item).strip() for item in values if item is not None)
+            if keyword
+        ]
+
+    @staticmethod
+    def _append_and_or_condition(
+        query: Dict[str, Any], or_conditions: List[Dict[str, Any]]
+    ) -> None:
+        if not or_conditions:
+            return
+        query.setdefault("$and", []).append({"$or": or_conditions})
+
+    @staticmethod
+    def _parse_public_query_time_range_value(
+        value: Optional[str], index: int
+    ) -> Optional[datetime]:
+        if value is None or not str(value).strip():
+            return None
+        parsed = parse_datetime_to_utc(str(value).strip())
+        if parsed is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"time_range_query[{index}] 日期格式不合法",
+            )
+        return parsed
+
+    @staticmethod
+    def _parse_list_data_time_bound(
+        value: Optional[str], field_name: str, is_end: bool = False
+    ) -> Optional[datetime]:
+        if value is None or not str(value).strip():
+            return None
+        text = str(value).strip()
+        if is_end and re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            _, end = date_to_utc_range(datetime.strptime(text, "%Y-%m-%d").date())
+            return end
+        parsed = parse_datetime_to_utc(text)
+        if parsed is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{field_name} 日期格式不合法",
+            )
+        return parsed
+
+    @staticmethod
     async def _build_public_query_filter(
         tenant_id: Optional[PydanticObjectId], params: DataQueryRequest
     ) -> Dict[str, Any]:
@@ -790,20 +856,22 @@ class DataService:
         if task_ids:
             query["out_task_id"] = {"$in": task_ids}
         else:
-            keyword = (getattr(params, "keyword_query", None) or "").strip()
-            if keyword:
-                if len(keyword) < 2:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="keyword_query 至少需要 2 个字符",
+            keywords = DataService._normalize_keyword_query(
+                getattr(params, "keyword_query", None)
+            )
+            if keywords:
+                keyword_conditions = []
+                for keyword in keywords:
+                    safe_keyword = re.escape(keyword)
+                    keyword_conditions.extend(
+                        [
+                            {"name": {"$regex": safe_keyword, "$options": "i"}},
+                            {"en_name": {"$regex": safe_keyword, "$options": "i"}},
+                        ]
                     )
-                safe_keyword = re.escape(keyword)
                 task_query: Dict[str, Any] = {
                     "status": {"$ne": "DELETE"},
-                    "$or": [
-                        {"name": {"$regex": safe_keyword, "$options": "i"}},
-                        {"en_name": {"$regex": safe_keyword, "$options": "i"}},
-                    ],
+                    "$or": keyword_conditions,
                 }
                 if tenant_id:
                     task_query["tenant_id"] = tenant_id
@@ -821,8 +889,12 @@ class DataService:
                     query["out_task_id"] = {"$in": matched_out_task_ids}
 
         if params.time_range_query and len(params.time_range_query) == 2:
-            start = parse_datetime_to_utc(params.time_range_query[0])
-            end = parse_datetime_to_utc(params.time_range_query[1])
+            start = DataService._parse_public_query_time_range_value(
+                params.time_range_query[0], 0
+            )
+            end = DataService._parse_public_query_time_range_value(
+                params.time_range_query[1], 1
+            )
             if start or end:
                 time_filter: Dict[str, Any] = {}
                 if start:
@@ -853,7 +925,7 @@ class DataService:
                     or_conditions.append({"task_id": {"$in": matched_task_ids}})
                 if matched_out_task_ids:
                     or_conditions.append({"out_task_id": {"$in": matched_out_task_ids}})
-                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+                DataService._append_and_or_condition(query, or_conditions)
         if params.project_query:
             project_names = [
                 item.strip() for item in params.project_query if item and item.strip()
@@ -892,20 +964,19 @@ class DataService:
                     or_conditions.append({"task_id": {"$in": matched_task_ids}})
                 if matched_out_task_ids:
                     or_conditions.append({"out_task_id": {"$in": matched_out_task_ids}})
-                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+                DataService._append_and_or_condition(query, or_conditions)
         if params.data_source_query:
             data_source_values = params.data_source_query
             if "data_factory" in data_source_values:
-                query["$and"] = query.get("$and", []) + [
-                    {
-                        "$or": [
-                            {"data_source": {"$in": data_source_values}},
-                            {"data_source": {"$exists": False}},
-                            {"data_source": None},
-                            {"data_source": ""},
-                        ]
-                    }
-                ]
+                DataService._append_and_or_condition(
+                    query,
+                    [
+                        {"data_source": {"$in": data_source_values}},
+                        {"data_source": {"$exists": False}},
+                        {"data_source": None},
+                        {"data_source": ""},
+                    ],
+                )
             else:
                 query["data_source"] = {"$in": data_source_values}
         task_usage_type_query = params.task_usage_type_query or ["PROD"]
@@ -942,7 +1013,7 @@ class DataService:
                 if and_conditions:
                     or_conditions.append({"$and": and_conditions})
             if or_conditions:
-                query["$and"] = query.get("$and", []) + [{"$or": or_conditions}]
+                DataService._append_and_or_condition(query, or_conditions)
 
         return query
 
@@ -1544,9 +1615,11 @@ class DataService:
             Data.tenant_id == d["tenant_id"], Data.session_path == session_path
         )
         if existing:
+            old_existing = existing.model_copy(deep=True)
             for key, value in d.items():
                 setattr(existing, key, value)
             await existing.save()
+            await DataService._sync_stats_for_data_change(old_existing, existing)
             logger.info(
                 "create_data idempotent upsert merged into existing, "
                 f"tenant_id={d['tenant_id']} session_path={session_path}"
@@ -1555,6 +1628,7 @@ class DataService:
         datadoc = Data(**d)
         try:
             await datadoc.insert()
+            await DataService._sync_stats_for_data_change(None, datadoc)
             return DataRead.model_validate(datadoc)
         except DuplicateKeyError:
             existing = await Data.find_one(
@@ -1563,9 +1637,11 @@ class DataService:
                 Data.status == "NORMAL",
             )
             if existing:
+                old_existing = existing.model_copy(deep=True)
                 for key, value in d.items():
                     setattr(existing, key, value)
                 await existing.save()
+                await DataService._sync_stats_for_data_change(old_existing, existing)
                 logger.warning(
                     "create_data duplicate session_path detected, merged into existing, "
                     f"tenant_id={d['tenant_id']} session_path={session_path}"
@@ -1645,15 +1721,18 @@ class DataService:
             Data.tenant_id == d["tenant_id"], Data.session_path == session_path
         )
         if existing:
+            old_existing = existing.model_copy(deep=True)
             for key, value in d.items():
                 setattr(existing, key, value)
             await existing.save()
+            await DataService._sync_stats_for_data_change(old_existing, existing)
             return DataRead.model_validate(existing)
         else:
             d["session_path"] = session_path
             datadoc = Data(**d)
             try:
                 await datadoc.insert()
+                await DataService._sync_stats_for_data_change(None, datadoc)
                 return DataRead.model_validate(datadoc)
             except DuplicateKeyError:
                 existing = await Data.find_one(
@@ -1663,9 +1742,11 @@ class DataService:
                 )
                 if not existing:
                     raise
+                old_existing = existing.model_copy(deep=True)
                 for key, value in d.items():
                     setattr(existing, key, value)
                 await existing.save()
+                await DataService._sync_stats_for_data_change(old_existing, existing)
                 logger.warning(
                     "insert_data duplicate session_path detected, "
                     f"tenant_id={d['tenant_id']} merged into existing: {session_path}"
@@ -1675,9 +1756,11 @@ class DataService:
     @staticmethod
     async def create_direct_data(data: DataDirectCreate) -> DataRead:
         d = data.model_dump(exclude_none=True)
+        d["is_lumos"] = True
         datadoc = Data(**d)
         try:
             await datadoc.insert()
+            await DataService._sync_stats_for_data_change(None, datadoc)
             return DataRead.model_validate(datadoc)
         except DuplicateKeyError:
             existing = await Data.find_one(
@@ -1697,26 +1780,13 @@ class DataService:
     async def recompute_task_stats(
         tenant_id: PydanticObjectId, include_subtask: bool = False
     ) -> Dict[str, int]:
-        task_count = await Data.find(
-            {
-                "tenant_id": tenant_id,
-                "status": {"$ne": "DELETE"},
-                "task_id": {"$ne": None},
-            }
-        ).count()
-        subtask_count = 0
-        if include_subtask:
-            subtask_count = await Data.find(
-                {
-                    "tenant_id": tenant_id,
-                    "status": {"$ne": "DELETE"},
-                    "sub_task_id": {"$ne": None},
-                }
-            ).count()
+        result = await TaskStatsService.recompute_tenant_stats(tenant_id)
         logger.info(
-            "recompute_stats 已切换为按 data 实时统计，不再回写 task/sub_task 统计字段"
+            "任务/排期统计已重算: tenant_id={} result={}",
+            tenant_id,
+            result,
         )
-        return {"task_updated": task_count, "subtask_updated": subtask_count}
+        return result
 
     @staticmethod
     async def update_data(d: DataUpdate) -> DataRead:
@@ -1725,8 +1795,10 @@ class DataService:
         update_data["updated_at"] = datetime.utcnow()
         existing = await Data.find_one({"session_path": d.session_path})
         if existing:
+            old_existing = existing.model_copy(deep=True)
             await existing.set(update_data)
             refreshed = await Data.get(existing.id)
+            await DataService._sync_stats_for_data_change(old_existing, refreshed)
             return DataRead.model_validate(refreshed)
         else:
             raise HTTPException(
@@ -1884,8 +1956,10 @@ class DataService:
                 if key in upload_payload:
                     update_data[key] = upload_payload[key]
 
+        old_existing = existing.model_copy(deep=True)
         await existing.set(update_data)
         refreshed = await Data.get(existing.id)
+        await DataService._sync_stats_for_data_change(old_existing, refreshed)
         return DataRead.model_validate(refreshed)
 
     @staticmethod
@@ -1903,7 +1977,10 @@ class DataService:
         if not existing:
             return False
 
+        old_existing = existing.model_copy(deep=True)
         await existing.set({"status": "DELETE", "updated_at": datetime.utcnow()})
+        refreshed = await Data.get(existing.id)
+        await DataService._sync_stats_for_data_change(old_existing, refreshed)
         return True
 
     @staticmethod
@@ -1959,8 +2036,11 @@ class DataService:
                 status_code=status.HTTP_404_NOT_FOUND, detail="数据未找到"
             )
 
+        old_existing = existing.model_copy(deep=True)
         await existing.set(update_data)
-        return DataRead(**existing.model_dump(exclude_none=True))
+        refreshed = await Data.get(existing.id)
+        await DataService._sync_stats_for_data_change(old_existing, refreshed)
+        return DataRead.model_validate(refreshed)
 
     @staticmethod
     def _build_offline_dispatch_available_query(now: datetime) -> Dict[str, Any]:
@@ -2298,9 +2378,13 @@ class DataService:
         sub_task_id: PydanticObjectId = None,
         project_id: PydanticObjectId = None,
         start_date: date = None,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
         email: str = None,
+        workstation: Optional[str] = None,
         scene_type: Optional[str] = None,
         task_type: Optional[str] = None,
+        task_usage_type: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
         scope_filter: Optional[dict[str, Any]] = None,
@@ -2316,11 +2400,31 @@ class DataService:
             filter_dict["sub_task_id"] = sub_task_id
         if project_id:
             filter_dict["project_id"] = project_id
+        if workstation:
+            filter_dict["workstation"] = workstation
         if scene_type:
             filter_dict["scene_type"] = scene_type
         if task_type:
             filter_dict["task_type"] = task_type
-        if start_date:
+        if task_usage_type:
+            filter_dict["task_usage_type"] = task_usage_type
+        if start_time or end_time:
+            start_at = DataService._parse_list_data_time_bound(start_time, "start_time")
+            end_at = DataService._parse_list_data_time_bound(
+                end_time, "end_time", is_end=True
+            )
+            if start_at and end_at and start_at > end_at:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="start_time 不能晚于 end_time",
+                )
+            collect_at_filter: Dict[str, Any] = {}
+            if start_at:
+                collect_at_filter["$gte"] = start_at
+            if end_at:
+                collect_at_filter["$lt"] = end_at
+            filter_dict["collect_at"] = collect_at_filter
+        elif start_date:
             start_of_day, next_day_start = date_to_utc_range(start_date)
             filter_dict["collect_at"] = {"$gte": start_of_day, "$lt": next_day_start}
         if email:
@@ -2657,20 +2761,27 @@ class DataService:
             raise ValueError("外部任务ID不能为空")
 
         try:
-            pipeline = [
-                {
-                    "$match": {
-                        "tenant_id": tenant_id,
-                        "out_task_id": out_task_id.strip(),
-                        "evaluate_status": "PASS",
-                        "baseline1": "PASS",
-                        "status": "NORMAL",
-                    }
-                },
-                {"$count": "total"},
-            ]
-            result = await Data.aggregate(pipeline).to_list(length=1)
-            return result[0]["total"] if result else 0
+            from app.models.data_collection_stats import TaskStats
+
+            stats = await TaskStats.find_one(
+                {"tenant_id": tenant_id, "out_task_id": out_task_id.strip()}
+            )
+            if stats is None:
+                pipeline = [
+                    {
+                        "$match": {
+                            "tenant_id": tenant_id,
+                            "out_task_id": out_task_id.strip(),
+                            "evaluate_status": "PASS",
+                            "baseline1": "PASS",
+                            "status": "NORMAL",
+                        }
+                    },
+                    {"$count": "total"},
+                ]
+                result = await Data.aggregate(pipeline).to_list(length=1)
+                return result[0]["total"] if result else 0
+            return int(getattr(stats, "current_evaluate_pass_data_count", 0) or 0)
 
         except Exception as e:
             logger.error(f"统计数据数量失败 | out_task_id={out_task_id}: {e}")

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import ClassVar, Dict, List, Optional
+from typing import ClassVar, Dict, List, Optional, Union
 from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 
@@ -48,10 +48,10 @@ class DataQueryRequest(BaseModel):
     ALLOWED_TASK_USAGE_TYPES: ClassVar[set[str]] = {"PROD", "TEST"}
     ALLOWED_EVALUATE_STATUSES: ClassVar[set[str]] = {"PASS", "FAIL", "UNKNOW"}
 
-    keyword_query: Optional[str] = Field(
+    keyword_query: Optional[Union[str, List[str]]] = Field(
         None,
-        description="关键字，模糊匹配task.name/task.en_name（仅task_id_query为空时生效，至少2个字符）",
-        example="Put_the_items",
+        description="关键字或关键字列表，模糊匹配task.name/task.en_name（仅task_id_query为空时生效；列表内为OR关系）",
+        example=["Put_the_items", "pick"],
     )
     task_id_query: Optional[List[str]] = Field(
         None,

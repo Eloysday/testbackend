@@ -7,7 +7,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app.core.data_scope import (
+from app.core.data_scope import (  # noqa: E402
     get_default_data_scope_weight,
     get_seed_data_scope_for_role,
 )
@@ -44,6 +44,7 @@ PERMISSIONS_LIST = [
     },
     {"code": "user:update", "name": "修改用户信息", "description": "修改用户信息"},
     {"code": "user:list", "name": "用户列表", "description": "用户列表"},
+    {"code": "audit_log:list", "name": "操作日志列表", "description": "操作日志列表"},
     {"code": "workstation:add", "name": "创建工位", "description": "创建工位"},
     {"code": "workstation:list", "name": "工位列表", "description": "工位列表"},
     {"code": "workstation:read", "name": "工位详情", "description": "工位详情"},
@@ -175,6 +176,7 @@ ROLES_LIST = [
             "project:list",
             "project:read",
             "user:list",
+            "audit_log:list",
             "workstation:list",
             "workstation:read",
             "task:list",
@@ -301,6 +303,7 @@ ROLES_LIST = [
             "user:assign_roles",
             "user:update",
             "user:list",
+            "audit_log:list",
             "workstation:add",
             "workstation:update",
             "workstation:list",
