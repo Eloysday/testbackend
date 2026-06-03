@@ -330,6 +330,7 @@ class TaskStatsService:
     @staticmethod
     def _stats_projection_stage() -> dict[str, Any]:
         projection: dict[str, Any] = {
+            "_id": 0,
             "tenant_id": 1,
             "task_id": 1,
             "sub_task_id": 1,
@@ -445,6 +446,14 @@ class TaskStatsService:
                 },
             )
         ).to_list()
+        task_ids = [
+            row["task_id"] for row in task_rows if row.get("task_id") is not None
+        ]
+        sub_task_ids = [
+            row["sub_task_id"]
+            for row in subtask_rows
+            if row.get("sub_task_id") is not None
+        ]
         task_ops = [
             UpdateOne(
                 {"task_id": row["task_id"]},
@@ -478,32 +487,38 @@ class TaskStatsService:
             if row.get("sub_task_id") is not None
         ]
         zero_payload = {field: 0 for field in STAT_FIELDS}
-        await TaskStats.get_motor_collection().update_many(
-            {"tenant_id": tenant_id},
-            {
-                "$set": {
-                    **zero_payload,
-                    "last_recomputed_at": now,
-                    "updated_at": now,
-                }
-            },
-        )
-        await SubTaskStats.get_motor_collection().update_many(
-            {"tenant_id": tenant_id},
-            {
-                "$set": {
-                    **zero_payload,
-                    "last_recomputed_at": now,
-                    "updated_at": now,
-                }
-            },
-        )
         if task_ops:
             await TaskStats.get_motor_collection().bulk_write(task_ops, ordered=False)
         if subtask_ops:
             await SubTaskStats.get_motor_collection().bulk_write(
                 subtask_ops, ordered=False
             )
+        stale_task_filter: dict[str, Any] = {"tenant_id": tenant_id}
+        if task_ids:
+            stale_task_filter["task_id"] = {"$nin": task_ids}
+        await TaskStats.get_motor_collection().update_many(
+            stale_task_filter,
+            {
+                "$set": {
+                    **zero_payload,
+                    "last_recomputed_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
+        stale_subtask_filter: dict[str, Any] = {"tenant_id": tenant_id}
+        if sub_task_ids:
+            stale_subtask_filter["sub_task_id"] = {"$nin": sub_task_ids}
+        await SubTaskStats.get_motor_collection().update_many(
+            stale_subtask_filter,
+            {
+                "$set": {
+                    **zero_payload,
+                    "last_recomputed_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
         return {"task_updated": len(task_ops), "subtask_updated": len(subtask_ops)}
 
     @staticmethod
