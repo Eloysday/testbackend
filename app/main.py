@@ -39,6 +39,7 @@ from app.models.diagnostic import (
 )
 from app.models.ticket import Ticket
 from app.models.ticket_notify_state import TicketNotifyState
+from app.models.task_close_notify import TaskCloseNotify
 from app.api.v1 import (
     auth,
     workstation,
@@ -64,6 +65,7 @@ from app.api.v1 import (
     download,
     diagnostic,
     ticket,
+    websocket,
     video,
     image,
     audit_log,
@@ -170,6 +172,7 @@ async def lifespan(app: FastAPI):
             DiagnosticUsageRecord,
             Ticket,
             TicketNotifyState,
+            TaskCloseNotify,
         ],
         skip_indexes=skip_indexes,
     )
@@ -236,6 +239,7 @@ app.include_router(tos_config.router, prefix="/api/v1")
 app.include_router(team.router, prefix="/api/v1")
 app.include_router(download.router, prefix="/api/v1")
 app.include_router(diagnostic.router, prefix="/api/v1")
+app.include_router(websocket.router, prefix="/api/v1")
 app.include_router(ticket.router, prefix="/api/v1")
 app.include_router(video.router, prefix="/api/v1")
 app.include_router(image.router, prefix="/api/v1")
