@@ -106,9 +106,54 @@ AUDIT_TICKET_MODULES = {"ticket", "diagnostic"}
 
 AUDIT_DISPLAY_EXCLUDED_PATH_KEYWORDS = {
     "/api/v1/delivery/preview",
+    "/api/v1/task/unlisted",
     "/api/v1/task/translate",
     "prepare_direct_video_upload",
     "confirm_direct_video_upload",
+}
+
+AUDIT_DISPLAY_FORMATTER_KEYS = {
+    "POST /api/v1/auth/login",
+    "POST /api/v1/auth/bearer/login",
+    "POST /api/v1/admin/user",
+    "POST /api/v1/admin/user/reset_password",
+    "PUT /api/v1/admin/user/:id",
+    "PATCH /api/v1/admin/user/:id",
+    "POST /api/v1/team",
+    "PUT /api/v1/team/:id",
+    "PATCH /api/v1/team/:id",
+    "PUT /api/v1/team/:id/leader",
+    "PATCH /api/v1/team/:id/leader",
+    "POST /api/v1/team/:id/leader",
+    "PUT /api/v1/tos_config/:id",
+    "PATCH /api/v1/tos_config/:id",
+    "POST /api/v1/workstation",
+    "PUT /api/v1/workstation/:id",
+    "PATCH /api/v1/workstation/:id",
+    "POST /api/v1/ticket/diagnostic-used",
+    "POST /api/v1/ticket/:id/return",
+    "POST /api/v1/ticket/:id/assign",
+    "POST /api/v1/ticket/:id/cancel",
+    "POST /api/v1/ticket/online-help",
+    "POST /api/v1/ticket/self-handling",
+    "DELETE /api/v1/diagnostic/category/:id",
+    "PUT /api/v1/diagnostic/category/:id",
+    "PATCH /api/v1/diagnostic/category/:id",
+    "POST /api/v1/diagnostic/category",
+    "POST /api/v1/diagnostic/problem",
+    "DELETE /api/v1/diagnostic/problem/:id",
+    "POST /api/v1/delivery",
+    "POST /api/v1/delivery/:id/retry-tos",
+    "POST /api/v1/delivery/:id/execute",
+    "POST /api/v1/task",
+    "PUT /api/v1/task/:id",
+    "PATCH /api/v1/task/:id",
+    "PUT /api/v1/task/close/:id",
+    "PUT /api/v1/task/dispatch/:id",
+    "PUT /api/v1/task/assign_team_leader/:id",
+    "PUT /api/v1/subtask/accept/:id",
+    "POST /api/v1/data",
+    "PUT /api/v1/data",
 }
 
 AUDIT_SEARCH_FIELD_LABELS = {
@@ -347,10 +392,22 @@ class AuditService:
 
     @staticmethod
     def _normalized_path(path: str) -> str:
+        clean_path = path.split("?")[0].rstrip("/") or "/"
         return "/".join(
             ":id" if re.match(r"^[a-f0-9]{24}$", part) or part.isdigit() else part
-            for part in path.split("?")[0].split("/")
+            for part in clean_path.split("/")
         )
+
+    @staticmethod
+    def _has_display_formatter(method: str, path: str) -> bool:
+        key = f"{method.upper()} {AuditService._normalized_path(path)}"
+        return key in AUDIT_DISPLAY_FORMATTER_KEYS
+
+    @staticmethod
+    def _is_displayable_log(doc: AuditLog) -> bool:
+        return not AuditService._is_display_excluded_path(
+            doc.path
+        ) and AuditService._has_display_formatter(doc.method, doc.path)
 
     @staticmethod
     def _action_keywords(method: str, path: str, success: bool) -> list[str]:
@@ -974,9 +1031,7 @@ class AuditService:
                 break
             raw_skip += len(batch)
             visible_docs.extend(
-                doc
-                for doc in batch
-                if not AuditService._is_display_excluded_path(doc.path)
+                doc for doc in batch if AuditService._is_displayable_log(doc)
             )
             if len(batch) < batch_size:
                 break
@@ -1032,11 +1087,7 @@ class AuditService:
                 .limit(AUDIT_KEYWORD_SCAN_LIMIT)
                 .to_list()
             )
-            docs = [
-                doc
-                for doc in docs
-                if not AuditService._is_display_excluded_path(doc.path)
-            ]
+            docs = [doc for doc in docs if AuditService._is_displayable_log(doc)]
             (
                 (operator_names, user_name_map),
                 enrichment_maps,
