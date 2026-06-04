@@ -119,10 +119,14 @@ async def get_user_filter(
 
 
 def get_scope_filter(resource_type: str):
-    async def dependency(current_user: User = Depends(current_active_user)) -> dict:
-        return await DataScopeService.build_resource_scope_filter(
+    async def dependency(
+        tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
+        current_user: User = Depends(current_active_user),
+    ) -> dict:
+        return await DataScopeService.build_compatible_resource_scope_filter(
             resource_type,
             current_user,
+            tenant_id,
         )
 
     return dependency
