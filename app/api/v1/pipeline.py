@@ -1,9 +1,12 @@
+from beanie import PydanticObjectId
 from fastapi import APIRouter, Body, Depends, HTTPException
 
+from app.core.dal import get_scope_filter, get_tenant_id
 from app.schemas.data_schema import DataRead
 from app.schemas.pipeline_schema import (
     PipelineDispatchPullRequest,
     PipelineDispatchPullResponse,
+    PipelineOverviewResponse,
     PipelineReviewRequest,
     PipelineResultCallbackRequest,
 )
@@ -12,6 +15,33 @@ from app.core.permissions import require_permissions
 from app.services.pipeline_service import PipelineService
 
 router = APIRouter(prefix="/pipeline", tags=["Pipeline批跑"])
+
+
+@router.get(
+    "/overview",
+    summary="Pipeline总览统计",
+    description=(
+        "按任务维度返回Pipeline总览卡片统计。"
+        "口径包括Task总数、未建立GT、运行中、排队中、有失败待处理、GT已更新待重跑。"
+        "权限要求：`task:list`"
+    ),
+    response_model=ResponseModel[PipelineOverviewResponse],
+)
+async def pipeline_overview(
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    _user=Depends(require_permissions("task:list")),
+    scope_filter=Depends(get_scope_filter("task")),
+):
+    try:
+        result = await PipelineService.get_overview_stats(
+            tenant_id=tenant_id,
+            scope_filter=scope_filter,
+        )
+        return ResponseModel.ok(PipelineOverviewResponse(**result))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
 
 
 @router.post(

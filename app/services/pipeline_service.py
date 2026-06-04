@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, Optional
 
+from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
 from app.core.logging_config import logger
@@ -9,6 +10,7 @@ from app.models.task import Task
 from app.models.task_gt import TaskGT
 from app.schemas.data_schema import DataRead
 from app.services.data_service import DataService
+from app.services.data_scope_service import DataScopeService
 from app.services.task_stats_service import TaskStatsService
 
 
@@ -69,6 +71,148 @@ class PipelineService:
                 }
             },
         ]
+
+    @staticmethod
+    async def get_overview_stats(
+        tenant_id: PydanticObjectId,
+        scope_filter: Optional[dict[str, Any]] = None,
+    ) -> Dict[str, int]:
+        match_conditions = DataScopeService.and_filters(
+            {"tenant_id": tenant_id, "status": {"$ne": "DELETE"}},
+            scope_filter,
+        )
+        rows = await Task.aggregate(
+            [
+                {"$match": match_conditions},
+                {
+                    "$lookup": {
+                        "from": "task_stats",
+                        "localField": "_id",
+                        "foreignField": "task_id",
+                        "as": "_pipeline_task_stats",
+                    }
+                },
+                {
+                    "$unwind": {
+                        "path": "$_pipeline_task_stats",
+                        "preserveNullAndEmptyArrays": True,
+                    }
+                },
+                {
+                    "$project": {
+                        "gt_id": 1,
+                        "gt_status": {"$ifNull": ["$gt_status", "no_gt"]},
+                        "pipeline_claimed_count": {
+                            "$ifNull": [
+                                "$_pipeline_task_stats.pipeline_claimed_count",
+                                0,
+                            ]
+                        },
+                        "pipeline_unlabeled_count": {
+                            "$ifNull": [
+                                "$_pipeline_task_stats.pipeline_unlabeled_count",
+                                0,
+                            ]
+                        },
+                        "pipeline_failed_count": {
+                            "$ifNull": [
+                                "$_pipeline_task_stats.pipeline_failed_count",
+                                0,
+                            ]
+                        },
+                    }
+                },
+                {
+                    "$group": {
+                        "_id": None,
+                        "task_total_count": {"$sum": 1},
+                        "task_no_gt_count": {
+                            "$sum": {
+                                "$cond": [
+                                    {
+                                        "$or": [
+                                            {"$eq": ["$gt_status", "no_gt"]},
+                                            {"$eq": ["$gt_id", None]},
+                                        ]
+                                    },
+                                    1,
+                                    0,
+                                ]
+                            }
+                        },
+                        "running_task_count": {
+                            "$sum": {
+                                "$cond": [
+                                    {
+                                        "$and": [
+                                            {"$ne": ["$gt_id", None]},
+                                            {"$gt": ["$pipeline_claimed_count", 0]},
+                                        ]
+                                    },
+                                    1,
+                                    0,
+                                ]
+                            }
+                        },
+                        "queued_task_count": {
+                            "$sum": {
+                                "$cond": [
+                                    {
+                                        "$and": [
+                                            {"$ne": ["$gt_id", None]},
+                                            {"$lte": ["$pipeline_claimed_count", 0]},
+                                            {"$gt": ["$pipeline_unlabeled_count", 0]},
+                                        ]
+                                    },
+                                    1,
+                                    0,
+                                ]
+                            }
+                        },
+                        "failed_task_count": {
+                            "$sum": {
+                                "$cond": [
+                                    {"$gt": ["$pipeline_failed_count", 0]},
+                                    1,
+                                    0,
+                                ]
+                            }
+                        },
+                        "gt_updated_task_count": {
+                            "$sum": {
+                                "$cond": [
+                                    {"$eq": ["$gt_status", "gt_updated"]},
+                                    1,
+                                    0,
+                                ]
+                            }
+                        },
+                    }
+                },
+                {
+                    "$project": {
+                        "_id": 0,
+                        "task_total_count": 1,
+                        "task_no_gt_count": 1,
+                        "running_task_count": 1,
+                        "queued_task_count": 1,
+                        "failed_task_count": 1,
+                        "gt_updated_task_count": 1,
+                    }
+                },
+            ]
+        ).to_list(length=1)
+
+        if rows:
+            return rows[0]
+        return {
+            "task_total_count": 0,
+            "task_no_gt_count": 0,
+            "running_task_count": 0,
+            "queued_task_count": 0,
+            "failed_task_count": 0,
+            "gt_updated_task_count": 0,
+        }
 
     @staticmethod
     async def _refresh_task_gt_status(task: Optional[Task], now: datetime) -> None:

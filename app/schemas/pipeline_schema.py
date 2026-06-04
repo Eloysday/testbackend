@@ -18,6 +18,15 @@ class PipelineDispatchPullRequest(BaseModel):
     )
 
 
+class PipelineOverviewResponse(BaseModel):
+    task_total_count: int = Field(default=0, description="Task总数")
+    task_no_gt_count: int = Field(default=0, description="未建立GT的任务数")
+    running_task_count: int = Field(default=0, description="运行中的任务数")
+    queued_task_count: int = Field(default=0, description="排队中的任务数")
+    failed_task_count: int = Field(default=0, description="有失败待处理的任务数")
+    gt_updated_task_count: int = Field(default=0, description="GT已更新待重跑的任务数")
+
+
 class PipelineDispatchPullItem(BaseModel):
     model_config = ConfigDict(
         from_attributes=True, json_encoders={PydanticObjectId: str}
