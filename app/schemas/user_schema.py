@@ -81,6 +81,7 @@ class UserProfile(BaseModel):
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
     tenant_name: Optional[str] = Field(None, description="归属组织名称")
     tenant_code: Optional[str] = Field(None, description="归属组织代号")
+    tenant_logo: Optional[str] = Field(None, description="归属组织Logo")
     team_id: Optional[PydanticObjectId] = Field(None, description="所属小组id")
     team_name: Optional[str] = Field(None, description="所属小组名称")
 

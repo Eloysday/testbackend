@@ -12,6 +12,11 @@ class TenantCreate(BaseModel):
     name: str = Field(..., description="组织名称", example="鹿明苏州")
     code: str = Field(..., description="组织代号，系统内唯一", example="LS01")
     remark: Optional[str] = Field(None, description="备注", example="鹿明苏州数采厂")
+    logo: Optional[str] = Field(
+        None,
+        description="组织 Logo",
+        example="tenant_logo/20260603T120000Z_xxx_logo.png",
+    )
 
     @field_validator("name", "code", mode="before")
     @classmethod
@@ -20,6 +25,14 @@ class TenantCreate(BaseModel):
         if not normalized:
             raise ValueError("不能为空")
         return normalized
+
+    @field_validator("logo", mode="before")
+    @classmethod
+    def normalize_create_logo(cls, value) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
 
     @field_validator("code")
     @classmethod
@@ -40,6 +53,11 @@ class TenantRead(BaseModel):
     name: str = Field(..., description="组织名称", example="鹿明苏州")
     code: Optional[str] = Field(None, description="组织代号", example="LS01")
     remark: Optional[str] = Field(None, description="备注", example="鹿明苏州数采厂")
+    logo: Optional[str] = Field(
+        None,
+        description="组织 Logo",
+        example="tenant_logo/20260603T120000Z_xxx_logo.png",
+    )
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
 
@@ -49,10 +67,23 @@ class TenantUpdate(BaseModel):
         None, description="组织代号，仅历史组织为空时允许补充", example="LS01"
     )
     remark: Optional[str] = Field(None, description="备注", example="鹿明苏州数采厂")
+    logo: Optional[str] = Field(
+        None,
+        description="组织 Logo",
+        example="tenant_logo/20260603T120000Z_xxx_logo.png",
+    )
 
     @field_validator("code", mode="before")
     @classmethod
     def normalize_optional_code(cls, value) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
+
+    @field_validator("logo", mode="before")
+    @classmethod
+    def normalize_optional_logo(cls, value) -> Optional[str]:
         if value is None:
             return None
         normalized = str(value).strip()
