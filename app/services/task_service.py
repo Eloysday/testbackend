@@ -89,14 +89,18 @@ class TaskService:
     async def _list_task_close_collector_emails(
         task_id: PydanticObjectId,
     ) -> List[str]:
-        docs = await SubTask.get_motor_collection().find(
-            {
-                "task_id": task_id,
-                "status": {"$ne": "DELETE"},
-                "user": {"$type": "string"},
-            },
-            {"user": 1},
-        ).to_list(length=None)
+        docs = (
+            await SubTask.get_motor_collection()
+            .find(
+                {
+                    "task_id": task_id,
+                    "status": {"$ne": "DELETE"},
+                    "user": {"$type": "string"},
+                },
+                {"user": 1},
+            )
+            .to_list(length=None)
+        )
         emails: List[str] = []
         seen: set[str] = set()
         for doc in docs:
@@ -111,7 +115,9 @@ class TaskService:
         return emails
 
     @staticmethod
-    async def _collect_task_close_recipient_sources(task: Task) -> dict[str, dict[str, bool]]:
+    async def _collect_task_close_recipient_sources(
+        task: Task,
+    ) -> dict[str, dict[str, bool]]:
         recipients: dict[str, dict[str, bool]] = {}
         for email in task.assigned_supervisor_emails or []:
             normalized = str(email).strip()
@@ -307,14 +313,18 @@ class TaskService:
         user_id: PydanticObjectId,
         client_type: str,
     ) -> List[dict[str, Any]]:
-        records = await TaskCloseNotify.find(
-            {
-                "tenant_id": tenant_id,
-                "user_id": user_id,
-                "client_type": client_type,
-                "is_sent": False,
-            }
-        ).sort([("created_at", 1)]).to_list()
+        records = (
+            await TaskCloseNotify.find(
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "client_type": client_type,
+                    "is_sent": False,
+                }
+            )
+            .sort([("created_at", 1)])
+            .to_list()
+        )
         return [record.message for record in records]
 
     @staticmethod
@@ -2089,11 +2099,13 @@ class TaskService:
     @staticmethod
     async def close_task(
         task_id: PydanticObjectId, close_reason: Optional[str] = None
-    ) -> bool:
+    ) -> Optional[int]:
         task = await Task.get(task_id)
         if not task:
-            return False
-        recipient_sources = await TaskService._collect_task_close_recipient_sources(task)
+            return None
+        recipient_sources = await TaskService._collect_task_close_recipient_sources(
+            task
+        )
         recipients = await TaskService._resolve_task_close_users(
             task.tenant_id,
             recipient_sources,
@@ -2122,7 +2134,7 @@ class TaskService:
             f"关闭任务并自动关闭旗下排期: task_id={task_id}, "
             f"closed_subtask_count={closed_subtask_count}"
         )
-        return True
+        return closed_subtask_count
 
     @staticmethod
     async def reopen_task(task_id: PydanticObjectId) -> bool:
