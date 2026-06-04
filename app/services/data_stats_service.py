@@ -22,8 +22,13 @@ class DataStatsService:
     async def aggregate_task_stats(
         tenant_id: PydanticObjectId,
         task_ids: Iterable[PydanticObjectId],
+        allow_live_fallback: bool = True,
     ) -> dict[PydanticObjectId, Dict[str, int]]:
-        return await TaskStatsService.aggregate_task_stats(tenant_id, task_ids)
+        return await TaskStatsService.aggregate_task_stats(
+            tenant_id,
+            task_ids,
+            allow_live_fallback=allow_live_fallback,
+        )
 
     @staticmethod
     async def aggregate_subtask_stats(

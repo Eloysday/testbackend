@@ -293,6 +293,7 @@ class TaskStatsService:
     async def aggregate_task_stats(
         tenant_id: PydanticObjectId,
         task_ids: Iterable[PydanticObjectId],
+        allow_live_fallback: bool = True,
     ) -> dict[PydanticObjectId, dict[str, Any]]:
         ids = list(
             dict.fromkeys(task_id for task_id in task_ids if task_id is not None)
@@ -309,7 +310,7 @@ class TaskStatsService:
             for doc in docs
         }
         missing_ids = [task_id for task_id in ids if task_id not in stats_map]
-        if missing_ids:
+        if allow_live_fallback and missing_ids:
             stats_map.update(
                 await TaskStatsService._aggregate_live_task_stats(
                     tenant_id, missing_ids
