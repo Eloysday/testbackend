@@ -464,6 +464,137 @@ class DataScopeServiceTestCase(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+    async def test_no_tenant_user_project_scope_uses_target_tenant(self):
+        tenant_id = PydanticObjectId()
+        project_id = PydanticObjectId()
+        project_task_id = PydanticObjectId()
+        current_user = SimpleNamespace(
+            id=PydanticObjectId(),
+            tenant_id=None,
+            email="owner@example.com",
+            is_superuser=False,
+            roles=["supervisor"],
+        )
+        roles = [
+            SimpleNamespace(code="supervisor", data_scope=DATA_SCOPE_PROJECT),
+        ]
+        project_docs = [{"_id": project_id}]
+        project_task_docs = [{"_id": project_task_id, "out_task_id": "OUT-1"}]
+
+        with (
+            patch("app.services.data_scope_service.Role.find") as mock_role_find,
+            patch("app.services.data_scope_service.Project.aggregate") as mock_project_aggregate,
+            patch("app.services.data_scope_service.Task.aggregate") as mock_task_aggregate,
+        ):
+            mock_role_find.return_value = AsyncListResult(roles)
+            mock_project_aggregate.return_value = AsyncListResult(project_docs)
+            mock_task_aggregate.return_value = AsyncListResult(project_task_docs)
+
+            scope_filter = await DataScopeService.build_compatible_resource_scope_filter(
+                "data",
+                current_user,
+                tenant_id,
+            )
+
+        self.assertEqual(
+            mock_project_aggregate.call_args.args[0][0]["$match"],
+            {
+                "status": {"$ne": "DELETE"},
+                "$or": [
+                    {"production_owner": "owner@example.com"},
+                    {"delivery_owner": "owner@example.com"},
+                ],
+                "tenant_id": tenant_id,
+            },
+        )
+        self.assertEqual(
+            scope_filter,
+            {
+                "$and": [
+                    {"tenant_id": tenant_id},
+                    {"project_id": {"$in": [project_id]}},
+                ]
+            },
+        )
+
+    async def test_no_tenant_user_project_scope_without_target_tenant_uses_role_scope(self):
+        project_id = PydanticObjectId()
+        current_user = SimpleNamespace(
+            id=PydanticObjectId(),
+            tenant_id=None,
+            email="owner@example.com",
+            is_superuser=False,
+            roles=["supervisor"],
+        )
+        roles = [
+            SimpleNamespace(code="supervisor", data_scope=DATA_SCOPE_PROJECT),
+        ]
+        project_docs = [{"_id": project_id}]
+
+        with (
+            patch("app.services.data_scope_service.Role.find") as mock_role_find,
+            patch("app.services.data_scope_service.Project.aggregate") as mock_project_aggregate,
+            patch("app.services.data_scope_service.Task.aggregate") as mock_task_aggregate,
+        ):
+            mock_role_find.return_value = AsyncListResult(roles)
+            mock_project_aggregate.return_value = AsyncListResult(project_docs)
+            mock_task_aggregate.return_value = AsyncListResult([])
+
+            scope_filter = await DataScopeService.build_compatible_resource_scope_filter(
+                "data",
+                current_user,
+            )
+
+        self.assertNotIn(
+            "tenant_id",
+            mock_project_aggregate.call_args.args[0][0]["$match"],
+        )
+        self.assertEqual(scope_filter, {"project_id": {"$in": [project_id]}})
+
+    async def test_no_tenant_user_tenant_scope_requires_target_tenant(self):
+        current_user = SimpleNamespace(
+            id=PydanticObjectId(),
+            tenant_id=None,
+            email="manager@example.com",
+            is_superuser=False,
+            roles=["manager"],
+        )
+        roles = [
+            SimpleNamespace(code="manager", data_scope=DATA_SCOPE_TENANT),
+        ]
+
+        with patch("app.services.data_scope_service.Role.find") as mock_role_find:
+            mock_role_find.return_value = AsyncListResult(roles)
+            scope_filter = await DataScopeService.build_compatible_resource_scope_filter(
+                "data",
+                current_user,
+            )
+
+        self.assertEqual(scope_filter, DataScopeService.empty_filter())
+
+    async def test_no_tenant_user_tenant_scope_uses_target_tenant(self):
+        tenant_id = PydanticObjectId()
+        current_user = SimpleNamespace(
+            id=PydanticObjectId(),
+            tenant_id=None,
+            email="manager@example.com",
+            is_superuser=False,
+            roles=["manager"],
+        )
+        roles = [
+            SimpleNamespace(code="manager", data_scope=DATA_SCOPE_TENANT),
+        ]
+
+        with patch("app.services.data_scope_service.Role.find") as mock_role_find:
+            mock_role_find.return_value = AsyncListResult(roles)
+            scope_filter = await DataScopeService.build_compatible_resource_scope_filter(
+                "data",
+                current_user,
+                tenant_id,
+            )
+
+        self.assertEqual(scope_filter, {"tenant_id": tenant_id})
+
     async def test_is_tenant_only_scope_filter(self):
         tenant_id = PydanticObjectId()
 
