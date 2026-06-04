@@ -165,19 +165,23 @@ class DataScopeService:
         return max(weights)
 
     @staticmethod
-    async def build_scope_context(current_user: Optional[User]) -> ScopeContext:
+    async def build_scope_context(
+        current_user: Optional[User],
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> ScopeContext:
         """预先计算后续拼接权限过滤器所需的邮箱、项目和任务信息。准备scope对应的项目ID-任务ID-团队成员信息"""
         if not current_user:
             return ScopeContext(
-                tenant_id=None,
+                tenant_id=tenant_id,
                 user_id=None,
                 user_email=None,
                 effective_data_scopes=[DATA_SCOPE_SELF],
             )
 
-        tenant_id = getattr(current_user, "tenant_id", None)
+        user_tenant_id = getattr(current_user, "tenant_id", None)
+        scope_tenant_id = user_tenant_id if user_tenant_id is not None else tenant_id
         context = ScopeContext(
-            tenant_id=tenant_id,
+            tenant_id=scope_tenant_id,
             user_id=getattr(current_user, "id", None),
             user_email=getattr(current_user, "email", None),
             is_superuser=bool(getattr(current_user, "is_superuser", False)),
@@ -190,24 +194,24 @@ class DataScopeService:
         context.effective_data_scopes = await DataScopeService.resolve_effective_data_scopes(
             current_user
         )
-        if DATA_SCOPE_TENANT in context.effective_data_scopes or not tenant_id:
+        if DATA_SCOPE_TENANT in context.effective_data_scopes:
             return context
 
         # team 权限需要先展开当前用户带领团队下的所有成员邮箱。
         if DATA_SCOPE_TEAM in context.effective_data_scopes and context.user_email:
+            team_match = {"group_leader_email": context.user_email}
+            if context.tenant_id is not None:
+                team_match["tenant_id"] = context.tenant_id
             teams = await Team.find(
-                {
-                    "tenant_id": tenant_id,
-                    "group_leader_email": context.user_email,
-                }
+                team_match
             ).to_list()
             team_ids = [team.id for team in teams]
             if team_ids:
+                member_match = {"team_id": {"$in": team_ids}}
+                if context.tenant_id is not None:
+                    member_match["tenant_id"] = context.tenant_id
                 members = await User.get_motor_collection().find(
-                    {
-                        "tenant_id": tenant_id,
-                        "team_id": {"$in": team_ids},
-                    },
+                    member_match,
                     {"_id": 1, "email": 1},
                 ).to_list(length=None)
                 context.team_member_emails = list(
@@ -227,15 +231,15 @@ class DataScopeService:
 
         # supervised 权限依赖当前用户所监管的任务ID与外部任务ID
         if DATA_SCOPE_SUPERVISED in context.effective_data_scopes and context.user_email:
+            supervised_match = {
+                "status": {"$ne": "DELETE"},
+                "assigned_supervisor_emails": context.user_email,
+            }
+            if context.tenant_id is not None:
+                supervised_match["tenant_id"] = context.tenant_id
             supervised_docs = await Task.aggregate(
                 [
-                    {
-                        "$match": {
-                            "tenant_id": tenant_id,
-                            "status": {"$ne": "DELETE"},
-                            "assigned_supervisor_emails": context.user_email,
-                        }
-                    },
+                    {"$match": supervised_match},
                     {"$project": {"_id": 1, "out_task_id": 1, "project_id": 1}},
                 ]
             ).to_list()
@@ -259,18 +263,18 @@ class DataScopeService:
 
         # project 权限依赖当前用户负责的项目，以及这些项目下的任务。
         if DATA_SCOPE_PROJECT in context.effective_data_scopes and context.user_email:
+            project_match = {
+                "status": {"$ne": "DELETE"},
+                "$or": [
+                    {"production_owner": context.user_email},
+                    {"delivery_owner": context.user_email},
+                ],
+            }
+            if context.tenant_id is not None:
+                project_match["tenant_id"] = context.tenant_id
             project_docs = await Project.aggregate(
                 [
-                    {
-                        "$match": {
-                            "tenant_id": tenant_id,
-                            "status": {"$ne": "DELETE"},
-                            "$or": [
-                                {"production_owner": context.user_email},
-                                {"delivery_owner": context.user_email},
-                            ],
-                        }
-                    },
+                    {"$match": project_match},
                     {"$project": {"_id": 1}},
                 ]
             ).to_list()
@@ -278,15 +282,15 @@ class DataScopeService:
                 item["_id"] for item in project_docs if item.get("_id")
             ]
             if context.project_ids:
+                project_task_match = {
+                    "status": {"$ne": "DELETE"},
+                    "project_id": {"$in": context.project_ids},
+                }
+                if context.tenant_id is not None:
+                    project_task_match["tenant_id"] = context.tenant_id
                 project_task_docs = await Task.aggregate(
                     [
-                        {
-                            "$match": {
-                                "tenant_id": tenant_id,
-                                "status": {"$ne": "DELETE"},
-                                "project_id": {"$in": context.project_ids},
-                            }
-                        },
+                        {"$match": project_task_match},
                         {"$project": {"_id": 1, "out_task_id": 1}},
                     ]
                 ).to_list()
@@ -418,6 +422,25 @@ class DataScopeService:
     ) -> dict[str, Any]:
         """对外入口：直接根据当前用户生成资源权限过滤条件。"""
         context = await DataScopeService.build_scope_context(current_user)
+        scope_filter = DataScopeService.build_resource_scope_filter_from_context(
+            resource_type,
+            context,
+        )
+        logger.info(
+            "数据范围解析完成 请求资源类型={} 有效数据范围={}",
+            resource_type,
+            context.effective_data_scopes,
+        )
+        return scope_filter
+
+    @staticmethod
+    async def build_compatible_resource_scope_filter(
+        resource_type: str,
+        current_user: Optional[User],
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> dict[str, Any]:
+        """兼容无组织用户传入目标组织后再按自身角色范围计算过滤条件。"""
+        context = await DataScopeService.build_scope_context(current_user, tenant_id)
         scope_filter = DataScopeService.build_resource_scope_filter_from_context(
             resource_type,
             context,
