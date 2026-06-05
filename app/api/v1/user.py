@@ -51,6 +51,7 @@ async def get_profile(user: User = Depends(current_active_user)):
             tenant_name=tenant.name if tenant else None,
             tenant_code=getattr(tenant, "code", None) if tenant else None,
             tenant_logo=getattr(tenant, "logo", None) if tenant else None,
+            tenant_theme_color=getattr(tenant, "theme_color", None) if tenant else None,
             team_id=user.team_id,
             team_name=team.name if team else None,
         )
