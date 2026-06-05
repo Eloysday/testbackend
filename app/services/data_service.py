@@ -121,6 +121,8 @@ class DataService:
         "created_at": 1,
         "bg": 1,
         "session_path": 1,
+        "task_prompt": 1,
+        "description": 1,
         "tos_bucket": 1,
         "duration": 1,
         "evaluate_status": 1,
@@ -925,32 +927,43 @@ class DataService:
             )
             if keywords:
                 keyword_conditions = []
+                task_keyword_conditions = []
                 for keyword in keywords:
                     safe_keyword = re.escape(keyword)
                     keyword_conditions.extend(
+                        [
+                            {"task_prompt": {"$regex": safe_keyword, "$options": "i"}},
+                            {"description": {"$regex": safe_keyword, "$options": "i"}},
+                        ]
+                    )
+                    task_keyword_conditions.extend(
                         [
                             {"name": {"$regex": safe_keyword, "$options": "i"}},
                             {"en_name": {"$regex": safe_keyword, "$options": "i"}},
                         ]
                     )
-                task_query: Dict[str, Any] = {
-                    "status": {"$ne": "DELETE"},
-                    "$or": keyword_conditions,
-                }
-                if tenant_id:
-                    task_query["tenant_id"] = tenant_id
-                matched_tasks = await Task.find(task_query).limit(2000).to_list()
-                matched_out_task_ids = list(
-                    {
-                        t.out_task_id
-                        for t in matched_tasks
-                        if getattr(t, "out_task_id", None)
+                matched_out_task_ids: list[str] = []
+                if task_keyword_conditions:
+                    task_query: Dict[str, Any] = {
+                        "status": {"$ne": "DELETE"},
+                        "$or": task_keyword_conditions,
                     }
-                )
-                if not matched_out_task_ids:
-                    query["out_task_id"] = {"$in": ["__NO_MATCH__"]}
-                else:
-                    query["out_task_id"] = {"$in": matched_out_task_ids}
+                    if tenant_id:
+                        task_query["tenant_id"] = tenant_id
+                    matched_tasks = await Task.find(task_query).limit(2000).to_list()
+                    matched_out_task_ids.extend(
+                        [
+                            t.out_task_id
+                            for t in matched_tasks
+                            if getattr(t, "out_task_id", None)
+                        ]
+                    )
+                matched_out_task_ids = list(dict.fromkeys(matched_out_task_ids))
+                if matched_out_task_ids:
+                    keyword_conditions.append(
+                        {"out_task_id": {"$in": matched_out_task_ids}}
+                    )
+                DataService._append_and_or_condition(query, keyword_conditions)
 
         start, end = DataService._resolve_public_query_time_range_bounds(
             params.time_range_query
@@ -1053,6 +1066,8 @@ class DataService:
                 query["data_source"] = {"$in": data_source_values}
         task_usage_type_query = params.task_usage_type_query or ["PROD"]
         query["task_usage_type"] = {"$in": task_usage_type_query}
+        if params.data_type_query:
+            query["data_type"] = {"$in": params.data_type_query}
         if params.scene_type_query:
             query["scene_type"] = {"$in": params.scene_type_query}
         if params.baseline0_query:

@@ -50,8 +50,8 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `keyword_query` | `string \| string[]` | 否 | 关键字或关键字列表。模糊匹配任务名称 `task.name` 或任务英文名 `task.en_name`。仅在 `task_id_query` 未传时生效；传多个关键字时为 OR 关系 |
-| `task_id_query` | `string[]` | 否 | 任务外部 ID 列表。匹配 `data.out_task_id`，多个值之间是 OR 关系 |
+| `keyword_query` | `string \| string[]` | 否 | 关键字或关键字列表。模糊匹配任务名称 `task.name`、任务英文名 `task.en_name`、数据英文描述 `data.task_prompt`、数据中文描述 `data.description`。仅在 `task_id_query` 未传时生效；传多个关键字时为 OR 关系 |
+| `task_id_query` | `string[]` | 否 | 任务外部 ID 列表。匹配 `data.out_task_id`，多个值之间是 OR 关系；优先级高于 `keyword_query` |
 | `time_range_query` | `string[]` | 否 | 时间范围 `[start, end)`，包前不包后。若传此字段，必须同时传起始和结束两个非空值。日期时间必须使用带时区的 ISO 8601 字符串，例如 `2026-03-19T09:21:40.000Z`、`2026-03-19T17:21:40+08:00`；整天范围可使用 `YYYY-MM-DD`，且月份、日期必须零补齐，例如 `2026-01-01` 合法、`2026-1-1` 非法。格式不合法时返回 400；若起始时间晚于结束时间，也返回 400。过滤口径为：优先 `collect_at`，若 `collect_at` 为空则回退 `created_at`。例如传 `["2026-03-30", "2026-04-01"]` 表示包含 2026-03-30 和 2026-03-31 两整天；传 `["2026-03-30", "2026-03-31"]` 只包含 2026-03-30 这一天 |
 | `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选。外层数组之间是 OR，单个对象内部的 `urdf_type_query` 之间是 AND。适合表达“同时满足多个 URDF 结果”的条件 |
 | `arm_type_query` | `string[]` | 否 | 臂类型筛选。底层匹配 `data.layout`，常见值如 `single`、`dual` |
@@ -59,6 +59,7 @@
 | `project_query` | `string[]` | 否 | 项目筛选。传项目名称列表，服务端会先按 `project.name` 找项目，再过滤该项目下的数据 |
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
 | `task_usage_type_query` | `string[]` | 否 | 任务用途类型筛选。可选值 `PROD`、`TEST`。不传、传 `null` 或空数组时默认按 `PROD` 过滤；如需跨生产/测试查询请传 `["PROD","TEST"]` |
+| `data_type_query` | `string[]` | 否 | 数据类型筛选。底层匹配 `data.data_type`，多个值之间是 OR 关系，例如 `UMI`、`MOS` |
 | `scene_type_query` | `string[]` | 否 | 场景类型筛选。底层匹配 `data.scene_type`，多个值之间是 OR 关系 |
 | `baseline0_query` | `string[]` | 否 | 即时评估结果筛选。底层匹配 `data.baseline0`，可选值 `PASS`、`FAIL`、`UNKNOW` |
 | `baseline1_query` | `string[]` | 否 | 离线评估结果筛选。底层匹配 `data.baseline1`，可选值 `PASS`、`FAIL`、`UNKNOW` |
@@ -94,6 +95,7 @@
   "project_query": ["FastUMI工厂项目A"],
   "data_source_query": ["data_factory"],
   "task_usage_type_query": ["PROD"],
+  "data_type_query": ["UMI"],
   "scene_type_query": ["O"],
   "baseline0_query": ["PASS"],
   "baseline1_query": ["PASS"],
@@ -182,7 +184,8 @@
     "tenant_id": "69b36f60f248cdddf47ac564",
     "query_params": {
       "task_id_query": ["20260303O043"],
-      "time_range_query": ["2026-03-19T00:00:00.000Z", "2026-03-23T23:59:59.000Z"]
+      "time_range_query": ["2026-03-19T00:00:00.000Z", "2026-03-23T23:59:59.000Z"],
+      "data_type_query": ["UMI"]
     },
     "status": "RUNNING",
     "bucket": "your-dis-bucket",
@@ -275,7 +278,8 @@
   "generated_at": "2026-03-25T15:30:05+00:00",
   "query_params": {
     "task_id_query": ["20260303O043"],
-    "time_range_query": ["2026-03-19T00:00:00.000Z", "2026-03-23T23:59:59.000Z"]
+    "time_range_query": ["2026-03-19T00:00:00.000Z", "2026-03-23T23:59:59.000Z"],
+    "data_type_query": ["UMI"]
   },
   "api_version": "3.0.0",
   "export_mode": "async_jsonl"

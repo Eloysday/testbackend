@@ -118,6 +118,16 @@ class DataDirectCreate(BaseModel):
         description="存储路径",
         example="all_raw_data/20260409/task_xxx/background_00/session_001",
     )
+    task_prompt: Optional[str] = Field(
+        None,
+        description="对应任务的英文描述",
+        example="Pick up the cup and place it on the tray.",
+    )
+    description: Optional[str] = Field(
+        None,
+        description="对应任务的中文描述",
+        example="拿起杯子并放到托盘上。",
+    )
     data_type: str = Field(
         ...,
         description="数据类型(UMI,MOS,...)",
@@ -151,6 +161,14 @@ class DataDirectCreate(BaseModel):
         None, description="上传总耗时(秒)", example=12.34
     )
     upload_faild_reason: Optional[str] = Field(None, description="上传失败原因")
+
+    @field_validator("task_prompt", "description", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value):
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
 
 
 class DataUpdate(BaseModel):
@@ -353,6 +371,16 @@ class DataRead(BaseModel):
         ...,
         description="存储路径",
         example="Data/xxx/background_01/multi_sessions_20260123_090850/session_001",
+    )
+    task_prompt: Optional[str] = Field(
+        None,
+        description="对应任务的英文描述",
+        example="Pick up the cup and place it on the tray.",
+    )
+    description: Optional[str] = Field(
+        None,
+        description="对应任务的中文描述",
+        example="拿起杯子并放到托盘上。",
     )
     tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
     duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)

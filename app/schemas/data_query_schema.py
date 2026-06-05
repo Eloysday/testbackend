@@ -50,7 +50,7 @@ class DataQueryRequest(BaseModel):
 
     keyword_query: Optional[Union[str, List[str]]] = Field(
         None,
-        description="关键字或关键字列表，模糊匹配task.name/task.en_name（仅task_id_query为空时生效；列表内为OR关系）",
+        description="关键字或关键字列表，模糊匹配 task.name/task.en_name/data.task_prompt/data.description（仅task_id_query为空时生效；列表内为OR关系）",
         example=["Put_the_items", "pick"],
     )
     task_id_query: Optional[List[str]] = Field(
@@ -92,6 +92,11 @@ class DataQueryRequest(BaseModel):
         default_factory=lambda: ["PROD"],
         description="任务用途类型筛选（PROD/TEST）。不传则默认按PROD过滤",
         example=["PROD"],
+    )
+    data_type_query: Optional[List[str]] = Field(
+        None,
+        description="数据类型筛选，底层匹配 data.data_type，OR关系",
+        example=["UMI", "MOS"],
     )
     scene_type_query: Optional[List[str]] = Field(
         None, description="场景类型筛选（OR关系）", example=["W"]

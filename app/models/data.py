@@ -97,6 +97,16 @@ class Data(Document):
         description="存储路径",
         example="all_raw_data/20260202/task_20260202W001_cup/background_01/multi_sessions_20260123_090850/session_001",
     )
+    task_prompt: Optional[str] = Field(
+        None,
+        description="对应任务的英文描述",
+        example="Pick up the cup and place it on the tray.",
+    )
+    description: Optional[str] = Field(
+        None,
+        description="对应任务的中文描述",
+        example="拿起杯子并放到托盘上。",
+    )
     tos_bucket: Optional[str] = Field(None, description="源数据所在桶名")
     bg: str = Field(default="default", description="背景", example="background_01")
     duration: Optional[int] = Field(None, description="数据时长(秒)", example=30)
