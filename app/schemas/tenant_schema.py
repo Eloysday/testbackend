@@ -17,6 +17,11 @@ class TenantCreate(BaseModel):
         description="组织 Logo",
         example="tenant_logo/20260603T120000Z_xxx_logo.png",
     )
+    theme_color: Optional[str] = Field(
+        None,
+        description="组织主题色字符串",
+        example="blue",
+    )
 
     @field_validator("name", "code", mode="before")
     @classmethod
@@ -29,6 +34,14 @@ class TenantCreate(BaseModel):
     @field_validator("logo", mode="before")
     @classmethod
     def normalize_create_logo(cls, value) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
+
+    @field_validator("theme_color", mode="before")
+    @classmethod
+    def normalize_create_theme_color(cls, value) -> Optional[str]:
         if value is None:
             return None
         normalized = str(value).strip()
@@ -58,6 +71,11 @@ class TenantRead(BaseModel):
         description="组织 Logo",
         example="tenant_logo/20260603T120000Z_xxx_logo.png",
     )
+    theme_color: Optional[str] = Field(
+        None,
+        description="组织主题色字符串",
+        example="blue",
+    )
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="修改时间")
 
@@ -72,6 +90,11 @@ class TenantUpdate(BaseModel):
         description="组织 Logo",
         example="tenant_logo/20260603T120000Z_xxx_logo.png",
     )
+    theme_color: Optional[str] = Field(
+        None,
+        description="组织主题色字符串",
+        example="blue",
+    )
 
     @field_validator("code", mode="before")
     @classmethod
@@ -84,6 +107,14 @@ class TenantUpdate(BaseModel):
     @field_validator("logo", mode="before")
     @classmethod
     def normalize_optional_logo(cls, value) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
+
+    @field_validator("theme_color", mode="before")
+    @classmethod
+    def normalize_optional_theme_color(cls, value) -> Optional[str]:
         if value is None:
             return None
         normalized = str(value).strip()
