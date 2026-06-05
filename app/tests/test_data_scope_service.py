@@ -595,6 +595,30 @@ class DataScopeServiceTestCase(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(scope_filter, {"tenant_id": tenant_id})
 
+    async def test_user_with_tenant_scope_ignores_target_tenant_and_keeps_user_tenant(self):
+        user_tenant_id = PydanticObjectId()
+        target_tenant_id = PydanticObjectId()
+        current_user = SimpleNamespace(
+            id=PydanticObjectId(),
+            tenant_id=user_tenant_id,
+            email="manager@example.com",
+            is_superuser=False,
+            roles=["manager"],
+        )
+        roles = [
+            SimpleNamespace(code="manager", data_scope=DATA_SCOPE_TENANT),
+        ]
+
+        with patch("app.services.data_scope_service.Role.find") as mock_role_find:
+            mock_role_find.return_value = AsyncListResult(roles)
+            scope_filter = await DataScopeService.build_compatible_resource_scope_filter(
+                "data",
+                current_user,
+                target_tenant_id,
+            )
+
+        self.assertEqual(scope_filter, {"tenant_id": user_tenant_id})
+
     async def test_is_tenant_only_scope_filter(self):
         tenant_id = PydanticObjectId()
 

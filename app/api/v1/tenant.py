@@ -8,6 +8,7 @@ from app.schemas.response import ResponseModel, PaginationModel
 from app.services.tenant_service import TenantService
 from app.models.tenant import Tenant
 from app.core.permissions import require_permissions
+from app.models.user import User
 from beanie import PydanticObjectId
 from app.schemas.filter_schema import FilterOption
 from app.services.filter_option_service import FilterOptionService
@@ -47,6 +48,47 @@ async def list_tenants(
     try:
         data = await TenantService.list_tenants(size=size, current=current, kw=kw)
         return ResponseModel.ok(data)
+    except Exception:
+        raise
+
+
+@router.get(
+    "/selectable",
+    summary="可选组织列表",
+    description="供前端组织菜单使用，支持关键字筛选，不分页，最多返回20条。权限要求：`tenant:menu`，且当前用户不能已绑定组织。",
+    response_model=ResponseModel[list[FilterOption]],
+)
+async def selectable_tenants(
+    limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
+    kw: str = Query("", description="关键词，模糊匹配组织名称/代号/备注"),
+    user: User = Depends(require_permissions("tenant:menu")),
+):
+    try:
+        if getattr(user, "tenant_id", None) is not None:
+            raise HTTPException(status_code=403, detail="当前用户不允许选择组织")
+        filter_dict = {"status": {"$ne": "DELETE"}}
+        filter_dict.update(
+            FilterOptionService.keyword_filter(kw, ["name", "code", "remark"])
+        )
+        docs = (
+            await Tenant.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            FilterOptionService.option(
+                tenant,
+                label=(f"{tenant.name}({tenant.code})" if tenant.code else tenant.name),
+                name=tenant.name,
+                code=tenant.code,
+                extra={"status": tenant.status, "remark": tenant.remark},
+            )
+            for tenant in docs
+        ]
+        return ResponseModel.ok(items)
+    except HTTPException:
+        raise
     except Exception:
         raise
 

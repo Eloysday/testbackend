@@ -31,7 +31,8 @@ async def personal_summary(
     kw: Optional[str] = Query(None, description="采集员关键词，支持邮箱/姓名/手机号模糊匹配"),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("statistics:daily_total")),
-    scope_filter=Depends(get_scope_filter("subtask")),
+    scope_filter=Depends(get_scope_filter("data")),
+    subtask_scope_filter=Depends(get_scope_filter("subtask")),
 ):
     try:
         data = await PersonalStatisticsService.get_personal_summary(
@@ -41,6 +42,7 @@ async def personal_summary(
             kw=kw,
             tenant_id=tenant_id,
             scope_filter=scope_filter,
+            subtask_scope_filter=subtask_scope_filter,
         )
         return ResponseModel.ok(data)
     except ValueError as exc:
@@ -123,7 +125,8 @@ async def export_personal_detail(
     kw: Optional[str] = Query(None, description="采集员关键词，支持邮箱/姓名/手机号模糊匹配"),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("statistics:daily_total")),
-    scope_filter=Depends(get_scope_filter("subtask")),
+    scope_filter=Depends(get_scope_filter("data")),
+    subtask_scope_filter=Depends(get_scope_filter("subtask")),
 ):
     try:
         rows = await PersonalStatisticsService.export_personal_detail_rows(
@@ -133,6 +136,7 @@ async def export_personal_detail(
             kw=kw,
             tenant_id=tenant_id,
             scope_filter=scope_filter,
+            subtask_scope_filter=subtask_scope_filter,
         )
         return PersonalStatisticsService.build_xlsx_response(
             rows,
