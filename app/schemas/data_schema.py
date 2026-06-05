@@ -2,7 +2,14 @@ from typing import Optional
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from beanie import PydanticObjectId
-from app.models.data import ArmData, DataUploadResult
+from app.models.data import (
+    ArmData,
+    DataUploadResult,
+    PipelineDispatchStatus,
+    PipelineStage,
+    PipelineVerdict,
+)
+from app.models.task_gt import PipelineLabelSegment
 from app.models.task import normalize_task_usage_type
 
 
@@ -462,6 +469,51 @@ class DataRead(BaseModel):
     )
     left_fusion: Optional[float] = Field(None, description="", example=100.0)
     right_fusion: Optional[float] = Field(None, description="", example=100.0)
+    pipeline_stage: PipelineStage = Field(
+        default="unlabeled",
+        description="标注Pipeline处理阶段：unlabeled/auto/failed/dead_letter",
+    )
+    pipeline_verdict: PipelineVerdict = Field(
+        default="na",
+        description="标注Pipeline质量结论：na/unverified/pass/reject",
+    )
+    pipeline_gt_id: Optional[PydanticObjectId] = Field(
+        None, description="当前Data上的Pipeline结果基于的GT记录ID"
+    )
+    pipeline_label_segments: list[PipelineLabelSegment] = Field(
+        default_factory=list, description="当前最新Pipeline切分结果"
+    )
+    pipeline_job_id: Optional[PydanticObjectId] = Field(
+        None, description="Pipeline批跑Job ID"
+    )
+    pipeline_confidence_score: Optional[float] = Field(
+        None, ge=0, le=1, description="算法切分置信度，范围0-1"
+    )
+    pipeline_error_reason: Optional[str] = Field(
+        None, description="Pipeline失败原因或死信说明"
+    )
+    pipeline_dispatch_status: PipelineDispatchStatus = Field(
+        default="PENDING",
+        description="Pipeline批跑领取状态：PENDING/CLAIMED/DONE",
+    )
+    pipeline_dispatch_machine_id: Optional[str] = Field(
+        None, description="领取Pipeline任务的机器标识"
+    )
+    pipeline_dispatch_claimed_at: Optional[datetime] = Field(
+        None, description="Pipeline任务领取时间（UTC）"
+    )
+    pipeline_dispatch_lease_expire_at: Optional[datetime] = Field(
+        None, description="Pipeline任务领取租约过期时间（UTC）"
+    )
+    pipeline_retry_count: int = Field(default=0, ge=0, description="Pipeline重试次数")
+    pipeline_checked_by: Optional[str] = Field(None, description="人工核验人邮箱")
+    pipeline_checked_at: Optional[datetime] = Field(
+        None, description="人工核验时间（UTC）"
+    )
+    pipeline_reject_reason: Optional[str] = Field(None, description="人工核验驳回原因")
+    pipeline_updated_at: Optional[datetime] = Field(
+        None, description="Pipeline结果最近更新时间（UTC）"
+    )
 
     @field_validator("task_type", mode="before")
     @classmethod
