@@ -3,12 +3,16 @@ from typing import Any, Dict, Optional
 
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
+from pymongo import ReturnDocument
 
 from app.core.logging_config import logger
 from app.models.data import Data
+from app.models.pipeline_run_history import PipelineRunHistory
 from app.models.task import Task
 from app.models.task_gt import TaskGT
 from app.schemas.data_schema import DataRead
+from app.schemas.pipeline_schema import PipelineHistoryItem
+from app.schemas.response import PaginationModel
 from app.services.data_service import DataService
 from app.services.data_scope_service import DataScopeService
 from app.services.task_stats_service import TaskStatsService
@@ -18,6 +22,32 @@ class PipelineService:
     PIPELINE_DISPATCH_MAX_LIMIT = 500
     PIPELINE_DISPATCH_LEASE_HOURS = 2
     PIPELINE_DISPATCH_MAX_RETRY_COUNT = 3
+    PIPELINE_HISTORY_LIST_PROJECTION = {
+        "_id": 1,
+        "task_id": 1,
+        "out_task_id": 1,
+        "data_id": 1,
+        "session_path": 1,
+        "tos_bucket": 1,
+        "pipeline_batch_id": 1,
+        "gt_id": 1,
+        "attempt_no": 1,
+        "pipeline_stage": 1,
+        "pipeline_verdict": 1,
+        "pipeline_gt_id": 1,
+        "pipeline_confidence_score": 1,
+        "pipeline_error_reason": 1,
+        "pipeline_dispatch_status": 1,
+        "pipeline_dispatch_machine_id": 1,
+        "pipeline_dispatch_claimed_at": 1,
+        "pipeline_dispatch_lease_expire_at": 1,
+        "pipeline_checked_by": 1,
+        "pipeline_checked_at": 1,
+        "pipeline_reject_reason": 1,
+        "pipeline_updated_at": 1,
+        "created_at": 1,
+        "updated_at": 1,
+    }
 
     @staticmethod
     def _build_dispatch_available_query(now: datetime) -> Dict[str, Any]:
@@ -71,6 +101,173 @@ class PipelineService:
                 }
             },
         ]
+
+    @staticmethod
+    async def _close_open_history_records(
+        data_ids: list[PydanticObjectId],
+        now: datetime,
+        error_reason: Optional[str] = None,
+        pipeline_stage: Optional[str] = None,
+        pipeline_verdict: Optional[str] = None,
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> None:
+        if not data_ids:
+            return
+
+        filter_dict: Dict[str, Any] = {
+            "data_id": {"$in": data_ids},
+            "pipeline_dispatch_status": "CLAIMED",
+        }
+        if tenant_id is not None:
+            filter_dict["tenant_id"] = tenant_id
+
+        update_data: Dict[str, Any] = {
+            "pipeline_dispatch_status": "DONE",
+            "pipeline_updated_at": now,
+            "updated_at": now,
+        }
+        if error_reason is not None:
+            update_data["pipeline_error_reason"] = error_reason
+        if pipeline_stage is not None:
+            update_data["pipeline_stage"] = pipeline_stage
+        if pipeline_verdict is not None:
+            update_data["pipeline_verdict"] = pipeline_verdict
+
+        await PipelineRunHistory.find(filter_dict).update_many({"$set": update_data})
+
+    @staticmethod
+    async def _create_claim_history_records(
+        claimed_docs: list[Data],
+        task: Optional[Task],
+        gt: Optional[TaskGT],
+        pipeline_batch_id: int,
+        now: datetime,
+    ) -> None:
+        if not claimed_docs:
+            return
+
+        histories = [
+            PipelineRunHistory(
+                tenant_id=item.tenant_id,
+                task_id=item.task_id,
+                out_task_id=getattr(task, "out_task_id", None) or item.out_task_id,
+                data_id=item.id,
+                session_path=item.session_path,
+                tos_bucket=getattr(item, "tos_bucket", None),
+                pipeline_batch_id=pipeline_batch_id,
+                gt_id=gt.id if gt else getattr(task, "gt_id", None),
+                attempt_no=item.pipeline_retry_count or 0,
+                pipeline_stage=item.pipeline_stage,
+                pipeline_verdict=item.pipeline_verdict,
+                pipeline_gt_id=item.pipeline_gt_id,
+                pipeline_label_segments=list(item.pipeline_label_segments or []),
+                pipeline_confidence_score=item.pipeline_confidence_score,
+                pipeline_error_reason=item.pipeline_error_reason,
+                pipeline_dispatch_status=item.pipeline_dispatch_status,
+                pipeline_dispatch_machine_id=item.pipeline_dispatch_machine_id,
+                pipeline_dispatch_claimed_at=item.pipeline_dispatch_claimed_at,
+                pipeline_dispatch_lease_expire_at=item.pipeline_dispatch_lease_expire_at,
+                pipeline_checked_by=item.pipeline_checked_by,
+                pipeline_checked_at=item.pipeline_checked_at,
+                pipeline_reject_reason=item.pipeline_reject_reason,
+                pipeline_updated_at=item.pipeline_updated_at or now,
+                created_at=now,
+                updated_at=now,
+            )
+            for item in claimed_docs
+        ]
+        await PipelineRunHistory.insert_many(histories, ordered=False)
+
+    @staticmethod
+    async def _allocate_task_batch_id(task: Task) -> int:
+        collection = Task.get_motor_collection()
+        initialized = await collection.find_one_and_update(
+            {
+                "_id": task.id,
+                "tenant_id": task.tenant_id,
+                "$or": [
+                    {"pipeline_last_batch_id": {"$exists": False}},
+                    {"pipeline_last_batch_id": None},
+                    {"pipeline_last_batch_id": -1},
+                ],
+            },
+            {"$set": {"pipeline_last_batch_id": 0}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if initialized is not None:
+            task.pipeline_last_batch_id = int(
+                initialized.get("pipeline_last_batch_id", 0)
+            )
+            return task.pipeline_last_batch_id
+
+        updated = await collection.find_one_and_update(
+            {
+                "_id": task.id,
+                "tenant_id": task.tenant_id,
+            },
+            {"$inc": {"pipeline_last_batch_id": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if updated is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在"
+            )
+        task.pipeline_last_batch_id = int(updated.get("pipeline_last_batch_id", 0))
+        return task.pipeline_last_batch_id
+
+    @staticmethod
+    async def _get_active_history_record(
+        data_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> Optional[PipelineRunHistory]:
+        filter_dict: Dict[str, Any] = {
+            "data_id": data_id,
+            "pipeline_dispatch_status": "CLAIMED",
+        }
+        if tenant_id is not None:
+            filter_dict["tenant_id"] = tenant_id
+        docs = (
+            await PipelineRunHistory.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(1)
+            .to_list()
+        )
+        return docs[0] if docs else None
+
+    @staticmethod
+    async def _get_latest_history_record(
+        data_id: PydanticObjectId,
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> Optional[PipelineRunHistory]:
+        filter_dict: Dict[str, Any] = {"data_id": data_id}
+        if tenant_id is not None:
+            filter_dict["tenant_id"] = tenant_id
+        docs = (
+            await PipelineRunHistory.find(filter_dict)
+            .sort([("created_at", -1)])
+            .limit(1)
+            .to_list()
+        )
+        return docs[0] if docs else None
+
+    @staticmethod
+    async def _get_accessible_task(
+        task_id: PydanticObjectId,
+        tenant_id: PydanticObjectId,
+        scope_filter: Optional[dict[str, Any]] = None,
+    ) -> Task:
+        match_conditions = DataScopeService.and_filters(
+            {
+                "_id": task_id,
+                "tenant_id": tenant_id,
+                "status": {"$ne": "DELETE"},
+            },
+            scope_filter,
+        )
+        task = await Task.find_one(match_conditions)
+        if not task:
+            raise HTTPException(status_code=404, detail="任务不存在或无权限访问")
+        return task
 
     @staticmethod
     async def get_overview_stats(
@@ -215,6 +412,43 @@ class PipelineService:
         }
 
     @staticmethod
+    async def list_history(
+        tenant_id: PydanticObjectId,
+        task_id: PydanticObjectId,
+        current: int = 1,
+        size: int = 20,
+        pipeline_batch_id: Optional[int] = None,
+        scope_filter: Optional[dict[str, Any]] = None,
+    ) -> PaginationModel[PipelineHistoryItem]:
+        await PipelineService._get_accessible_task(task_id, tenant_id, scope_filter)
+
+        filter_dict: Dict[str, Any] = {
+            "tenant_id": tenant_id,
+            "task_id": task_id,
+        }
+        if pipeline_batch_id is not None:
+            filter_dict["pipeline_batch_id"] = pipeline_batch_id
+
+        collection = PipelineRunHistory.get_motor_collection()
+        total = await collection.count_documents(filter_dict)
+        docs = (
+            await collection.find(
+                filter_dict, PipelineService.PIPELINE_HISTORY_LIST_PROJECTION
+            )
+            .sort([("pipeline_batch_id", -1), ("created_at", -1)])
+            .skip(size * (current - 1))
+            .limit(size)
+            .to_list(length=size)
+        )
+
+        items: list[PipelineHistoryItem] = []
+        for doc in docs:
+            doc["id"] = doc.pop("_id")
+            items.append(PipelineHistoryItem.model_validate(doc))
+
+        return PaginationModel(total=total, current=current, size=size, items=items)
+
+    @staticmethod
     async def _refresh_task_gt_status(task: Optional[Task], now: datetime) -> None:
         if not task or not task.gt_id:
             return
@@ -253,13 +487,16 @@ class PipelineService:
                 "$gte": PipelineService.PIPELINE_DISPATCH_MAX_RETRY_COUNT
             },
         }
-        affected_task_ids = [
-            item
-            for item in await Data.get_motor_collection().distinct(
-                "task_id", filter_dict
-            )
-            if item
-        ]
+        expired_rows = await Data.aggregate(
+            [
+                {"$match": filter_dict},
+                {"$project": {"_id": 1, "task_id": 1}},
+            ]
+        ).to_list()
+        affected_data_ids = [item["_id"] for item in expired_rows if item.get("_id")]
+        affected_task_ids = list(
+            {item["task_id"] for item in expired_rows if item.get("task_id")}
+        )
         await Data.get_motor_collection().update_many(
             filter_dict,
             {
@@ -275,6 +512,13 @@ class PipelineService:
                     "pipeline_updated_at": now,
                 }
             },
+        )
+        await PipelineService._close_open_history_records(
+            data_ids=affected_data_ids,
+            now=now,
+            error_reason="Pipeline批跑领取超限且租约过期",
+            pipeline_stage="dead_letter",
+            pipeline_verdict="na",
         )
         if affected_task_ids:
             tasks = await Task.find({"_id": {"$in": affected_task_ids}}).to_list()
@@ -299,6 +543,7 @@ class PipelineService:
         selected_task: Optional[Task] = None
         selected_gt: Optional[TaskGT] = None
         lease_expire_at: Optional[datetime] = None
+        selected_pipeline_batch_id: Optional[int] = None
 
         logger.info(
             "pipeline_dispatch_pull 收到请求: "
@@ -426,9 +671,32 @@ class PipelineService:
                     .to_list()
                 )
                 if claimed_batch:
+                    pipeline_batch_id = await PipelineService._allocate_task_batch_id(
+                        task
+                    )
+                    claimed_ids = [item.id for item in claimed_batch if item.id]
+                    await Data.find({"_id": {"$in": claimed_ids}}).update_many(
+                        {"$set": {"pipeline_batch_id": pipeline_batch_id}}
+                    )
+                    for item in claimed_batch:
+                        item.pipeline_batch_id = pipeline_batch_id
+                    await PipelineService._close_open_history_records(
+                        data_ids=claimed_ids,
+                        now=now,
+                        error_reason="Pipeline批跑任务被重新领取，关闭旧领取记录",
+                        tenant_id=task.tenant_id,
+                    )
+                    await PipelineService._create_claim_history_records(
+                        claimed_docs=claimed_batch,
+                        task=task,
+                        gt=gt,
+                        pipeline_batch_id=pipeline_batch_id,
+                        now=now,
+                    )
                     claimed_docs.extend(claimed_batch)
                     selected_task = task
                     selected_gt = gt
+                    selected_pipeline_batch_id = pipeline_batch_id
                     await TaskStatsService.refresh_pipeline_stats_for_task(
                         task.id, task.tenant_id
                     )
@@ -457,6 +725,7 @@ class PipelineService:
             "out_task_id": getattr(selected_task, "out_task_id", None),
             "gt_id": selected_gt.id if selected_gt else None,
             "gt_label_segments": selected_gt.label_segments if selected_gt else [],
+            "pipeline_batch_id": selected_pipeline_batch_id,
             "lease_expire_at": lease_expire_at if items else None,
         }
 
@@ -491,7 +760,6 @@ class PipelineService:
             task = await Task.find_one(Task.id == existing.task_id)
         now = datetime.now(timezone.utc)
         base_update = {
-            "pipeline_job_id": data.job_id,
             "pipeline_confidence_score": data.confidence_score,
             "pipeline_dispatch_machine_id": None,
             "pipeline_dispatch_claimed_at": None,
@@ -528,6 +796,30 @@ class PipelineService:
 
         old_existing = existing.model_copy(deep=True)
         await existing.set(update_data)
+        history_record = await PipelineService._get_active_history_record(
+            existing.id,
+            existing.tenant_id,
+        )
+        if history_record:
+            history_update = {
+                "pipeline_confidence_score": data.confidence_score,
+                "pipeline_stage": update_data["pipeline_stage"],
+                "pipeline_verdict": update_data["pipeline_verdict"],
+                "pipeline_gt_id": update_data["pipeline_gt_id"],
+                "pipeline_label_segments": update_data["pipeline_label_segments"],
+                "pipeline_error_reason": update_data["pipeline_error_reason"],
+                "pipeline_reject_reason": update_data["pipeline_reject_reason"],
+                "pipeline_dispatch_status": "DONE",
+                "pipeline_updated_at": now,
+                "updated_at": now,
+            }
+            await history_record.set(history_update)
+        else:
+            logger.warning(
+                "pipeline_result_callback 未找到对应历史记录: data_id={} machine_id={}",
+                existing.id,
+                machine_id,
+            )
         refreshed = await Data.get(existing.id)
         await DataService._sync_stats_for_data_change(old_existing, refreshed)
         await PipelineService._refresh_task_gt_status(task, now)
@@ -570,6 +862,29 @@ class PipelineService:
 
         old_existing = existing.model_copy(deep=True)
         await existing.set(update_data)
+        history_record = await PipelineService._get_latest_history_record(
+            existing.id,
+            existing.tenant_id,
+        )
+        if history_record:
+            await history_record.set(
+                {
+                    "pipeline_verdict": data.verdict,
+                    "pipeline_checked_by": reviewer_email,
+                    "pipeline_checked_at": now,
+                    "pipeline_reject_reason": (
+                        data.reject_reason if data.verdict == "reject" else None
+                    ),
+                    "pipeline_updated_at": now,
+                    "updated_at": now,
+                }
+            )
+        else:
+            logger.warning(
+                "pipeline_review 未找到对应历史记录: data_id={} reviewer_email={}",
+                existing.id,
+                reviewer_email or "-",
+            )
         refreshed = await Data.get(existing.id)
         await DataService._sync_stats_for_data_change(old_existing, refreshed)
         await PipelineService._refresh_task_gt_status(task, now)

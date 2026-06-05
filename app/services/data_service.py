@@ -139,7 +139,7 @@ class DataService:
         "pipeline_verdict": 1,
         "pipeline_gt_id": 1,
         "pipeline_label_segments": 1,
-        "pipeline_job_id": 1,
+        "pipeline_batch_id": 1,
         "pipeline_confidence_score": 1,
         "pipeline_error_reason": 1,
         "pipeline_dispatch_status": 1,

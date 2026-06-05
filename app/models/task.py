@@ -121,6 +121,11 @@ class Task(Document):
         ge=0,
         description="Pipeline批跑调度优先级；设置GT时写入，数值越大越优先领取",
     )
+    pipeline_last_batch_id: int = Field(
+        default=-1,
+        ge=-1,
+        description="任务维度最近一次分配的Pipeline批次号；未分配过时为-1",
+    )
 
     @field_validator("task_type", mode="before")
     @classmethod

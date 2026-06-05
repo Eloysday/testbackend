@@ -483,8 +483,8 @@ class DataRead(BaseModel):
     pipeline_label_segments: list[PipelineLabelSegment] = Field(
         default_factory=list, description="当前最新Pipeline切分结果"
     )
-    pipeline_job_id: Optional[PydanticObjectId] = Field(
-        None, description="Pipeline批跑Job ID"
+    pipeline_batch_id: Optional[int] = Field(
+        None, ge=0, description="当前Pipeline结果所属任务级批次号"
     )
     pipeline_confidence_score: Optional[float] = Field(
         None, ge=0, le=1, description="算法切分置信度，范围0-1"

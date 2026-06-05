@@ -240,11 +240,18 @@ class Data(Document):
     )
     pipeline_label_segments: list[PipelineLabelSegment] = Field(
         default_factory=list,
-        description="当前最新Pipeline切分/label结果；重跑成功时覆盖，不保存历史批跑版本",
+        description=(
+            "当前最新Pipeline切分/label结果；重跑成功时覆盖。"
+            "完整批跑历史单独保存在pipeline_run_history表。"
+        ),
     )
-    pipeline_job_id: Optional[PydanticObjectId] = Field(
+    pipeline_batch_id: Optional[int] = Field(
         None,
-        description="未来接入算法批跑后的Job ID；本期不接算法时为空",
+        ge=0,
+        description=(
+            "当前Data上的Pipeline结果所属任务级批次号；"
+            "任务首次被领取批跑时为0，后续同任务按领取顺序递增。"
+        ),
     )
     pipeline_confidence_score: Optional[float] = Field(
         None,

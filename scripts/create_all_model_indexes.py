@@ -49,8 +49,21 @@ INDEX_SPECS = {
             "partialFilterExpression": {"out_task_id": {"$type": "string"}},
         },
         {
+            "key": {"tenant_id": 1, "status": 1, "assigned_supervisor_emails": 1},
+            "name": "idx_task_tenant_status_assigned_supervisor",
+        },
+        {
             "key": {"tenant_id": 1, "status": 1, "created_at": -1},
             "name": "idx_task_tenant_status_created",
+        },
+        {
+            "key": {"tenant_id": 1, "project_id": 1},
+            "name": "idx_task_tenant_project",
+        },
+        {
+            "key": {"tenant_id": 1, "out_task_id": 1},
+            "name": "idx_task_tenant_out_task_id",
+            "partialFilterExpression": {"out_task_id": {"$type": "string"}},
         },
         {
             "key": {"tenant_id": 1, "status": 1, "project_id": 1, "created_at": -1},
@@ -196,12 +209,28 @@ INDEX_SPECS = {
             "name": "idx_tenant_created_at",
         },
         {
+            "key": {"tenant_id": 1, "user": 1},
+            "name": "idx_data_tenant_user",
+        },
+        {
+            "key": {"tenant_id": 1, "project_id": 1},
+            "name": "idx_data_tenant_project",
+        },
+        {
             "key": {"tenant_id": 1, "collect_at": -1},
             "name": "tenant_id_1_collect_at_-1",
         },
         {
+            "key": {"tenant_id": 1, "out_task_id": 1},
+            "name": "idx_data_tenant_out_task_id",
+        },
+        {
             "key": {"out_task_id": 1, "tenant_id": 1},
             "name": "out_task_id_1_tenant_id_1",
+        },
+        {
+            "key": {"tenant_id": 1, "task_id": 1},
+            "name": "idx_data_tenant_task",
         },
         {"key": {"task_id": 1, "tenant_id": 1}, "name": "task_id_1_tenant_id_1"},
         {
@@ -247,26 +276,6 @@ INDEX_SPECS = {
                 "_id": -1,
             },
             "name": "idx_public_query_lumos_usage_baseline_collect_id",
-        },
-        {
-            "key": {
-                "is_lumos": 1,
-                "task_usage_type": 1,
-                "evaluate_status": 1,
-                "collect_at": -1,
-                "_id": -1,
-            },
-            "name": "idx_public_query_lumos_usage_eval_collect_id",
-        },
-        {
-            "key": {
-                "out_task_id": 1,
-                "is_lumos": 1,
-                "task_usage_type": 1,
-                "collect_at": -1,
-                "_id": -1,
-            },
-            "name": "idx_public_query_out_task_lumos_usage_collect_id",
         },
         {
             "key": {
@@ -326,6 +335,49 @@ INDEX_SPECS = {
         {
             "key": {"tenant_id": 1, "task_id": 1, "pipeline_gt_id": 1},
             "name": "idx_data_pipeline_task_gt",
+        },
+    ],
+    "pipeline_run_history": [
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {"key": {"task_id": 1}, "name": "task_id_1"},
+        {"key": {"data_id": 1}, "name": "data_id_1"},
+        {"key": {"pipeline_batch_id": 1}, "name": "pipeline_batch_id_1"},
+        {"key": {"gt_id": 1}, "name": "gt_id_1"},
+        {
+            "key": {"tenant_id": 1, "data_id": 1, "created_at": -1},
+            "name": "idx_pipeline_history_tenant_data_created",
+        },
+        {
+            "key": {"tenant_id": 1, "task_id": 1, "created_at": -1},
+            "name": "idx_pipeline_history_tenant_task_created",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "task_id": 1,
+                "pipeline_batch_id": -1,
+                "created_at": -1,
+            },
+            "name": "idx_pipeline_history_tenant_task_pipeline_batch_created",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "data_id": 1,
+                "pipeline_dispatch_status": 1,
+                "created_at": -1,
+            },
+            "name": "idx_pipeline_history_tenant_data_status_created",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "task_id": 1,
+                "data_id": 1,
+                "pipeline_batch_id": 1,
+            },
+            "name": "uniq_pipeline_history_tenant_task_data_pipeline_batch",
+            "unique": True,
         },
     ],
     "public_query_export_record": [
