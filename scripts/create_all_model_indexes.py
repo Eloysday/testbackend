@@ -79,6 +79,43 @@ INDEX_SPECS = {
             },
             "name": "idx_task_tenant_status_supervisor_dispatch_created",
         },
+        {
+            "key": {"tenant_id": 1, "gt_id": 1},
+            "name": "idx_task_tenant_gt_id",
+        },
+        {
+            "key": {"tenant_id": 1, "gt_status": 1},
+            "name": "idx_task_tenant_gt_status",
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "status": 1,
+                "gt_status": 1,
+                "gt_id": 1,
+                "pipeline_priority": -1,
+                "created_at": -1,
+            },
+            "name": "idx_task_tenant_gt_pipeline_priority",
+        },
+    ],
+    "task_gt": [
+        {"key": {"task_id": 1}, "name": "task_id_1"},
+        {"key": {"data_id": 1}, "name": "data_id_1"},
+        {"key": {"tenant_id": 1}, "name": "tenant_id_1"},
+        {
+            "key": {"tenant_id": 1, "task_id": 1, "created_at": -1},
+            "name": "idx_gt_tenant_task_created",
+        },
+        {
+            "key": {"tenant_id": 1, "out_task_id": 1, "created_at": -1},
+            "name": "idx_gt_tenant_out_task_created",
+            "partialFilterExpression": {"out_task_id": {"$type": "string"}},
+        },
+        {
+            "key": {"tenant_id": 1, "data_id": 1, "created_at": -1},
+            "name": "idx_gt_tenant_data_created",
+        },
     ],
     "sub_task": [
         {"key": {"task_id": 1}, "name": "task_id_1"},
@@ -275,6 +312,20 @@ INDEX_SPECS = {
             "key": {"tenant_id": 1, "collect_at": -1, "_id": -1},
             "name": "idx_normal_tenant_collect_id",
             "partialFilterExpression": {"status": "NORMAL"},
+        },
+        {
+            "key": {
+                "tenant_id": 1,
+                "task_id": 1,
+                "evaluate_status": 1,
+                "pipeline_stage": 1,
+                "pipeline_dispatch_status": 1,
+            },
+            "name": "idx_data_pipeline_task_claim",
+        },
+        {
+            "key": {"tenant_id": 1, "task_id": 1, "pipeline_gt_id": 1},
+            "name": "idx_data_pipeline_task_gt",
         },
     ],
     "public_query_export_record": [

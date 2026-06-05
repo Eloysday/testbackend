@@ -255,6 +255,13 @@ async def list_tasks(
             "含义分别为 未下发/未排期/排期中/待执行/进行中/已完成/未完成/已关闭"
         ),
     ),
+    gt_status: Optional[str] = Query(
+        None, description="GT状态: no_gt/has_gt/gt_updated"
+    ),
+    pipeline_status: Optional[str] = Query(
+        None,
+        description="批跑状态: not_started/queued/running/failed/completed",
+    ),
     data_count_min: Optional[int] = Query(None, description="目标量最小值"),
     data_count_max: Optional[int] = Query(None, description="目标量最大值"),
     current_data_count_min: Optional[int] = Query(None, description="已采集最小值"),
@@ -327,6 +334,8 @@ async def list_tasks(
             device_types=device_types,
             arm_count=arm_count,
             task_statuses=display_statuses,
+            gt_status=gt_status,
+            pipeline_status=pipeline_status,
             priorities=priorities,
             data_count_min=data_count_min,
             data_count_max=data_count_max,

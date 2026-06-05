@@ -53,6 +53,28 @@ class DataCollectionStatsBase(BaseModel):
         default=0, description="URDF XArm6通过的数据条数"
     )
     current_upload_tos_count: int = Field(default=0, description="已上传TOS的数据条数")
+    pipeline_total_count: int = Field(
+        default=0, description="可参与Pipeline统计的数据条数，口径为最终评估PASS"
+    )
+    pipeline_unlabeled_count: int = Field(
+        default=0, description="Pipeline未批跑/待批跑的数据条数"
+    )
+    pipeline_claimed_count: int = Field(default=0, description="Pipeline已领取数据条数")
+    pipeline_auto_count: int = Field(default=0, description="Pipeline自动切分成功条数")
+    pipeline_failed_count: int = Field(default=0, description="Pipeline切分失败条数")
+    pipeline_dead_letter_count: int = Field(
+        default=0, description="Pipeline失败超限/死信条数"
+    )
+    pipeline_unverified_count: int = Field(
+        default=0, description="Pipeline结果待人工核验条数"
+    )
+    pipeline_pass_count: int = Field(default=0, description="Pipeline人工核验通过条数")
+    pipeline_reject_count: int = Field(
+        default=0, description="Pipeline人工核验驳回条数"
+    )
+    pipeline_stale_count: int = Field(
+        default=0, description="Pipeline结果基于旧GT、需要重跑的数据条数"
+    )
 
     last_recomputed_at: Optional[datetime] = Field(None, description="最近纠偏时间")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

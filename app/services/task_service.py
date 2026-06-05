@@ -53,6 +53,7 @@ TEAM_LEADER_ROLE = "team_leader"
 class TaskService:
     TASK_VIDEO_DIRECT_UPLOAD_MAX_SIZE = 1024 * 1024 * 1024
     TASK_VIDEO_DIRECT_UPLOAD_CONTENT_TYPE = "video/mp4"
+    TASK_GT_STATUS_VALUES = {"no_gt", "has_gt", "gt_updated"}
     TASK_FILTER_STATUS_NOT_DISPATCHED = "not_dispatched"
     TASK_FILTER_STATUS_UNSCHEDULED = "unscheduled"
     TASK_FILTER_STATUS_SCHEDULING = "scheduling"
@@ -83,6 +84,18 @@ class TaskService:
         TASK_FILTER_STATUS_COMPLETE,
         TASK_FILTER_STATUS_UNCOMPLETE,
         TASK_FILTER_STATUS_CLOSED,
+    }
+    TASK_PIPELINE_STATUS_NOT_STARTED = "not_started"
+    TASK_PIPELINE_STATUS_QUEUED = "queued"
+    TASK_PIPELINE_STATUS_RUNNING = "running"
+    TASK_PIPELINE_STATUS_FAILED = "failed"
+    TASK_PIPELINE_STATUS_COMPLETED = "completed"
+    TASK_PIPELINE_STATUS_VALUES = {
+        TASK_PIPELINE_STATUS_NOT_STARTED,
+        TASK_PIPELINE_STATUS_QUEUED,
+        TASK_PIPELINE_STATUS_RUNNING,
+        TASK_PIPELINE_STATUS_FAILED,
+        TASK_PIPELINE_STATUS_COMPLETED,
     }
 
     @staticmethod
@@ -526,6 +539,73 @@ class TaskService:
         return normalized or None
 
     @staticmethod
+    def _normalize_gt_status(value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        if not normalized:
+            return None
+        if normalized not in TaskService.TASK_GT_STATUS_VALUES:
+            allowed = ", ".join(sorted(TaskService.TASK_GT_STATUS_VALUES))
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"gt_status 非法: {normalized}; 可选值: {allowed}",
+            )
+        return normalized
+
+    @staticmethod
+    def _normalize_pipeline_status(value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        if not normalized:
+            return None
+        if normalized not in TaskService.TASK_PIPELINE_STATUS_VALUES:
+            allowed = ", ".join(sorted(TaskService.TASK_PIPELINE_STATUS_VALUES))
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"pipeline_status 非法: {normalized}; 可选值: {allowed}",
+            )
+        return normalized
+
+    @staticmethod
+    def _resolve_pipeline_status(doc: dict[str, Any]) -> Optional[str]:
+        gt_status = doc.get("gt_status")
+        gt_id = doc.get("gt_id")
+        if gt_status == "no_gt" or gt_id is None:
+            return None
+
+        claimed_count = int(doc.get("pipeline_claimed_count") or 0)
+        failed_count = int(doc.get("pipeline_failed_count") or 0)
+        dead_letter_count = int(doc.get("pipeline_dead_letter_count") or 0)
+        unlabeled_count = int(doc.get("pipeline_unlabeled_count") or 0)
+        auto_count = int(doc.get("pipeline_auto_count") or 0)
+        unverified_count = int(doc.get("pipeline_unverified_count") or 0)
+        pass_count = int(doc.get("pipeline_pass_count") or 0)
+        reject_count = int(doc.get("pipeline_reject_count") or 0)
+        stale_count = int(doc.get("pipeline_stale_count") or 0)
+        total_count = int(doc.get("pipeline_total_count") or 0)
+
+        if claimed_count > 0:
+            return TaskService.TASK_PIPELINE_STATUS_RUNNING
+        if failed_count > 0 or dead_letter_count > 0:
+            return TaskService.TASK_PIPELINE_STATUS_FAILED
+        if stale_count > 0:
+            return TaskService.TASK_PIPELINE_STATUS_QUEUED
+        if unlabeled_count > 0:
+            if (
+                auto_count > 0
+                or unverified_count > 0
+                or pass_count > 0
+                or reject_count > 0
+            ):
+                return TaskService.TASK_PIPELINE_STATUS_QUEUED
+            return TaskService.TASK_PIPELINE_STATUS_NOT_STARTED
+        if total_count > 0:
+            return TaskService.TASK_PIPELINE_STATUS_COMPLETED
+        return None
+
+    @staticmethod
     def _calc_rate_percent(pass_count: int, total_count: int) -> float:
         if not total_count:
             return 0.0
@@ -599,6 +679,164 @@ class TaskService:
             return True
         display_status = doc.get("display_status")
         return bool(display_status and display_status in statuses)
+
+    @staticmethod
+    def _matches_task_pipeline_status(
+        doc: dict[str, Any], pipeline_status: Optional[str]
+    ) -> bool:
+        if not pipeline_status:
+            return True
+        return TaskService._resolve_pipeline_status(doc) == pipeline_status
+
+    @staticmethod
+    def _build_task_pipeline_status_filter_stages(
+        pipeline_status: Optional[str],
+    ) -> list[dict[str, Any]]:
+        if not pipeline_status:
+            return []
+
+        has_gt_expr: dict[str, Any] = {
+            "$and": [
+                {"$ne": ["$gt_id", None]},
+                {"$ne": [{"$ifNull": ["$gt_status", "no_gt"]}, "no_gt"]},
+            ]
+        }
+        any_result_expr: dict[str, Any] = {
+            "$or": [
+                {"$gt": ["$_pipeline_auto_count", 0]},
+                {"$gt": ["$_pipeline_unverified_count", 0]},
+                {"$gt": ["$_pipeline_pass_count", 0]},
+                {"$gt": ["$_pipeline_reject_count", 0]},
+            ]
+        }
+
+        status_expr_map: dict[str, dict[str, Any]] = {
+            TaskService.TASK_PIPELINE_STATUS_RUNNING: {
+                "$gt": ["$_pipeline_claimed_count", 0]
+            },
+            TaskService.TASK_PIPELINE_STATUS_FAILED: {
+                "$or": [
+                    {"$gt": ["$_pipeline_failed_count", 0]},
+                    {"$gt": ["$_pipeline_dead_letter_count", 0]},
+                ]
+            },
+            TaskService.TASK_PIPELINE_STATUS_QUEUED: {
+                "$or": [
+                    {"$gt": ["$_pipeline_stale_count", 0]},
+                    {
+                        "$and": [
+                            {"$gt": ["$_pipeline_unlabeled_count", 0]},
+                            {"$lte": ["$_pipeline_claimed_count", 0]},
+                            {"$lte": ["$_pipeline_failed_count", 0]},
+                            {"$lte": ["$_pipeline_dead_letter_count", 0]},
+                            any_result_expr,
+                        ]
+                    },
+                ]
+            },
+            TaskService.TASK_PIPELINE_STATUS_NOT_STARTED: {
+                "$and": [
+                    {"$lte": ["$_pipeline_stale_count", 0]},
+                    {"$gt": ["$_pipeline_unlabeled_count", 0]},
+                    {"$lte": ["$_pipeline_claimed_count", 0]},
+                    {"$lte": ["$_pipeline_failed_count", 0]},
+                    {"$lte": ["$_pipeline_dead_letter_count", 0]},
+                    {"$lte": ["$_pipeline_auto_count", 0]},
+                    {"$lte": ["$_pipeline_unverified_count", 0]},
+                    {"$lte": ["$_pipeline_pass_count", 0]},
+                    {"$lte": ["$_pipeline_reject_count", 0]},
+                ]
+            },
+            TaskService.TASK_PIPELINE_STATUS_COMPLETED: {
+                "$and": [
+                    {"$gt": ["$_pipeline_total_count", 0]},
+                    {"$lte": ["$_pipeline_stale_count", 0]},
+                    {"$lte": ["$_pipeline_unlabeled_count", 0]},
+                    {"$lte": ["$_pipeline_claimed_count", 0]},
+                    {"$lte": ["$_pipeline_failed_count", 0]},
+                    {"$lte": ["$_pipeline_dead_letter_count", 0]},
+                ]
+            },
+        }
+        status_expr = status_expr_map.get(pipeline_status)
+        if status_expr is None:
+            return []
+
+        return [
+            {
+                "$lookup": {
+                    "from": "task_stats",
+                    "localField": "_id",
+                    "foreignField": "task_id",
+                    "as": "_task_stats_doc",
+                }
+            },
+            {
+                "$unwind": {
+                    "path": "$_task_stats_doc",
+                    "preserveNullAndEmptyArrays": True,
+                }
+            },
+            {
+                "$addFields": {
+                    "_pipeline_total_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_total_count", 0]
+                    },
+                    "_pipeline_unlabeled_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_unlabeled_count", 0]
+                    },
+                    "_pipeline_claimed_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_claimed_count", 0]
+                    },
+                    "_pipeline_auto_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_auto_count", 0]
+                    },
+                    "_pipeline_failed_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_failed_count", 0]
+                    },
+                    "_pipeline_dead_letter_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_dead_letter_count", 0]
+                    },
+                    "_pipeline_unverified_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_unverified_count", 0]
+                    },
+                    "_pipeline_pass_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_pass_count", 0]
+                    },
+                    "_pipeline_reject_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_reject_count", 0]
+                    },
+                    "_pipeline_stale_count": {
+                        "$ifNull": ["$_task_stats_doc.pipeline_stale_count", 0]
+                    },
+                }
+            },
+            {
+                "$match": {
+                    "$expr": {
+                        "$and": [
+                            has_gt_expr,
+                            status_expr,
+                        ]
+                    }
+                }
+            },
+            {
+                "$unset": [
+                    "_task_stats_doc",
+                    "_pipeline_total_count",
+                    "_pipeline_unlabeled_count",
+                    "_pipeline_claimed_count",
+                    "_pipeline_auto_count",
+                    "_pipeline_failed_count",
+                    "_pipeline_dead_letter_count",
+                    "_pipeline_unverified_count",
+                    "_pipeline_pass_count",
+                    "_pipeline_reject_count",
+                    "_pipeline_stale_count",
+                ]
+            },
+        ]
 
     @staticmethod
     def _build_video_url(
@@ -1323,6 +1561,8 @@ class TaskService:
         device_types: Optional[List[str]] = None,
         arm_count: Optional[int] = None,
         task_statuses: Optional[List[str]] = None,
+        gt_status: Optional[str] = None,
+        pipeline_status: Optional[str] = None,
         data_count_min: Optional[int] = None,
         data_count_max: Optional[int] = None,
         current_data_count_min: Optional[int] = None,
@@ -1347,6 +1587,10 @@ class TaskService:
         scope_filter: Optional[dict[str, Any]] = None,
     ) -> PaginationModel[TaskRead]:
         match_conditions = {"tenant_id": tenant_id}
+        normalized_gt_status = TaskService._normalize_gt_status(gt_status)
+        normalized_pipeline_status = TaskService._normalize_pipeline_status(
+            pipeline_status
+        )
 
         if kw.strip():
             keyword = build_keyword_regex(kw)
@@ -1376,6 +1620,8 @@ class TaskService:
             match_conditions["priority"] = {"$in": priorities}
         if arm_count is not None:
             match_conditions["arm_count"] = arm_count
+        if normalized_gt_status is not None:
+            match_conditions["gt_status"] = normalized_gt_status
         if assigned_supervisor_email is not None:
             match_conditions["assigned_supervisor_emails"] = assigned_supervisor_email
         elif assigned_supervisor_emails:
@@ -1414,6 +1660,11 @@ class TaskService:
         match_conditions = DataScopeService.and_filters(match_conditions, scope_filter)
         normalized_task_statuses = TaskService._normalize_task_filter_statuses(
             task_statuses
+        )
+        pipeline_status_filter_stages = (
+            TaskService._build_task_pipeline_status_filter_stages(
+                normalized_pipeline_status
+            )
         )
         requires_enriched_filter = any(
             value is not None
@@ -1533,9 +1784,32 @@ class TaskService:
         ]
         if requires_enriched_filter:
             docs = await Task.aggregate(
-                base_sort_pipeline + detail_lookup_pipeline
+                base_sort_pipeline
+                + pipeline_status_filter_stages
+                + detail_lookup_pipeline
             ).to_list()
             total = None
+        elif pipeline_status_filter_stages:
+            aggregation_result = await Task.aggregate(
+                base_sort_pipeline
+                + pipeline_status_filter_stages
+                + [
+                    {
+                        "$facet": {
+                            "paginated_results": [
+                                {"$skip": size * (current - 1)},
+                                {"$limit": size},
+                                *detail_lookup_pipeline,
+                            ],
+                            "total_count": [{"$count": "count"}],
+                        }
+                    }
+                ]
+            ).to_list(length=1)
+            result = aggregation_result[0] if aggregation_result else {}
+            docs = result.get("paginated_results", [])
+            total_count_list = result.get("total_count", [])
+            total = total_count_list[0]["count"] if total_count_list else 0
         else:
             total = await Task.find(match_conditions).count()
             docs = await Task.aggregate(
@@ -1557,6 +1831,7 @@ class TaskService:
         stats_map = await DataStatsService.aggregate_task_stats(
             tenant_id,
             [doc["id"] for doc in docs],
+            allow_live_fallback=False,
         )
         enriched_docs = []
         today = today_local_date()
@@ -1648,6 +1923,10 @@ class TaskService:
                 continue
             if not TaskService._matches_task_filter_statuses(
                 doc, normalized_task_statuses
+            ):
+                continue
+            if not TaskService._matches_task_pipeline_status(
+                doc, normalized_pipeline_status
             ):
                 continue
             enriched_docs.append(doc)

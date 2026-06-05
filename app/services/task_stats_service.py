@@ -27,6 +27,29 @@ STAT_FIELDS = [
     "current_urdf_x5a_parallel_pass_data_count",
     "current_urdf_xarm6_pass_data_count",
     "current_upload_tos_count",
+    "pipeline_total_count",
+    "pipeline_unlabeled_count",
+    "pipeline_claimed_count",
+    "pipeline_auto_count",
+    "pipeline_failed_count",
+    "pipeline_dead_letter_count",
+    "pipeline_unverified_count",
+    "pipeline_pass_count",
+    "pipeline_reject_count",
+    "pipeline_stale_count",
+]
+
+PIPELINE_STAT_FIELDS = [
+    "pipeline_total_count",
+    "pipeline_unlabeled_count",
+    "pipeline_claimed_count",
+    "pipeline_auto_count",
+    "pipeline_failed_count",
+    "pipeline_dead_letter_count",
+    "pipeline_unverified_count",
+    "pipeline_pass_count",
+    "pipeline_reject_count",
+    "pipeline_stale_count",
 ]
 
 EMPTY_STATS = {field: 0 for field in STAT_FIELDS}
@@ -95,6 +118,29 @@ class TaskStatsService:
             stats["current_urdf_xarm6_pass_data_count"] = 1
         if TaskStatsService._doc_value(doc, "upload_tos") is True:
             stats["current_upload_tos_count"] = 1
+        if evaluate_status == "PASS":
+            pipeline_stage = TaskStatsService._doc_value(doc, "pipeline_stage")
+            pipeline_verdict = TaskStatsService._doc_value(doc, "pipeline_verdict")
+            pipeline_dispatch_status = TaskStatsService._doc_value(
+                doc, "pipeline_dispatch_status"
+            )
+            stats["pipeline_total_count"] = 1
+            if pipeline_stage == "unlabeled":
+                stats["pipeline_unlabeled_count"] = 1
+            if pipeline_dispatch_status == "CLAIMED":
+                stats["pipeline_claimed_count"] = 1
+            if pipeline_stage == "auto":
+                stats["pipeline_auto_count"] = 1
+            if pipeline_stage == "failed":
+                stats["pipeline_failed_count"] = 1
+            if pipeline_stage == "dead_letter":
+                stats["pipeline_dead_letter_count"] = 1
+            if pipeline_verdict == "unverified":
+                stats["pipeline_unverified_count"] = 1
+            if pipeline_verdict == "pass":
+                stats["pipeline_pass_count"] = 1
+            if pipeline_verdict == "reject":
+                stats["pipeline_reject_count"] = 1
         return stats
 
     @staticmethod
@@ -106,6 +152,25 @@ class TaskStatsService:
     @staticmethod
     def _has_delta(delta: dict[str, int]) -> bool:
         return any(value != 0 for value in delta.values())
+
+    @staticmethod
+    def _pipeline_relevant_changed(
+        old_doc: Optional[Any], new_doc: Optional[Any]
+    ) -> bool:
+        fields = [
+            "status",
+            "evaluate_status",
+            "pipeline_stage",
+            "pipeline_dispatch_status",
+            "pipeline_gt_id",
+            "pipeline_verdict",
+            "pipeline_reject_reason",
+        ]
+        return any(
+            TaskStatsService._doc_value(old_doc, field)
+            != TaskStatsService._doc_value(new_doc, field)
+            for field in fields
+        )
 
     @staticmethod
     async def _resolve_out_task_id(
@@ -212,10 +277,23 @@ class TaskStatsService:
                 new_doc, TaskStatsService._delta(None, new_doc), now
             )
 
+        if TaskStatsService._pipeline_relevant_changed(old_doc, new_doc):
+            affected_task_ids = {
+                task_id for task_id in [old_task_id, new_task_id] if task_id is not None
+            }
+            tenant_id = TaskStatsService._doc_value(
+                new_doc, "tenant_id"
+            ) or TaskStatsService._doc_value(old_doc, "tenant_id")
+            for task_id in affected_task_ids:
+                await TaskStatsService.refresh_pipeline_stats_for_task(
+                    task_id, tenant_id
+                )
+
     @staticmethod
     async def aggregate_task_stats(
         tenant_id: PydanticObjectId,
         task_ids: Iterable[PydanticObjectId],
+        allow_live_fallback: bool = True,
     ) -> dict[PydanticObjectId, dict[str, Any]]:
         ids = list(
             dict.fromkeys(task_id for task_id in task_ids if task_id is not None)
@@ -232,7 +310,7 @@ class TaskStatsService:
             for doc in docs
         }
         missing_ids = [task_id for task_id in ids if task_id not in stats_map]
-        if missing_ids:
+        if allow_live_fallback and missing_ids:
             stats_map.update(
                 await TaskStatsService._aggregate_live_task_stats(
                     tenant_id, missing_ids
@@ -294,6 +372,51 @@ class TaskStatsService:
         }
 
     @staticmethod
+    async def refresh_pipeline_stats_for_task(
+        task_id: Optional[PydanticObjectId],
+        tenant_id: Optional[PydanticObjectId] = None,
+    ) -> None:
+        """按任务重新聚合Pipeline统计并写回TaskStats，用于局部纠偏。"""
+        if task_id is None:
+            return
+        task = await Task.get(task_id)
+        if task is None:
+            return
+        resolved_tenant_id = tenant_id or task.tenant_id
+        rows = await Data.aggregate(
+            TaskStatsService._data_stats_pipeline(
+                "$task_id",
+                {
+                    "tenant_id": resolved_tenant_id,
+                    "status": {"$ne": "DELETE"},
+                    "task_id": task_id,
+                },
+            )
+        ).to_list()
+        pipeline_payload = {field: 0 for field in PIPELINE_STAT_FIELDS}
+        if rows:
+            row = TaskStatsService.with_defaults(rows[0])
+            pipeline_payload.update(
+                {field: row.get(field, 0) for field in PIPELINE_STAT_FIELDS}
+            )
+
+        now = datetime.now(timezone.utc)
+        await TaskStats.get_motor_collection().update_one(
+            {"task_id": task_id},
+            {
+                "$set": {
+                    "tenant_id": resolved_tenant_id,
+                    "task_id": task_id,
+                    "out_task_id": task.out_task_id,
+                    **pipeline_payload,
+                    "updated_at": now,
+                },
+                "$setOnInsert": {"created_at": now},
+            },
+            upsert=True,
+        )
+
+    @staticmethod
     async def _aggregate_live_subtask_stats(
         tenant_id: PydanticObjectId,
         sub_task_ids: list[PydanticObjectId],
@@ -346,6 +469,15 @@ class TaskStatsService:
     ) -> list[dict[str, Any]]:
         return [
             {"$match": match},
+            {
+                "$lookup": {
+                    "from": "task",
+                    "localField": "task_id",
+                    "foreignField": "_id",
+                    "as": "_stats_task",
+                }
+            },
+            {"$unwind": {"path": "$_stats_task", "preserveNullAndEmptyArrays": True}},
             {
                 "$project": {
                     "tenant_id": 1,
@@ -416,6 +548,125 @@ class TaskStatsService:
                     },
                     "current_upload_tos_count": {
                         "$cond": [{"$eq": ["$upload_tos", True]}, 1, 0]
+                    },
+                    "pipeline_total_count": {
+                        "$cond": [{"$eq": ["$evaluate_status", "PASS"]}, 1, 0]
+                    },
+                    "pipeline_unlabeled_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$eq": ["$pipeline_stage", "unlabeled"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_claimed_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {
+                                        "$eq": [
+                                            "$pipeline_dispatch_status",
+                                            "CLAIMED",
+                                        ]
+                                    },
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_auto_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$eq": ["$pipeline_stage", "auto"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_failed_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$eq": ["$pipeline_stage", "failed"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_dead_letter_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$eq": ["$pipeline_stage", "dead_letter"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_unverified_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$eq": ["$pipeline_verdict", "unverified"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_pass_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$eq": ["$pipeline_verdict", "pass"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_reject_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$eq": ["$pipeline_verdict", "reject"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    },
+                    "pipeline_stale_count": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$evaluate_status", "PASS"]},
+                                    {"$ne": ["$pipeline_stage", "dead_letter"]},
+                                    {"$ne": ["$pipeline_gt_id", None]},
+                                    {"$ne": ["$_stats_task.gt_id", None]},
+                                    {"$ne": ["$pipeline_gt_id", "$_stats_task.gt_id"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
                     },
                 }
             },

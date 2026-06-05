@@ -2,7 +2,7 @@ from datetime import datetime, date
 from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from beanie import PydanticObjectId
-from app.models.task import DeviceType, normalize_task_usage_type
+from app.models.task import DeviceType, GTStatus, normalize_task_usage_type
 from app.schemas.user_schema import UserRead
 from app.schemas.sub_task_schema import SubTaskRead
 
@@ -103,6 +103,17 @@ class TaskRead(BaseModel):
     data_count: int = Field(..., description="需要采集的数据条数", example="1000")
     sub_tasks: Optional[list[SubTaskRead]] = Field(None, description="分配信息")
     priority: int = Field(..., description="优先级", example=0)
+    gt_id: Optional[PydanticObjectId] = Field(None, description="当前生效GT记录ID")
+    gt_status: GTStatus = Field(
+        default="no_gt",
+        description="Task级GT状态：no_gt/has_gt/gt_updated",
+        example="no_gt",
+    )
+    pipeline_priority: int = Field(
+        default=0,
+        description="Pipeline批跑调度优先级；数值越大越优先领取",
+        example=0,
+    )
     scene_type: str = Field(..., description="场景类型", example="W")
     scene_name: Optional[str] = Field(
         None, description="场景类型", example="办公室场景"
@@ -161,6 +172,28 @@ class TaskRead(BaseModel):
     )
     current_upload_tos_count: int = Field(
         default=0, description="已上传TOS的数据条数", example="1000"
+    )
+    pipeline_total_count: int = Field(
+        default=0, description="可参与Pipeline统计的数据条数，口径为最终评估PASS"
+    )
+    pipeline_unlabeled_count: int = Field(
+        default=0, description="Pipeline未批跑/待批跑的数据条数"
+    )
+    pipeline_claimed_count: int = Field(default=0, description="Pipeline已领取数据条数")
+    pipeline_auto_count: int = Field(default=0, description="Pipeline自动切分成功条数")
+    pipeline_failed_count: int = Field(default=0, description="Pipeline切分失败条数")
+    pipeline_dead_letter_count: int = Field(
+        default=0, description="Pipeline失败超限/死信条数"
+    )
+    pipeline_unverified_count: int = Field(
+        default=0, description="Pipeline结果待人工核验条数"
+    )
+    pipeline_pass_count: int = Field(default=0, description="Pipeline人工核验通过条数")
+    pipeline_reject_count: int = Field(
+        default=0, description="Pipeline人工核验驳回条数"
+    )
+    pipeline_stale_count: int = Field(
+        default=0, description="Pipeline结果基于旧GT、需要重跑的数据条数"
     )
     video_id: Optional[str] = Field(
         None,
