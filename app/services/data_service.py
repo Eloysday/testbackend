@@ -810,18 +810,82 @@ class DataService:
         query.setdefault("$and", []).append({"$or": or_conditions})
 
     @staticmethod
+    def _normalize_public_query_time_range_values(
+        values: Optional[List[Optional[str]]],
+    ) -> tuple[Optional[str], Optional[str]]:
+        if values is None:
+            return None, None
+        if len(values) != 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="time_range_query 必须传 [start, end] 两个值",
+            )
+        normalized_values = [
+            None if value is None else str(value).strip() for value in values
+        ]
+        if not normalized_values[0] or not normalized_values[1]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="time_range_query 必须同时传起始和结束时间",
+            )
+        return normalized_values[0], normalized_values[1]
+
+    @staticmethod
     def _parse_public_query_time_range_value(
         value: Optional[str], index: int
     ) -> Optional[datetime]:
         if value is None or not str(value).strip():
             return None
-        parsed = parse_datetime_to_utc(str(value).strip())
-        if parsed is None:
+        text = str(value).strip()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            start, _ = date_to_utc_range(datetime.strptime(text, "%Y-%m-%d").date())
+            return start
+        if "T" not in text:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"time_range_query[{index}] 日期格式不合法",
             )
-        return parsed
+        normalized_text = f"{text[:-1]}+00:00" if text.endswith("Z") else text
+        try:
+            parsed = datetime.fromisoformat(normalized_text)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"time_range_query[{index}] 日期格式不合法",
+            ) from exc
+        if parsed.tzinfo is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"time_range_query[{index}] 日期格式不合法",
+            )
+        return parsed.astimezone(timezone.utc)
+
+    @staticmethod
+    def _resolve_public_query_time_range_bounds(
+        values: Optional[List[Optional[str]]],
+    ) -> tuple[Optional[datetime], Optional[datetime]]:
+        start_value, end_value = DataService._normalize_public_query_time_range_values(
+            values
+        )
+        start = DataService._parse_public_query_time_range_value(start_value, 0)
+        end = DataService._parse_public_query_time_range_value(end_value, 1)
+        if start and end and start > end:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="time_range_query 起始时间不能晚于结束时间",
+            )
+        return start, end
+
+    @staticmethod
+    def _build_public_query_time_filter(
+        start: Optional[datetime], end: Optional[datetime]
+    ) -> Dict[str, Any]:
+        time_filter: Dict[str, Any] = {}
+        if start:
+            time_filter["$gte"] = start
+        if end:
+            time_filter["$lt"] = end
+        return time_filter
 
     @staticmethod
     def _parse_list_data_time_bound(
@@ -888,20 +952,28 @@ class DataService:
                 else:
                     query["out_task_id"] = {"$in": matched_out_task_ids}
 
-        if params.time_range_query and len(params.time_range_query) == 2:
-            start = DataService._parse_public_query_time_range_value(
-                params.time_range_query[0], 0
+        start, end = DataService._resolve_public_query_time_range_bounds(
+            params.time_range_query
+        )
+        if start or end:
+            time_filter = DataService._build_public_query_time_filter(start, end)
+            DataService._append_and_or_condition(
+                query,
+                [
+                    {"collect_at": dict(time_filter)},
+                    {
+                        "$and": [
+                            {
+                                "$or": [
+                                    {"collect_at": {"$exists": False}},
+                                    {"collect_at": None},
+                                ]
+                            },
+                            {"created_at": dict(time_filter)},
+                        ]
+                    },
+                ],
             )
-            end = DataService._parse_public_query_time_range_value(
-                params.time_range_query[1], 1
-            )
-            if start or end:
-                time_filter: Dict[str, Any] = {}
-                if start:
-                    time_filter["$gte"] = start
-                if end:
-                    time_filter["$lte"] = end
-                query["collect_at"] = time_filter
 
         if params.arm_type_query:
             query["layout"] = {"$in": params.arm_type_query}

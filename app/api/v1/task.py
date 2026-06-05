@@ -5,6 +5,7 @@ from fastapi import (
     Path,
     Body,
     HTTPException,
+    Request,
     UploadFile,
     File,
 )
@@ -545,6 +546,7 @@ async def delete_task(
     response_model=ResponseModel[str],
 )
 async def close_task(
+    request: Request,
     task_id: PydanticObjectId = Path(
         ...,
         description="任务id",
@@ -554,8 +556,14 @@ async def close_task(
     user=Depends(require_permissions("task:status")),
 ):
     try:
-        r = await TaskService.close_task(task_id, data.close_reason)
-        if r:
+        closed_subtask_count = await TaskService.close_task(task_id, data.close_reason)
+        if closed_subtask_count is not None:
+            audit_request_body = getattr(request.state, "audit_request_body", None)
+            audit_payload = data.model_dump(exclude_none=True)
+            if isinstance(audit_request_body, dict):
+                audit_payload = {**audit_request_body, **audit_payload}
+            audit_payload["auto_closed_subtask_count"] = closed_subtask_count
+            request.state.audit_request_body = audit_payload
             return ResponseModel.ok()
         raise HTTPException(status_code=404, detail="task not found")
     except Exception:

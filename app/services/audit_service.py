@@ -16,6 +16,7 @@ from app.core.logging_config import logger
 from app.models.audit_log import AuditLog
 from app.models.delivery import Delivery
 from app.models.diagnostic import DiagnosticCategory, DiagnosticProblem
+from app.models.project import Project
 from app.models.role import Role
 from app.models.task import Task
 from app.models.team import Team
@@ -91,6 +92,13 @@ AUDIT_MODULES = {
 }
 
 AUDIT_MODULE_LABELS = {key: value["label"] for key, value in AUDIT_MODULES.items()}
+AUDIT_HIDDEN_MODULES = {"permission_config"}
+AUDIT_HIDDEN_ACTUAL_MODULES = {
+    actual_module
+    for module, config in AUDIT_MODULES.items()
+    if module in AUDIT_HIDDEN_MODULES
+    for actual_module in config["actual_modules"]
+}
 
 AUDIT_USER_PERMISSION_MODULES = {"user", "role", "permission", "team", "company"}
 AUDIT_PROJECT_TASK_MODULES = {"project", "task"}
@@ -117,6 +125,7 @@ AUDIT_DISPLAY_FORMATTER_KEYS = {
     "POST /api/v1/auth/bearer/login",
     "POST /api/v1/admin/user",
     "POST /api/v1/admin/user/reset_password",
+    "POST /api/v1/admin/user/:id/assign",
     "PUT /api/v1/admin/user/:id",
     "PATCH /api/v1/admin/user/:id",
     "POST /api/v1/team",
@@ -145,12 +154,24 @@ AUDIT_DISPLAY_FORMATTER_KEYS = {
     "POST /api/v1/delivery",
     "POST /api/v1/delivery/:id/retry-tos",
     "POST /api/v1/delivery/:id/execute",
+    "POST /api/v1/project",
+    "PUT /api/v1/project/:id",
+    "PATCH /api/v1/project/:id",
+    "DELETE /api/v1/project/:id",
+    "PUT /api/v1/project/close/:id",
+    "PUT /api/v1/project/reopen/:id",
     "POST /api/v1/task",
     "PUT /api/v1/task/:id",
     "PATCH /api/v1/task/:id",
     "PUT /api/v1/task/close/:id",
+    "PUT /api/v1/task/reopen/:id",
     "PUT /api/v1/task/dispatch/:id",
     "PUT /api/v1/task/assign_team_leader/:id",
+    "POST /api/v1/subtask",
+    "PUT /api/v1/subtask/:id",
+    "DELETE /api/v1/subtask/:id",
+    "PUT /api/v1/subtask/close/:id",
+    "PUT /api/v1/subtask/reopen/:id",
     "PUT /api/v1/subtask/accept/:id",
     "POST /api/v1/data",
     "PUT /api/v1/data",
@@ -175,6 +196,13 @@ AUDIT_SEARCH_FIELD_LABELS = {
     "ticket_no": "工单号",
     "out_task_id": "任务ID ID",
     "order_id": "订单号",
+    "demander": "需求方",
+    "delivery_date": "交付日期",
+    "expected_delivery_date": "期望交付日期",
+    "production_owner": "生产主管",
+    "delivery_owner": "交付主管",
+    "close_reason": "关闭原因",
+    "auto_closed_subtask_count": "同时关闭旗下排期",
     "company": "公司",
     "products": "商品",
     "deduplication_field": "去重字段",
@@ -189,6 +217,9 @@ AUDIT_SEARCH_VALUE_LABELS = {
     False: "否 停用 关闭 失败",
     "true": "是 启用 开启 成功",
     "false": "否 停用 关闭 失败",
+    "NORMAL": "正常 开启",
+    "CLOSE": "关闭 已关闭",
+    "DELETE": "删除 已删除",
 }
 
 AUDIT_KEYWORD_SCAN_LIMIT = 1000
@@ -253,6 +284,7 @@ class AuditService:
         task_info_map: Optional[dict[str, dict[str, Optional[str]]]] = None,
         role_name_map: Optional[dict[str, str]] = None,
         target_user_map: Optional[dict[str, dict[str, Optional[str]]]] = None,
+        project_name_map: Optional[dict[str, str]] = None,
         team_name_map: Optional[dict[str, str]] = None,
         delivery_order_map: Optional[dict[str, str]] = None,
     ) -> AuditLogRead:
@@ -279,6 +311,9 @@ class AuditService:
             task_info = task_info_map.get(task_id) or {}
             task_name = task_info.get("name")
             out_task_id = task_info.get("out_task_id")
+        auto_closed_subtask_count = AuditService._auto_closed_subtask_count_from_body(
+            doc.request_body
+        )
         target_user_name = None
         target_user_email = None
         target_user_id = AuditService._target_user_id_from_path(doc.path)
@@ -286,6 +321,10 @@ class AuditService:
             target_user = target_user_map.get(target_user_id) or {}
             target_user_name = target_user.get("name")
             target_user_email = target_user.get("email")
+        project_name = None
+        project_id = AuditService._project_id_from_path(doc.path)
+        if project_id and project_name_map:
+            project_name = project_name_map.get(project_id)
         team_name = None
         team_id = AuditService._team_id_from_path(doc.path)
         if team_id and team_name_map:
@@ -313,9 +352,11 @@ class AuditService:
             ticket_no=ticket_no,
             target_user_name=target_user_name,
             target_user_email=target_user_email,
+            project_name=project_name,
             team_name=team_name,
             task_name=task_name,
             out_task_id=out_task_id,
+            auto_closed_subtask_count=auto_closed_subtask_count,
             delivery_order_id=delivery_order_id,
             diagnostic_resource_name=diagnostic_resource_name,
             related_user_names=related_user_names,
@@ -354,7 +395,33 @@ class AuditService:
     @staticmethod
     def _task_id_from_path(path: str) -> Optional[str]:
         match = re.match(
-            r"^/api/v1/task/(?:close|dispatch|assign_team_leader)/([a-f0-9]{24})(?:/|$)",
+            r"^/api/v1/task/(?:close|reopen|dispatch|assign_team_leader)/([a-f0-9]{24})(?:/|$)",
+            path,
+        )
+        if not match:
+            return None
+        return match.group(1)
+
+    @staticmethod
+    def _auto_closed_subtask_count_from_body(request_body: Any) -> Optional[int]:
+        if not isinstance(request_body, dict):
+            return None
+
+        value = request_body.get("auto_closed_subtask_count")
+        if value in (None, ""):
+            value = request_body.get("autoClosedSubtaskCount")
+        if value in (None, ""):
+            return None
+
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _project_id_from_path(path: str) -> Optional[str]:
+        match = re.match(
+            r"^/api/v1/project/(?:(?:close|reopen)/)?([a-f0-9]{24})(?:/|$)",
             path,
         )
         if not match:
@@ -419,6 +486,7 @@ class AuditService:
             "POST /api/v1/admin/user/": "新增用户",
             "POST /api/v1/admin/user/reset_password": "重置用户密码",
             "POST /api/v1/admin/user/reset_password/": "重置用户密码",
+            "POST /api/v1/admin/user/:id/assign": "分配角色",
             "PUT /api/v1/admin/user/:id": "修改用户",
             "PUT /api/v1/admin/user/:id/": "修改用户",
             "PATCH /api/v1/admin/user/:id": "修改用户",
@@ -434,13 +502,25 @@ class AuditService:
             "POST /api/v1/delivery/": "新增线上交付",
             "POST /api/v1/delivery/:id/retry-tos": "重试线上交付",
             "POST /api/v1/delivery/:id/execute": "发起线上交付",
+            "POST /api/v1/project": "新增项目",
+            "PUT /api/v1/project/:id": "修改项目",
+            "PATCH /api/v1/project/:id": "修改项目",
+            "DELETE /api/v1/project/:id": "删除项目",
+            "PUT /api/v1/project/close/:id": "关闭项目",
+            "PUT /api/v1/project/reopen/:id": "重新打开项目",
             "POST /api/v1/task": "新增任务",
             "POST /api/v1/task/": "新增任务",
             "PUT /api/v1/task/:id": "修改任务",
             "PATCH /api/v1/task/:id": "修改任务",
             "PUT /api/v1/task/close/:id": "关闭任务",
+            "PUT /api/v1/task/reopen/:id": "重新打开任务",
             "PUT /api/v1/task/dispatch/:id": "下发任务",
             "PUT /api/v1/task/assign_team_leader/:id": "指派督导",
+            "POST /api/v1/subtask": "新增排期",
+            "PUT /api/v1/subtask/:id": "修改排期",
+            "DELETE /api/v1/subtask/:id": "删除排期",
+            "PUT /api/v1/subtask/close/:id": "关闭排期",
+            "PUT /api/v1/subtask/reopen/:id": "重新打开排期",
             "PUT /api/v1/subtask/accept/:id": "领取排期",
             "POST /api/v1/data": "采集数据",
             "POST /api/v1/data/": "采集数据",
@@ -632,6 +712,30 @@ class AuditService:
         }
 
     @staticmethod
+    async def _project_name_map(docs: list[AuditLog]) -> dict[str, str]:
+        project_ids: list[PydanticObjectId] = []
+        for doc in docs:
+            project_id = AuditService._project_id_from_path(doc.path)
+            if not project_id:
+                continue
+            try:
+                project_ids.append(PydanticObjectId(project_id))
+            except Exception:
+                continue
+        if not project_ids:
+            return {}
+
+        projects = (
+            await Project.get_motor_collection()
+            .find(
+                {"_id": {"$in": list(set(project_ids))}},
+                {"_id": 1, "name": 1},
+            )
+            .to_list(length=None)
+        )
+        return {str(project["_id"]): project.get("name", "") for project in projects}
+
+    @staticmethod
     async def _target_user_map(
         docs: list[AuditLog],
     ) -> dict[str, dict[str, Optional[str]]]:
@@ -723,6 +827,8 @@ class AuditService:
             "team_leader_email",
             "assignee_email",
             "operator_email",
+            "production_owner",
+            "delivery_owner",
         }
 
         def collect(value: Any, key: str = "") -> None:
@@ -779,7 +885,9 @@ class AuditService:
                     collect(child_key, child_value)
                 return
             if isinstance(value, list):
-                if key in {"roles", "role_codes"}:
+                if key in {"roles", "role_codes"} or (
+                    key == "" and all(isinstance(item, str) for item in value)
+                ):
                     for item in value:
                         if isinstance(item, str):
                             codes.add(item)
@@ -826,6 +934,7 @@ class AuditService:
         dict[str, dict[str, Optional[str]]],
         dict[str, str],
         dict[str, str],
+        dict[str, str],
     ]:
         async def safe_load(label: str, coro):
             try:
@@ -837,7 +946,9 @@ class AuditService:
         module_enabled = {
             "ticket": module == "all" or module in AUDIT_TICKET_MODULES,
             "delivery": module == "all" or module in AUDIT_DELIVERY_MODULES,
-            "project_task": module == "all" or module in AUDIT_PROJECT_TASK_MODULES,
+            "project_task": module == "all"
+            or module in AUDIT_PROJECT_TASK_MODULES
+            or module in {"project_management", "task_management"},
             "user_permission": module == "all"
             or module in AUDIT_USER_PERMISSION_MODULES,
             "schedule_config": module == "all"
@@ -863,6 +974,7 @@ class AuditService:
             task_info_map,
             role_name_map,
             target_user_map,
+            project_name_map,
             team_name_map,
             delivery_order_map,
         ) = await asyncio.gather(
@@ -880,7 +992,7 @@ class AuditService:
             safe_load("任务信息", AuditService._task_info_map(docs))
             if module_enabled["project_task"]
             and has_path(
-                r"^/api/v1/task/(?:close|dispatch|assign_team_leader)/[a-f0-9]{24}(?:/|$)"
+                r"^/api/v1/task/(?:close|reopen|dispatch|assign_team_leader)/[a-f0-9]{24}(?:/|$)"
             )
             else empty_map(),
             safe_load("角色名称", AuditService._role_name_map(docs))
@@ -889,6 +1001,10 @@ class AuditService:
             safe_load("目标用户", AuditService._target_user_map(docs))
             if module_enabled["user_permission"]
             and has_path(r"^/api/v1/admin/user/[a-f0-9]{24}(?:/|$)")
+            else empty_map(),
+            safe_load("项目名称", AuditService._project_name_map(docs))
+            if module_enabled["project_task"]
+            and has_path(r"^/api/v1/project/(?:(?:close|reopen)/)?[a-f0-9]{24}(?:/|$)")
             else empty_map(),
             safe_load("小组名称", AuditService._team_name_map(docs))
             if module_enabled["user_permission"]
@@ -907,6 +1023,7 @@ class AuditService:
             task_info_map,
             role_name_map,
             target_user_map,
+            project_name_map,
             team_name_map,
             delivery_order_map,
         )
@@ -954,6 +1071,7 @@ class AuditService:
         task_info_map: dict[str, dict[str, Optional[str]]],
         role_name_map: dict[str, str],
         target_user_map: dict[str, dict[str, Optional[str]]],
+        project_name_map: dict[str, str],
         team_name_map: dict[str, str],
         delivery_order_map: dict[str, str],
     ) -> str:
@@ -992,6 +1110,10 @@ class AuditService:
             parts.extend(
                 [target_user.get("name") or "", target_user.get("email") or ""]
             )
+
+        project_id = AuditService._project_id_from_path(doc.path)
+        if project_id:
+            parts.append(project_name_map.get(project_id, ""))
 
         team_id = AuditService._team_id_from_path(doc.path)
         if team_id:
@@ -1074,6 +1196,10 @@ class AuditService:
         module_filter = AuditService._module_path_filter(module)
         if module_filter:
             and_conditions.append(module_filter)
+        elif module == "all" and AUDIT_HIDDEN_ACTUAL_MODULES:
+            and_conditions.append(
+                {"module": {"$nin": sorted(AUDIT_HIDDEN_ACTUAL_MODULES)}}
+            )
 
         query = (
             and_conditions[0] if len(and_conditions) == 1 else {"$and": and_conditions}
@@ -1102,6 +1228,7 @@ class AuditService:
                 task_info_map,
                 role_name_map,
                 target_user_map,
+                project_name_map,
                 team_name_map,
                 delivery_order_map,
             ) = enrichment_maps
@@ -1119,6 +1246,7 @@ class AuditService:
                     task_info_map=task_info_map,
                     role_name_map=role_name_map,
                     target_user_map=target_user_map,
+                    project_name_map=project_name_map,
                     team_name_map=team_name_map,
                     delivery_order_map=delivery_order_map,
                 ).lower()
@@ -1134,6 +1262,7 @@ class AuditService:
                     task_info_map,
                     role_name_map,
                     target_user_map,
+                    project_name_map,
                     team_name_map,
                     delivery_order_map,
                 )
@@ -1167,6 +1296,7 @@ class AuditService:
             task_info_map,
             role_name_map,
             target_user_map,
+            project_name_map,
             team_name_map,
             delivery_order_map,
         ) = enrichment_maps
@@ -1180,6 +1310,7 @@ class AuditService:
                 task_info_map,
                 role_name_map,
                 target_user_map,
+                project_name_map,
                 team_name_map,
                 delivery_order_map,
             )

@@ -2378,10 +2378,10 @@ class TaskService:
     @staticmethod
     async def close_task(
         task_id: PydanticObjectId, close_reason: Optional[str] = None
-    ) -> bool:
+    ) -> Optional[int]:
         task = await Task.get(task_id)
         if not task:
-            return False
+            return None
         recipient_sources = await TaskService._collect_task_close_recipient_sources(
             task
         )
@@ -2413,7 +2413,7 @@ class TaskService:
             f"关闭任务并自动关闭旗下排期: task_id={task_id}, "
             f"closed_subtask_count={closed_subtask_count}"
         )
-        return True
+        return closed_subtask_count
 
     @staticmethod
     async def reopen_task(task_id: PydanticObjectId) -> bool:

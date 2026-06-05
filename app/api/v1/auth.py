@@ -115,18 +115,25 @@ router.include_router(
 )
 
 
-async def _get_tenant_info(user: User) -> tuple[str | None, str | None, str | None]:
+async def _get_tenant_info(
+    user: User,
+) -> tuple[str | None, str | None, str | None, str | None]:
     tenant_id = getattr(user, "tenant_id", None)
     if not tenant_id:
-        return None, None, None
+        return None, None, None, None
     tenant = await Tenant.find_one(Tenant.id == tenant_id)
     if not tenant:
-        return None, None, None
-    return tenant.name, getattr(tenant, "code", None), getattr(tenant, "logo", None)
+        return None, None, None, None
+    return (
+        tenant.name,
+        getattr(tenant, "code", None),
+        getattr(tenant, "logo", None),
+        getattr(tenant, "theme_color", None),
+    )
 
 
 async def _get_tenant_name(user: User) -> str | None:
-    tenant_name, _ = await _get_tenant_info(user)
+    tenant_name, _, _, _ = await _get_tenant_info(user)
     return tenant_name
 
 
@@ -177,7 +184,12 @@ async def login_with_profile(
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
-        tenant_name, tenant_code, tenant_logo = await _get_tenant_info(user)
+        (
+            tenant_name,
+            tenant_code,
+            tenant_logo,
+            tenant_theme_color,
+        ) = await _get_tenant_info(user)
         team_name = await _get_team_name(user)
         return ResponseModel.ok(
             {
@@ -189,6 +201,7 @@ async def login_with_profile(
                 "tenant_name": tenant_name,
                 "tenant_code": tenant_code,
                 "tenant_logo": tenant_logo,
+                "tenant_theme_color": tenant_theme_color,
                 "team_id": str(getattr(user, "team_id", "") or "") or None,
                 "team_name": team_name,
                 "avatar": getattr(user, "avatar", ""),
@@ -252,7 +265,12 @@ async def refresh_token(
         if user.is_superuser:
             roles = ["admin"]
             permissions = ["*:*:*"]
-        tenant_name, tenant_code, tenant_logo = await _get_tenant_info(user)
+        (
+            tenant_name,
+            tenant_code,
+            tenant_logo,
+            tenant_theme_color,
+        ) = await _get_tenant_info(user)
         team_name = await _get_team_name(user)
         return ResponseModel.ok(
             {
@@ -264,6 +282,7 @@ async def refresh_token(
                 "tenant_name": tenant_name,
                 "tenant_code": tenant_code,
                 "tenant_logo": tenant_logo,
+                "tenant_theme_color": tenant_theme_color,
                 "team_id": str(getattr(user, "team_id", "") or "") or None,
                 "team_name": team_name,
                 "avatar": getattr(user, "avatar", ""),

@@ -5,6 +5,7 @@ from fastapi import (
     Body,
     Query,
     HTTPException,
+    Request,
     UploadFile,
     File,
 )
@@ -54,6 +55,36 @@ def _is_excel_file(filename: str, content: bytes) -> bool:
     )
 
 
+def _apply_subtask_audit_target(
+    request: Request, subtask: Optional[SubTaskRead]
+) -> None:
+    if not subtask:
+        return
+
+    target = {
+        "computer_sn": subtask.computer_sn,
+        "workstation": subtask.workstation,
+        "start_date": subtask.start_date.isoformat() if subtask.start_date else None,
+    }
+    target = {key: value for key, value in target.items() if value not in (None, "")}
+    if not target:
+        return
+
+    audit_request_body = getattr(request.state, "audit_request_body", None)
+    audit_payload = (
+        dict(audit_request_body) if isinstance(audit_request_body, dict) else {}
+    )
+    audit_payload["_audit_target"] = {
+        **(
+            audit_payload.get("_audit_target", {})
+            if isinstance(audit_payload.get("_audit_target"), dict)
+            else {}
+        ),
+        **target,
+    }
+    request.state.audit_request_body = audit_payload or audit_request_body
+
+
 @router.post(
     "/",
     summary="新增排期",
@@ -61,6 +92,7 @@ def _is_excel_file(filename: str, content: bytes) -> bool:
     response_model=ResponseModel[SubTaskRead],
 )
 async def create_subtask(
+    request: Request,
     data: SubTaskCreate,
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     user=Depends(require_permissions("subtask:add")),
@@ -74,6 +106,7 @@ async def create_subtask(
             data,
             created_by=getattr(user, "email", None),
         )
+        _apply_subtask_audit_target(request, task)
         return ResponseModel.ok(task)
     except HTTPException:
         raise
@@ -382,6 +415,7 @@ async def list_history_tasks_by_user(
     dependencies=[Depends(require_permissions("subtask:update"))],
 )
 async def update_task(
+    request: Request,
     subtask_id: PydanticObjectId = Path(
         ...,
         description="排期id",
@@ -394,6 +428,7 @@ async def update_task(
 ):
     try:
         task = await SubTaskService.update_subtask(subtask_id, data)
+        _apply_subtask_audit_target(request, task)
         return ResponseModel.ok(task)
     except HTTPException:
         raise
@@ -408,6 +443,7 @@ async def update_task(
     response_model=ResponseModel[SubTaskRead],
 )
 async def accept_sub_task(
+    request: Request,
     subtask_id: PydanticObjectId = Path(
         ...,
         description="排期id",
@@ -423,6 +459,7 @@ async def accept_sub_task(
         task = await SubTaskService.update_subtask(
             subtask_id, SubTaskUpdate(**update_payload)
         )
+        _apply_subtask_audit_target(request, task)
         logger.info(f"{user.email} 接收排期 {subtask_id}")
         return ResponseModel.ok(task)
     except HTTPException:
@@ -438,6 +475,7 @@ async def accept_sub_task(
     response_model=ResponseModel[str],
 )
 async def delete_task(
+    request: Request,
     subtask_id: PydanticObjectId = Path(
         ...,
         description="子任务id",
@@ -446,8 +484,10 @@ async def delete_task(
     user=Depends(require_permissions("subtask:delete")),
 ):
     try:
+        subtask = await SubTaskService._to_subtask_read(await SubTask.get(subtask_id))
         r = await SubTaskService.delete_subtask(subtask_id)
         if r:
+            _apply_subtask_audit_target(request, subtask)
             return ResponseModel.ok()
         raise HTTPException(status_code=404, detail="subtask not found")
     except Exception:
@@ -461,6 +501,7 @@ async def delete_task(
     response_model=ResponseModel[str],
 )
 async def close_subtask(
+    request: Request,
     subtask_id: PydanticObjectId = Path(
         ...,
         description="排期id",
@@ -470,8 +511,9 @@ async def close_subtask(
     user=Depends(require_permissions("subtask:update")),
 ):
     try:
-        r = await SubTaskService.close_subtask(subtask_id, data.close_reason)
-        if r:
+        task = await SubTaskService.close_subtask(subtask_id, data.close_reason)
+        if task:
+            _apply_subtask_audit_target(request, task)
             return ResponseModel.ok()
         raise HTTPException(status_code=404, detail="subtask not found")
     except Exception:
@@ -485,6 +527,7 @@ async def close_subtask(
     response_model=ResponseModel[str],
 )
 async def reopen_subtask(
+    request: Request,
     subtask_id: PydanticObjectId = Path(
         ...,
         description="排期id",
@@ -493,8 +536,9 @@ async def reopen_subtask(
     user=Depends(require_permissions("subtask:update")),
 ):
     try:
-        r = await SubTaskService.reopen_subtask(subtask_id)
-        if r:
+        task = await SubTaskService.reopen_subtask(subtask_id)
+        if task:
+            _apply_subtask_audit_target(request, task)
             return ResponseModel.ok()
         raise HTTPException(status_code=404, detail="subtask not found")
     except Exception:

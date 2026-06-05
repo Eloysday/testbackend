@@ -58,9 +58,9 @@ class DataQueryRequest(BaseModel):
         description="任务外部ID列表（匹配data.out_task_id，OR关系，优先级高于keyword_query）",
         example=["20260303O043", "20260313O056Aa"],
     )
-    time_range_query: Optional[List[str]] = Field(
+    time_range_query: Optional[List[Optional[str]]] = Field(
         None,
-        description="时间范围[start, end]。传日期时间时必须使用带时区的 ISO 8601 格式，推荐 2026-03-19T09:21:40.000Z；传整天范围时可使用 YYYY-MM-DD；可只传起始或截止",
+        description="时间范围[start, end]。若传此字段，必须同时传起始和结束两个非空值。传日期时间时必须使用带时区的 ISO 8601 格式，例如 2026-03-19T09:21:40.000Z 或 2026-03-19T17:21:40+08:00；传整天范围时可使用 YYYY-MM-DD（必须零补齐，如 2026-01-01）",
         example=["2026-03-19T09:21:40.000Z", "2026-03-19T10:21:40.000Z"],
     )
     urdf_evaluation: Optional[List[UrdfEvaluationQuery]] = Field(

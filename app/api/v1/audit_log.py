@@ -8,7 +8,7 @@ from app.core.dal import get_tenant_id
 from app.core.permissions import require_permissions
 from app.schemas.audit_log_schema import AuditLogRead
 from app.schemas.response import PaginationModel, ResponseModel
-from app.services.audit_service import AUDIT_MODULES, AuditService
+from app.services.audit_service import AUDIT_HIDDEN_MODULES, AUDIT_MODULES, AuditService
 
 router = APIRouter(prefix="/audit_log", tags=["操作日志"])
 
@@ -27,6 +27,7 @@ async def list_audit_log_modules(
         *[
             {"label": config["label"], "value": module}
             for module, config in AUDIT_MODULES.items()
+            if module not in AUDIT_HIDDEN_MODULES
         ],
     ]
     return ResponseModel.ok(items)

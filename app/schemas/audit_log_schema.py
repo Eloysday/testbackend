@@ -19,9 +19,13 @@ class AuditLogRead(BaseModel):
     ticket_no: Optional[str] = Field(None, description="工单号")
     target_user_name: Optional[str] = Field(None, description="目标用户姓名")
     target_user_email: Optional[str] = Field(None, description="目标用户邮箱")
+    project_name: Optional[str] = Field(None, description="项目名称")
     team_name: Optional[str] = Field(None, description="小组名称")
     task_name: Optional[str] = Field(None, description="任务名称")
     out_task_id: Optional[str] = Field(None, description="任务ID")
+    auto_closed_subtask_count: Optional[int] = Field(
+        None, description="关闭任务时同时关闭的排期数量"
+    )
     delivery_order_id: Optional[str] = Field(None, description="交付订单ID")
     diagnostic_resource_name: Optional[str] = Field(
         None, description="智能诊断分类或问题名称"
