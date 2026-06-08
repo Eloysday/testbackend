@@ -137,9 +137,26 @@ class DataService:
         "data_source": 1,
         "baseline0": 1,
         "baseline1": 1,
+        "pipeline_stage": 1,
+        "pipeline_verdict": 1,
+        "pipeline_gt_id": 1,
+        "pipeline_label_segments": 1,
+        "pipeline_batch_id": 1,
+        "pipeline_confidence_score": 1,
+        "pipeline_error_reason": 1,
+        "pipeline_dispatch_status": 1,
+        "pipeline_dispatch_machine_id": 1,
+        "pipeline_dispatch_claimed_at": 1,
+        "pipeline_dispatch_lease_expire_at": 1,
+        "pipeline_retry_count": 1,
+        "pipeline_checked_by": 1,
+        "pipeline_checked_at": 1,
+        "pipeline_reject_reason": 1,
+        "pipeline_updated_at": 1,
     }
     LIST_DATA_SORT = [("collect_at", -1), ("_id", -1)]
     LIST_DATA_INDEX_NAME = "idx_normal_tenant_collect_id"
+    ALLOWED_EVALUATE_STATUSES = {"PASS", "FAIL", "UNKNOW"}
 
     @staticmethod
     def _is_missing_hint_index_error(exc: Exception) -> bool:
@@ -148,6 +165,21 @@ class DataService:
             DataService.LIST_DATA_INDEX_NAME in message
             or "hint provided does not correspond to an existing index" in message
         )
+
+    @staticmethod
+    def _normalize_evaluate_status(value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        normalized = str(value).strip().upper()
+        if not normalized:
+            return None
+        if normalized not in DataService.ALLOWED_EVALUATE_STATUSES:
+            allowed = ", ".join(sorted(DataService.ALLOWED_EVALUATE_STATUSES))
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"evaluate_status 非法: {normalized}; 可选值: {allowed}",
+            )
+        return normalized
 
     @staticmethod
     async def _fill_computer_sn_from_workstation(
@@ -2472,11 +2504,15 @@ class DataService:
         scene_type: Optional[str] = None,
         task_type: Optional[str] = None,
         task_usage_type: Optional[str] = None,
+        evaluate_status: Optional[str] = None,
         tenant_id: Optional[PydanticObjectId] = None,
         out_task_id: Optional[str] = None,
         scope_filter: Optional[dict[str, Any]] = None,
     ) -> PaginationModel[DataRead]:
         filter_dict: dict = {"status": "NORMAL"}
+        normalized_evaluate_status = DataService._normalize_evaluate_status(
+            evaluate_status
+        )
         if tenant_id:
             filter_dict["tenant_id"] = tenant_id
         if out_task_id:
@@ -2495,6 +2531,8 @@ class DataService:
             filter_dict["task_type"] = task_type
         if task_usage_type:
             filter_dict["task_usage_type"] = task_usage_type
+        if normalized_evaluate_status:
+            filter_dict["evaluate_status"] = normalized_evaluate_status
         if start_time or end_time:
             start_at = DataService._parse_list_data_time_bound(start_time, "start_time")
             end_at = DataService._parse_list_data_time_bound(

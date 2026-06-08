@@ -53,6 +53,9 @@ class PipelineDispatchPullResponse(BaseModel):
         default_factory=list,
         description="本次批跑使用的GT标注快照；同一批次只对应一个任务和一个GT",
     )
+    pipeline_batch_id: Optional[int] = Field(
+        None, ge=0, description="本次领取分配到的任务级批次号"
+    )
     lease_expire_at: Optional[datetime] = Field(
         None, description="本批任务租约过期时间（UTC）"
     )
@@ -69,7 +72,6 @@ class PipelineResultCallbackRequest(BaseModel):
         default_factory=list,
         description="批跑成功时回传的切分/label结果",
     )
-    job_id: Optional[PydanticObjectId] = Field(None, description="Pipeline批跑Job ID")
     confidence_score: Optional[float] = Field(
         None, ge=0, le=1, description="算法切分置信度，范围0-1"
     )
@@ -98,3 +100,46 @@ class PipelineReviewRequest(BaseModel):
     @classmethod
     def normalize_verdict(cls, value):
         return value.strip().lower() if isinstance(value, str) else value
+
+
+class PipelineHistoryItem(BaseModel):
+    model_config = ConfigDict(json_encoders={PydanticObjectId: str})
+
+    id: PydanticObjectId = Field(..., description="批跑历史记录ID")
+    task_id: Optional[PydanticObjectId] = Field(None, description="任务ID")
+    out_task_id: Optional[str] = Field(None, description="任务外部ID快照")
+    data_id: PydanticObjectId = Field(..., description="数据ID")
+    session_path: str = Field(..., description="数据路径快照")
+    tos_bucket: Optional[str] = Field(None, description="源数据所在桶快照")
+    pipeline_batch_id: int = Field(..., ge=0, description="任务级批次号")
+    gt_id: Optional[PydanticObjectId] = Field(None, description="领取时使用的GT记录ID")
+    attempt_no: int = Field(..., ge=0, description="领取时的重试次数快照")
+    pipeline_stage: str = Field(..., description="本次批跑阶段")
+    pipeline_verdict: str = Field(..., description="本次批跑核验结论")
+    pipeline_gt_id: Optional[PydanticObjectId] = Field(
+        None, description="本次批跑结果关联的GT记录ID"
+    )
+    pipeline_confidence_score: Optional[float] = Field(
+        None, ge=0, le=1, description="算法切分置信度"
+    )
+    pipeline_error_reason: Optional[str] = Field(None, description="失败/关闭原因")
+    pipeline_dispatch_status: str = Field(..., description="历史记录分发状态")
+    pipeline_dispatch_machine_id: Optional[str] = Field(
+        None, description="领取机器标识"
+    )
+    pipeline_dispatch_claimed_at: Optional[datetime] = Field(
+        None, description="领取时间（UTC）"
+    )
+    pipeline_dispatch_lease_expire_at: Optional[datetime] = Field(
+        None, description="租约过期时间（UTC）"
+    )
+    pipeline_checked_by: Optional[str] = Field(None, description="人工核验人邮箱")
+    pipeline_checked_at: Optional[datetime] = Field(
+        None, description="人工核验时间（UTC）"
+    )
+    pipeline_reject_reason: Optional[str] = Field(None, description="人工核验驳回原因")
+    pipeline_updated_at: Optional[datetime] = Field(
+        None, description="最近一次状态更新时间（UTC）"
+    )
+    created_at: datetime = Field(..., description="创建时间（UTC）")
+    updated_at: datetime = Field(..., description="更新时间（UTC）")

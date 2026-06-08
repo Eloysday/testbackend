@@ -5,6 +5,7 @@ from beanie import PydanticObjectId
 from fastapi import HTTPException
 
 from app.models.data import Data
+from app.models.pipeline_run_history import PipelineRunHistory
 from app.models.task import Task
 from app.models.task_gt import TaskGT
 from app.schemas.response import PaginationModel
@@ -55,7 +56,7 @@ class TaskGTService:
         tenant_id: PydanticObjectId,
         now: datetime,
     ):
-        return await Data.get_motor_collection().update_many(
+        result = await Data.get_motor_collection().update_many(
             {
                 "tenant_id": tenant_id,
                 "task_id": task.id,
@@ -68,7 +69,7 @@ class TaskGTService:
                     "pipeline_verdict": "na",
                     "pipeline_gt_id": None,
                     "pipeline_label_segments": [],
-                    "pipeline_job_id": None,
+                    "pipeline_batch_id": None,
                     "pipeline_confidence_score": None,
                     "pipeline_error_reason": None,
                     "pipeline_dispatch_status": "PENDING",
@@ -83,6 +84,23 @@ class TaskGTService:
                 }
             },
         )
+        await PipelineRunHistory.find(
+            {
+                "tenant_id": tenant_id,
+                "task_id": task.id,
+                "pipeline_dispatch_status": "CLAIMED",
+            }
+        ).update_many(
+            {
+                "$set": {
+                    "pipeline_dispatch_status": "DONE",
+                    "pipeline_error_reason": "Task Pipeline状态被重置，关闭旧领取记录",
+                    "pipeline_updated_at": now,
+                    "updated_at": now,
+                }
+            }
+        )
+        return result
 
     @staticmethod
     async def create_gt(

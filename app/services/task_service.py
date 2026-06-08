@@ -11,6 +11,7 @@ from app.models.task import (
 from app.models.data_collection_stats import TaskStats
 from app.models.project import Project
 from app.models.scene import Scene
+from app.models.task_gt import TaskGT
 from app.models.user import User
 from app.models.data import Data
 from app.models.sub_task import SubTask
@@ -34,6 +35,7 @@ from app.schemas.task_schema import (
     TaskUnlistedPageItem,
     UploadConfigTinyRead,
 )
+from app.schemas.task_gt_schema import TaskGTRead
 from datetime import datetime, date, time, timedelta, timezone
 from app.core.logging_config import logger
 import pandas as pd
@@ -97,6 +99,14 @@ class TaskService:
         TASK_PIPELINE_STATUS_FAILED,
         TASK_PIPELINE_STATUS_COMPLETED,
     }
+
+    @staticmethod
+    def _to_current_gt_read(current_gt_doc: Optional[TaskGT]) -> Optional[TaskGTRead]:
+        if current_gt_doc is None:
+            return None
+        read = TaskGTRead.model_validate(current_gt_doc)
+        read.is_current = True
+        return read
 
     @staticmethod
     async def _list_task_close_collector_emails(
@@ -686,7 +696,12 @@ class TaskService:
     ) -> bool:
         if not pipeline_status:
             return True
-        return TaskService._resolve_pipeline_status(doc) == pipeline_status
+        resolved_pipeline_status = (
+            doc.get("pipeline_status")
+            if "pipeline_status" in doc
+            else TaskService._resolve_pipeline_status(doc)
+        )
+        return resolved_pipeline_status == pipeline_status
 
     @staticmethod
     def _build_task_pipeline_status_filter_stages(
@@ -1028,6 +1043,13 @@ class TaskService:
         subtask_meta = (await TaskService._aggregate_subtask_meta([task.id])).get(
             task.id, {}
         )
+        current_gt_doc = None
+        if task.gt_id:
+            current_gt_doc = await TaskGT.find_one(
+                TaskGT.id == task.gt_id,
+                TaskGT.tenant_id == task.tenant_id,
+                TaskGT.task_id == task.id,
+            )
 
         project_name = None
         public_base_url = None
@@ -1060,6 +1082,7 @@ class TaskService:
             TaskService._build_assigned_supervisor_payloads(emails, supervisor_map)
         )
         task_data.update(task_stats)
+        task_data["pipeline_status"] = TaskService._resolve_pipeline_status(task_data)
         scheduled_target_count = subtask_meta.get("scheduled_count", 0) or 0
         task_data["scheduled_target_count"] = scheduled_target_count
         task_data["unscheduled_count"] = max(
@@ -1104,6 +1127,7 @@ class TaskService:
             assigned_supervisors=assigned_supervisors,
             upload_config_names=upload_config_names,
             upload_configs=upload_configs,
+            current_gt=TaskService._to_current_gt_read(current_gt_doc),
         )
 
     @staticmethod
@@ -1166,6 +1190,13 @@ class TaskService:
         subtask_meta = (await TaskService._aggregate_subtask_meta([task.id])).get(
             task.id, {}
         )
+        current_gt_doc = None
+        if task.gt_id:
+            current_gt_doc = await TaskGT.find_one(
+                TaskGT.id == task.gt_id,
+                TaskGT.tenant_id == task.tenant_id,
+                TaskGT.task_id == task.id,
+            )
         task_stats = DataStatsService.with_defaults(
             (
                 await DataStatsService.aggregate_task_stats(
@@ -1228,6 +1259,7 @@ class TaskService:
         task_data = task.model_dump(exclude_none=True)
         task_data["status"] = task_status
         task_data.update(task_stats)
+        task_data["pipeline_status"] = TaskService._resolve_pipeline_status(task_data)
         scheduled_target_count = subtask_meta.get("scheduled_count", 0) or 0
         task_data["scheduled_target_count"] = scheduled_target_count
         task_data["unscheduled_count"] = max(
@@ -1257,6 +1289,7 @@ class TaskService:
             tag_names=tag_names,
             assigned_supervisor_names=assigned_supervisor_names or None,
             assigned_supervisors=assigned_supervisors,
+            current_gt=TaskService._to_current_gt_read(current_gt_doc),
         )
 
     @staticmethod
@@ -1838,6 +1871,7 @@ class TaskService:
         for doc in docs:
             stats = DataStatsService.with_defaults(stats_map.get(doc["id"]))
             doc.update(stats)
+            doc["pipeline_status"] = TaskService._resolve_pipeline_status(doc)
             subtask_meta = subtask_meta_map.get(doc["id"], {})
             scheduled_count = subtask_meta.get("scheduled_count", 0) or 0
             earliest_subtask_start_date = subtask_meta.get("earliest_start_date")

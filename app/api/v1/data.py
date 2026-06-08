@@ -144,6 +144,9 @@ async def list_data(
     task_usage_type: Optional[str] = Query(
         None, description="任务用途类型", example="PROD"
     ),
+    evaluate_status: Optional[str] = Query(
+        None, description="最终评估结果: PASS/FAIL/UNKNOW"
+    ),
     user=Depends(require_permissions("data:list")),
     tenant_id: Optional[PydanticObjectId] = Depends(get_tenant_id_or_None),
     out_task_id: str = Query(None, description="任务ID", example="20260202W001"),
@@ -164,6 +167,7 @@ async def list_data(
             scene_type=scene_type,
             task_type=task_type,
             task_usage_type=task_usage_type,
+            evaluate_status=evaluate_status,
             tenant_id=tenant_id,
             out_task_id=out_task_id,
             scope_filter=scope_filter,

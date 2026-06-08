@@ -3,6 +3,7 @@ from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from beanie import PydanticObjectId
 from app.models.task import DeviceType, GTStatus, normalize_task_usage_type
+from app.schemas.task_gt_schema import TaskGTRead
 from app.schemas.user_schema import UserRead
 from app.schemas.sub_task_schema import SubTaskRead
 
@@ -108,6 +109,11 @@ class TaskRead(BaseModel):
         default="no_gt",
         description="Task级GT状态：no_gt/has_gt/gt_updated",
         example="no_gt",
+    )
+    current_gt: Optional[TaskGTRead] = Field(None, description="当前生效GT完整信息")
+    pipeline_status: Optional[str] = Field(
+        None,
+        description="任务批跑状态: not_started/queued/running/failed/completed; 无GT时为空",
     )
     pipeline_priority: int = Field(
         default=0,

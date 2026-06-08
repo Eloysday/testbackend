@@ -1,16 +1,19 @@
+from typing import Optional
+
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from app.core.dal import get_scope_filter, get_tenant_id
 from app.schemas.data_schema import DataRead
 from app.schemas.pipeline_schema import (
     PipelineDispatchPullRequest,
     PipelineDispatchPullResponse,
+    PipelineHistoryItem,
     PipelineOverviewResponse,
     PipelineReviewRequest,
     PipelineResultCallbackRequest,
 )
-from app.schemas.response import ResponseModel
+from app.schemas.response import PaginationModel, ResponseModel
 from app.core.permissions import require_permissions
 from app.services.pipeline_service import PipelineService
 
@@ -38,6 +41,42 @@ async def pipeline_overview(
             scope_filter=scope_filter,
         )
         return ResponseModel.ok(PipelineOverviewResponse(**result))
+    except HTTPException:
+        raise
+    except Exception:
+        raise
+
+
+@router.get(
+    "/history",
+    summary="按任务分页查询Pipeline批跑历史",
+    description=(
+        "按任务维度分页返回Pipeline批跑历史摘要。"
+        "支持按任务级批次号过滤。权限要求：`task:list`"
+    ),
+    response_model=ResponseModel[PaginationModel[PipelineHistoryItem]],
+)
+async def pipeline_history(
+    task_id: PydanticObjectId = Query(..., description="任务ID"),
+    current: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=200),
+    pipeline_batch_id: Optional[int] = Query(
+        None, ge=0, description="任务级批次号过滤"
+    ),
+    tenant_id: PydanticObjectId = Depends(get_tenant_id),
+    _user=Depends(require_permissions("task:list")),
+    scope_filter=Depends(get_scope_filter("task")),
+):
+    try:
+        result = await PipelineService.list_history(
+            tenant_id=tenant_id,
+            task_id=task_id,
+            current=current,
+            size=size,
+            pipeline_batch_id=pipeline_batch_id,
+            scope_filter=scope_filter,
+        )
+        return ResponseModel.ok(result)
     except HTTPException:
         raise
     except Exception:

@@ -18,6 +18,7 @@ from app.models.task import Task
 from app.models.task_gt import TaskGT
 from app.models.sub_task import SubTask
 from app.models.data import Data
+from app.models.pipeline_run_history import PipelineRunHistory
 from app.models.data_collection_stats import SubTaskStats, TaskStats
 from app.models.scene import Scene
 from app.models.company import Company
@@ -151,6 +152,7 @@ async def lifespan(app: FastAPI):
             TaskGT,
             SubTask,
             Data,
+            PipelineRunHistory,
             TaskStats,
             SubTaskStats,
             Scene,
