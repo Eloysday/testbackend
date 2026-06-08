@@ -41,6 +41,7 @@ from app.models.diagnostic import (
 from app.models.ticket import Ticket
 from app.models.ticket_notify_state import TicketNotifyState
 from app.models.task_close_notify import TaskCloseNotify
+from app.models.accessory import GripperType, DeviceModelType, CameraAccessory, GripperAccessory, ScrapReasonDict, DeviceModel, UrdfOffsetConfig, Device
 from app.api.v1 import (
     auth,
     workstation,
@@ -176,6 +177,14 @@ async def lifespan(app: FastAPI):
             Ticket,
             TicketNotifyState,
             TaskCloseNotify,
+            GripperType,
+            DeviceModelType,
+            CameraAccessory,
+            GripperAccessory,
+            ScrapReasonDict,
+            DeviceModel,
+            UrdfOffsetConfig,
+            Device,
         ],
         skip_indexes=skip_indexes,
     )
