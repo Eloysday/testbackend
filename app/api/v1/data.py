@@ -140,7 +140,9 @@ async def list_data(
     email: str = Query(None, description="采集员邮箱", example="xxx@qq.com"),
     workstation: str = Query(None, description="工位号", example="1"),
     scene_type: str = Query(None, description="场景", example="O"),
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     task_usage_type: Optional[str] = Query(
         None, description="任务用途类型", example="PROD"
     ),

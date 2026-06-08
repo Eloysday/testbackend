@@ -27,7 +27,7 @@ class TaskCreate(BaseModel):
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
-    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO/TOUCH/MOS/Ego)")
     task_usage_type: str = Field(
         default="PROD",
         description="任务用途类型(PROD/TEST)",
@@ -215,7 +215,7 @@ class TaskRead(BaseModel):
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
-    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO/TOUCH/MOS/Ego)")
     task_usage_type: str = Field(
         default="PROD",
         description="任务用途类型(PROD/TEST)",
@@ -390,7 +390,7 @@ class TaskTinyOut(BaseModel):
     tag_names: Optional[List[str]] = Field(None, description="标签名称列表")
     tag_paths: Optional[List[str]] = Field(None, description="标签完整路径列表")
     tenant_id: Optional[PydanticObjectId] = Field(None, description="归属组织id")
-    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO/TOUCH/MOS/Ego)")
     task_usage_type: str = Field(
         default="PROD",
         description="任务用途类型(PROD/TEST)",
@@ -430,7 +430,7 @@ class TaskUpdate(BaseModel):
         None, description="预期每日采集数", example="200"
     )
     tag_ids: Optional[List[PydanticObjectId]] = Field(None, description="标签ID列表")
-    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO)")
+    task_type: Optional[str] = Field(None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)")
     task_usage_type: Optional[str] = Field(None, description="任务用途类型(PROD/TEST)")
     instant_evaluation_enabled: Optional[bool] = Field(
         None, description="是否开启即时评估"

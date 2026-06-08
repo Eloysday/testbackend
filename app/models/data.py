@@ -79,7 +79,7 @@ class Data(Document):
     task_id: Optional[PydanticObjectId] = Field(None, description="归属任务id")
     sub_task_id: Optional[PydanticObjectId] = Field(None, description="归属排期id")
     scene_type: Optional[str] = Field(None, description="场景代号")
-    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO/TOUCH/MOS/Ego)")
     task_usage_type: str = Field(
         default="PROD",
         description="任务用途类型(PROD/TEST)",

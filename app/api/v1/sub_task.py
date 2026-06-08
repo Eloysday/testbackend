@@ -136,7 +136,9 @@ async def list_sub_tasks(
         description="项目id",
         example="64b2f9a8d65f9a0012345678",
     ),
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     priority: int = Query(None, description="优先级", example=0),
     complete: bool = Query(None, description="是否已完成", example=True),
     task_tag_ids: Optional[list[PydanticObjectId]] = Query(
@@ -185,7 +187,9 @@ async def list_sub_tasks(
 async def filter_subtask(
     limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:filter")),
     scope_filter=Depends(get_scope_filter("subtask")),
@@ -322,7 +326,9 @@ async def export_data(
 )
 async def list_today_tasks(
     workstation: str = Query(..., description="工位sn", example="1"),
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:read")),
@@ -343,7 +349,9 @@ async def list_today_tasks(
     response_model=ResponseModel[list[TaskWithDetails]],
 )
 async def list_today_tasks_by_user(
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:read")),
@@ -376,7 +384,9 @@ async def list_history_tasks_by_user(
     end_date: Optional[date] = Query(
         None, description="结束日期（北京时间，包含当天）", example="2026-01-24"
     ),
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     include_tag_detail: bool = Query(False, description="返回标签名称与路径"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("subtask:read")),

@@ -15,6 +15,7 @@ class DeviceType(str, Enum):
     TRANSLATION_PORTABLE = "PortableTranslation"
     TRANSLATION_FULL_FUNCTION = "FullFunctionTranslation"
     ONLY_EGO = "OnlyEgo"
+    TOUCH = "TOUCH"
 
     @classmethod
     def __get_pydantic_json_schema__(
@@ -29,6 +30,7 @@ class DeviceType(str, Enum):
                 "PortableTranslation(平动便携版)",
                 "FullFunctionTranslation(平动全功能版)",
                 "OnlyEgo(仅Ego)",
+                "TOUCH(TOUCH版)",
             ],
         )
         return json_schema
@@ -44,7 +46,7 @@ def normalize_task_usage_type(value):
 class Task(Document):
     project_id: PydanticObjectId = Field(..., description="归属项目id")
     scene_type: str = Field(..., description="场景代号")
-    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO/TOUCH/MOS/Ego)")
     task_usage_type: str = Field(
         default="PROD",
         description="任务用途类型(PROD/TEST)",

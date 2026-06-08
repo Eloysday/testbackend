@@ -150,7 +150,7 @@ class TaskWithDetails(BaseModel):
     device_type: Optional[DeviceType] = Field(
         None, description="设备类型", example="Portable"
     )
-    task_type: str = Field(default="PRO", description="任务类型(PRO/GO)")
+    task_type: str = Field(default="PRO", description="任务类型(PRO/GO/TOUCH/MOS/Ego)")
     instant_evaluation_enabled: bool = Field(
         default=True, description="是否开启即时评估"
     )

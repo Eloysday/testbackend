@@ -55,7 +55,7 @@
 | `time_range_query` | `string[]` | 否 | 时间范围 `[start, end)`，包前不包后。若传此字段，必须同时传起始和结束两个非空值。日期时间必须使用带时区的 ISO 8601 字符串，例如 `2026-03-19T09:21:40.000Z`、`2026-03-19T17:21:40+08:00`；整天范围可使用 `YYYY-MM-DD`，且月份、日期必须零补齐，例如 `2026-01-01` 合法、`2026-1-1` 非法。格式不合法时返回 400；若起始时间晚于结束时间，也返回 400。过滤口径为：优先 `collect_at`，若 `collect_at` 为空则回退 `created_at`。例如传 `["2026-03-30", "2026-04-01"]` 表示包含 2026-03-30 和 2026-03-31 两整天；传 `["2026-03-30", "2026-03-31"]` 只包含 2026-03-30 这一天 |
 | `urdf_evaluation` | `object[]` | 否 | URDF 组合筛选。外层数组之间是 OR，单个对象内部的 `urdf_type_query` 之间是 AND。适合表达“同时满足多个 URDF 结果”的条件 |
 | `arm_type_query` | `string[]` | 否 | 臂类型筛选。底层匹配 `data.layout`，常见值如 `single`、`dual` |
-| `gripper_query` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation`、`OnlyEgo` |
+| `gripper_query` | `string[]` | 否 | 夹爪/设备类型筛选。底层匹配任务的 `task.device_type`，可选值如 `Portable`、`FullFunction`、`PortableTranslation`、`FullFunctionTranslation`、`OnlyEgo`、`TOUCH` |
 | `project_query` | `string[]` | 否 | 项目筛选。传项目名称列表，服务端会先按 `project.name` 找项目，再过滤该项目下的数据 |
 | `data_source_query` | `string[]` | 否 | 数据来源筛选。可选值 `data_factory`、`in_the_wild`。当包含 `data_factory` 时，会兼容历史空值数据 |
 | `task_usage_type_query` | `string[]` | 否 | 任务用途类型筛选。可选值 `PROD`、`TEST`。不传、传 `null` 或空数组时默认按 `PROD` 过滤；如需跨生产/测试查询请传 `["PROD","TEST"]` |
@@ -340,7 +340,7 @@
 | `created_at` | 数据记录创建时间（UTC） |
 | `out_task_id` | 任务外部 ID |
 | `scene_type` | 场景类型编码 |
-| `task_type` | 任务类型，如 `PRO`、`GO` |
+| `task_type` | 任务类型，如 `PRO`、`GO`、`TOUCH`、`MOS`、`Ego` |
 | `data_source` | 数据来源，如 `data_factory`、`in_the_wild` |
 | `arm_type` | 臂类型，如 `single`、`dual` |
 | `quality_info` | 质量评估相关字段集合，见下表 |

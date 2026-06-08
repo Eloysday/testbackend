@@ -43,6 +43,8 @@ class DataQueryRequest(BaseModel):
         "FullFunction",
         "PortableTranslation",
         "FullFunctionTranslation",
+        "OnlyEgo",
+        "TOUCH",
     }
     ALLOWED_DATA_SOURCES: ClassVar[set[str]] = {"data_factory", "in_the_wild"}
     ALLOWED_TASK_USAGE_TYPES: ClassVar[set[str]] = {"PROD", "TEST"}
@@ -73,8 +75,8 @@ class DataQueryRequest(BaseModel):
     )
     gripper_query: Optional[List[str]] = Field(
         None,
-        description="夹爪/设备类型筛选，底层匹配 task.device_type，可选值如 Portable、FullFunction、PortableTranslation、FullFunctionTranslation、OnlyEgo",
-        example=["Portable", "OnlyEgo"],
+        description="夹爪/设备类型筛选，底层匹配 task.device_type，可选值如 Portable、FullFunction、PortableTranslation、FullFunctionTranslation、OnlyEgo、TOUCH",
+        example=["Portable", "TOUCH"],
         validation_alias=AliasChoices("gripper_query", "gripper_distribution"),
     )
     project_query: Optional[List[str]] = Field(
@@ -233,7 +235,9 @@ class DataItem(BaseModel):
     created_at: datetime = Field(..., description="数据创建时间（UTC）")
     out_task_id: Optional[str] = Field(None, description="任务外部ID")
     scene_type: Optional[str] = Field(None, description="场景类型")
-    task_type: str = Field(default="PRO", description="任务类型（PRO/GO）")
+    task_type: str = Field(
+        default="PRO", description="任务类型（PRO/GO/TOUCH/MOS/Ego）"
+    )
     data_source: str = Field(
         default="data_factory",
         description="数据来源(data_factory/in_the_wild)",

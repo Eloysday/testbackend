@@ -240,7 +240,9 @@ async def list_tasks(
     due_in_days: Optional[int] = Query(
         None, ge=0, description="距离到期天数，小于该值则命中", example=3
     ),
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     task_usage_type: str = Query(None, description="任务用途类型", example="PROD"),
     device_types: Optional[list[str]] = Query(None, description="夹爪类型(支持多值)"),
     arm_count: Optional[int] = Query(
@@ -411,7 +413,9 @@ async def list_unlisted_tasks(
 async def filter_task(
     limit: int = Query(20, ge=1, le=20, description="返回条数上限"),
     kw: Optional[str] = Query("", description="关键词，支持模糊匹配名称等"),
-    task_type: str = Query(None, description="任务类型", example="PRO"),
+    task_type: str = Query(
+        None, description="任务类型(PRO/GO/TOUCH/MOS/Ego)", example="PRO"
+    ),
     task_usage_type: str = Query(None, description="任务用途类型", example="PROD"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id),
     user=Depends(require_permissions("task:filter")),
