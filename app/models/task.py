@@ -16,6 +16,7 @@ class DeviceType(str, Enum):
     TRANSLATION_FULL_FUNCTION = "FullFunctionTranslation"
     ONLY_EGO = "OnlyEgo"
     TOUCH = "TOUCH"
+    MOS = "MOS"
 
     @classmethod
     def __get_pydantic_json_schema__(
@@ -31,6 +32,7 @@ class DeviceType(str, Enum):
                 "FullFunctionTranslation(平动全功能版)",
                 "OnlyEgo(仅Ego)",
                 "TOUCH(TOUCH版)",
+                "MOS(MOS版)",
             ],
         )
         return json_schema

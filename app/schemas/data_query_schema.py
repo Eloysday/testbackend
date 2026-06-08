@@ -45,6 +45,7 @@ class DataQueryRequest(BaseModel):
         "FullFunctionTranslation",
         "OnlyEgo",
         "TOUCH",
+        "MOS",
     }
     ALLOWED_DATA_SOURCES: ClassVar[set[str]] = {"data_factory", "in_the_wild"}
     ALLOWED_TASK_USAGE_TYPES: ClassVar[set[str]] = {"PROD", "TEST"}
@@ -75,8 +76,8 @@ class DataQueryRequest(BaseModel):
     )
     gripper_query: Optional[List[str]] = Field(
         None,
-        description="夹爪/设备类型筛选，底层匹配 task.device_type，可选值如 Portable、FullFunction、PortableTranslation、FullFunctionTranslation、OnlyEgo、TOUCH",
-        example=["Portable", "TOUCH"],
+        description="夹爪/设备类型筛选，底层匹配 task.device_type，可选值如 Portable、FullFunction、PortableTranslation、FullFunctionTranslation、OnlyEgo、TOUCH、MOS",
+        example=["Portable", "MOS"],
         validation_alias=AliasChoices("gripper_query", "gripper_distribution"),
     )
     project_query: Optional[List[str]] = Field(
