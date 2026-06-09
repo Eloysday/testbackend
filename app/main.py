@@ -41,7 +41,9 @@ from app.models.diagnostic import (
 from app.models.ticket import Ticket
 from app.models.ticket_notify_state import TicketNotifyState
 from app.models.task_close_notify import TaskCloseNotify
-from app.models.accessory import GripperType, DeviceModelType, CameraAccessory, GripperAccessory, ScrapReasonDict, DeviceModel, UrdfOffsetConfig, Device
+from app.models.accessory import Accessory
+from app.models.device_model import DeviceModel, UrdfOffsetConfig
+from app.models.device import Device
 from app.api.v1 import (
     auth,
     workstation,
@@ -72,6 +74,9 @@ from app.api.v1 import (
     video,
     image,
     audit_log,
+    accessory,
+    device_model,
+    device,
 )
 from app.core.logging_config import setup_logging, logger
 from app.schemas.response import ResponseModel
@@ -177,11 +182,7 @@ async def lifespan(app: FastAPI):
             Ticket,
             TicketNotifyState,
             TaskCloseNotify,
-            GripperType,
-            DeviceModelType,
-            CameraAccessory,
-            GripperAccessory,
-            ScrapReasonDict,
+            Accessory,
             DeviceModel,
             UrdfOffsetConfig,
             Device,
@@ -257,6 +258,9 @@ app.include_router(ticket.router, prefix="/api/v1")
 app.include_router(video.router, prefix="/api/v1")
 app.include_router(image.router, prefix="/api/v1")
 app.include_router(audit_log.router, prefix="/api/v1")
+app.include_router(accessory.router, prefix="/api/v1")
+app.include_router(device_model.router, prefix="/api/v1")
+app.include_router(device.router, prefix="/api/v1")
 
 
 @app.get("/api/healthz")
