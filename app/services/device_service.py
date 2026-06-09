@@ -61,7 +61,7 @@ class DeviceService:
         model_name: Optional[str] = None,
         status: Optional[str] = None,
     ) -> PaginationModel[DeviceResponse]:
-        query = {}
+        query = {"deleted_at": None}
 
         # 租户过滤
         if tenant_id:
@@ -143,7 +143,12 @@ class DeviceService:
         if not device:
             return False
 
-        await device.delete()
+        if device.deleted_at is not None:
+            return False
+
+        # 软删除：设置删除时间
+        device.deleted_at = datetime.now(timezone.utc)
+        await device.save()
         return True
 
     @staticmethod
@@ -174,7 +179,7 @@ class DeviceService:
     @staticmethod
     async def get_device_stats(tenant_id: Optional[str] = None) -> dict:
         """获取设备统计信息（聚合管道查询）"""
-        match_query = {}
+        match_query = {"deleted_at": None}
         if tenant_id:
             match_query["tenant_id"] = tenant_id
 

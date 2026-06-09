@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Optional
 from beanie import PydanticObjectId
 from app.models.accessory import Accessory
@@ -41,7 +42,7 @@ class AccessoryService:
         kw: str = "",
         accessory_type: Optional[str] = None,
     ) -> PaginationModel[AccessoryResponse]:
-        query = {}
+        query = {"deleted_at": None}
         if kw:
             query["accessory_name"] = {"$regex": kw, "$options": "i"}
         if accessory_type:
@@ -129,9 +130,12 @@ class AccessoryService:
         if not accessory:
             return {"success": False, "detail": "配件不存在"}
 
+        if accessory.deleted_at is not None:
+            return {"success": False, "detail": "配件已被删除"}
+
         # 检查是否有设备型号引用该配件
         related_models = await DeviceModel.find(
-            {"accessory_ids": accessory_id}
+            {"accessory_ids": accessory_id, "deleted_at": None}
         ).to_list()
         
         if related_models:
@@ -143,13 +147,15 @@ class AccessoryService:
                 "related_type_names": type_names
             }
 
-        await accessory.delete()
+        # 软删除：设置删除时间
+        accessory.deleted_at = datetime.now(timezone.utc)
+        await accessory.save()
         return {"success": True, "detail": "删除成功"}
 
     @staticmethod
     async def _build_response(accessory: Accessory) -> AccessoryResponse:
         related_models = await DeviceModel.find(
-            {"accessory_ids": accessory.id}
+            {"accessory_ids": accessory.id, "deleted_at": None}
         ).to_list()
 
         type_names = list(set(model.type_name for model in related_models if model.type_name))

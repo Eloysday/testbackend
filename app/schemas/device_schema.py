@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 class DeviceCreate(BaseModel):
     """创建设备入参"""
-    tenant_id: str = Field(description="租户ID，前端缓存传入做组织区分")
+    tenant_id: Optional[str] = Field(None, description="租户ID，不传则使用当前用户绑定的租户")
     sn: str = Field(description="设备序列号，需要全局唯一")
     device_name: Optional[str] = Field(None, description="设备名称")
     model_name: str = Field(description="关联的设备型号名称，通过下拉列表选择")

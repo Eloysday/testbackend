@@ -6,7 +6,7 @@ from app.schemas.accessory_schema import (
     AccessoryResponse,
 )
 from app.services.accessory_service import AccessoryService
-from app.core.auth_deps import require_admin
+from app.core.permissions import require_permissions
 from beanie import PydanticObjectId
 from app.schemas.response import ResponseModel, PaginationModel
 
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/accessory", tags=["配件管理"])
     summary="新增配件",
     description="创建新配件（相机或夹爪）",
     response_model=ResponseModel[AccessoryResponse],
+    dependencies=[Depends(require_permissions("accessory:add"))],
 )
 async def create_accessory(
     data: AccessoryCreate = Body(..., description="配件信息"),
@@ -34,6 +35,7 @@ async def create_accessory(
     summary="分页查询配件列表",
     description="支持关键字和类型筛选，返回分页结构，列表包含完整信息",
     response_model=ResponseModel[PaginationModel[AccessoryResponse]],
+    dependencies=[Depends(require_permissions("accessory:list"))],
 )
 async def list_accessories(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
@@ -58,6 +60,7 @@ async def list_accessories(
     summary="修改配件信息",
     description="修改指定配件信息",
     response_model=ResponseModel[AccessoryResponse],
+    dependencies=[Depends(require_permissions("accessory:update"))],
 )
 async def update_accessory(
     accessory_id: PydanticObjectId = Path(
@@ -82,8 +85,9 @@ async def update_accessory(
 @router.delete(
     "/{accessory_id}",
     summary="删除配件",
-    description="删除指定配件（需管理员权限）。如果配件已被设备型号引用，则无法删除，返回关联信息",
+    description="删除指定配件（需配件删除权限）。如果配件已被设备型号引用，则无法删除，返回关联信息",
     response_model=ResponseModel[dict],
+    dependencies=[Depends(require_permissions("accessory:delete"))],
 )
 async def delete_accessory(
     accessory_id: PydanticObjectId = Path(
@@ -91,7 +95,6 @@ async def delete_accessory(
         description="配件id",
         example="64b2f9a8d65f9a0012345678",
     ),
-    _admin: None = Depends(require_admin),
 ):
     try:
         result = await AccessoryService.delete_accessory(accessory_id)

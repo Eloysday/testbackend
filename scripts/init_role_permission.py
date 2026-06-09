@@ -138,11 +138,27 @@ PERMISSIONS_LIST = [
         "name": "修改诊断条目",
         "description": "修改诊断库条目",
     },
-    {
-        "code": "diagnostic:delete",
+    {"code": "diagnostic:delete",
         "name": "删除诊断条目",
         "description": "删除诊断库条目",
     },
+    # ==================== 设备管理相关权限 ====================
+    {"code": "accessory:add", "name": "创建配件", "description": "创建配件"},
+    {"code": "accessory:list", "name": "配件列表", "description": "配件列表"},
+    {"code": "accessory:read", "name": "配件详情", "description": "配件详情"},
+    {"code": "accessory:update", "name": "修改配件", "description": "修改配件"},
+    {"code": "accessory:delete", "name": "删除配件", "description": "删除配件"},
+    {"code": "device_model:add", "name": "创建设备型号", "description": "创建设备型号"},
+    {"code": "device_model:list", "name": "设备型号列表", "description": "设备型号列表"},
+    {"code": "device_model:read", "name": "设备型号详情", "description": "设备型号详情"},
+    {"code": "device_model:update", "name": "修改设备型号", "description": "修改设备型号"},
+    {"code": "device_model:delete", "name": "删除设备型号", "description": "删除设备型号"},
+    {"code": "device:add", "name": "创建设备", "description": "创建设备"},
+    {"code": "device:list", "name": "设备列表", "description": "设备列表"},
+    {"code": "device:read", "name": "设备详情", "description": "设备详情"},
+    {"code": "device:update", "name": "修改设备", "description": "修改设备"},
+    {"code": "device:delete", "name": "删除设备", "description": "删除设备"},
+    {"code": "device:stats", "name": "设备统计", "description": "设备统计"},
 ]
 
 FILTER_PERMISSIONS_LIST = [

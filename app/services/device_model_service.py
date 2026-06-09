@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Optional
 from beanie import PydanticObjectId
 from app.models.device_model import DeviceModel, UrdfOffsetConfig
@@ -69,7 +70,7 @@ class DeviceModelService:
         kw: str = "",
         type_name: Optional[str] = None,
     ) -> PaginationModel[DeviceModelResponse]:
-        query = {}
+        query = {"deleted_at": None}
         if kw:
             query["$or"] = [
                 {"model_name": {"$regex": kw, "$options": "i"}},
@@ -173,8 +174,11 @@ class DeviceModelService:
         if not device_model:
             return {"success": False, "detail": "设备型号不存在"}
 
+        if device_model.deleted_at is not None:
+            return {"success": False, "detail": "设备型号已被删除"}
+
         # 检查是否有设备引用该型号
-        device_count = await Device.find({"model_name": device_model.model_name}).count()
+        device_count = await Device.find({"model_name": device_model.model_name, "deleted_at": None}).count()
         if device_count > 0:
             return {
                 "success": False,
@@ -182,11 +186,9 @@ class DeviceModelService:
                 "related_count": device_count
             }
 
-        # 删除关联的 URDF 配置
-        await UrdfOffsetConfig.find({"model_name": device_model.model_name}).delete()
-
-        # 删除主表记录
-        await device_model.delete()
+        # 软删除：设置删除时间
+        device_model.deleted_at = datetime.now(timezone.utc)
+        await device_model.save()
         return {"success": True, "detail": "删除成功"}
 
     @staticmethod
@@ -226,7 +228,7 @@ class DeviceModelService:
         ]
 
         # 3. 查询关联设备信息（合并查询优化）
-        device_query = Device.find({"model_name": device_model.model_name}).sort([("create_time", -1)])
+        device_query = Device.find({"model_name": device_model.model_name, "deleted_at": None}).sort([("create_time", -1)])
         recent_devices_docs = await device_query.limit(3).to_list()
         device_count = await device_query.count()
 

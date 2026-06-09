@@ -6,7 +6,7 @@ from app.schemas.device_model_schema import (
     DeviceModelResponse,
 )
 from app.services.device_model_service import DeviceModelService
-from app.core.auth_deps import require_admin
+from app.core.permissions import require_permissions
 from app.schemas.response import ResponseModel, PaginationModel
 from beanie import PydanticObjectId
 
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/device-model", tags=["设备型号管理"])
     summary="创建设备型号",
     description="创建设备型号，同时支持配置 URDF 偏移参数",
     response_model=ResponseModel[DeviceModelResponse],
+    dependencies=[Depends(require_permissions("device_model:add"))],
 )
 async def create_device_model(
     data: DeviceModelCreate = Body(..., description="设备型号信息"),
@@ -34,6 +35,7 @@ async def create_device_model(
     summary="分页查询设备型号列表",
     description="支持关键字搜索和类型筛选，返回分页结构，列表包含完整信息",
     response_model=ResponseModel[PaginationModel[DeviceModelResponse]],
+    dependencies=[Depends(require_permissions("device_model:list"))],
 )
 async def list_device_models(
     current: int = Query(1, ge=1, description="第几页，从 1 开始", example=1),
@@ -58,6 +60,7 @@ async def list_device_models(
     summary="修改设备型号信息",
     description="修改指定设备型号信息，支持同时更新 URDF 偏移参数",
     response_model=ResponseModel[DeviceModelResponse],
+    dependencies=[Depends(require_permissions("device_model:update"))],
 )
 async def update_device_model(
     device_model_id: PydanticObjectId = Path(
@@ -84,8 +87,9 @@ async def update_device_model(
 @router.delete(
     "/{device_model_id}",
     summary="删除设备型号",
-    description="删除指定设备型号（需管理员权限）。如果型号已被设备引用，则无法删除，返回关联信息",
+    description="删除指定设备型号（需设备型号删除权限）。如果型号已被设备引用，则无法删除，返回关联信息",
     response_model=ResponseModel[dict],
+    dependencies=[Depends(require_permissions("device_model:delete"))],
 )
 async def delete_device_model(
     device_model_id: PydanticObjectId = Path(
@@ -93,7 +97,6 @@ async def delete_device_model(
         description="设备型号ID",
         example="64b2f9a8d65f9a0012345678",
     ),
-    _admin: None = Depends(require_admin),
 ):
     try:
         result = await DeviceModelService.delete_device_model(device_model_id)
