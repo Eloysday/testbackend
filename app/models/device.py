@@ -20,6 +20,3 @@ class Device(Document):
 
     class Settings:
         name = "device"
-        indexes = [
-            "status",
-        ]

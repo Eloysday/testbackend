@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional, List
 from beanie import Document, PydanticObjectId
+from pymongo import IndexModel
 from pydantic import Field
 
 
@@ -21,8 +22,11 @@ class DeviceModel(Document):
     class Settings:
         name = "device_model"
         indexes = [
-            "status",
-            {"keys": [("model_name", 1), ("status", 1)], "unique": True},
+            IndexModel(
+                [("model_name", 1), ("status", 1)],
+                unique=True,
+                name="idx_model_name_status_unique",
+            ),
         ]
 
 

@@ -35,6 +35,3 @@ class Accessory(Document):
 
     class Settings:
         name = "accessory"
-        indexes = [
-            "status",
-        ]
