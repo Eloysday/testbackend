@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from typing import Optional
 from beanie import PydanticObjectId
@@ -44,7 +45,11 @@ class AccessoryService:
     ) -> PaginationModel[AccessoryResponse]:
         query = {"status": "NORMAL"}
         if kw:
-            query["accessory_name"] = {"$regex": kw, "$options": "i"}
+            safe_kw = re.escape(kw)
+            query["$or"] = [
+                {"accessory_name": {"$regex": safe_kw, "$options": "i"}},
+                {"remark": {"$regex": safe_kw, "$options": "i"}},
+            ]
         if accessory_type:
             query["accessory_type"] = accessory_type
 

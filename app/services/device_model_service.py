@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from typing import Optional
 from beanie import PydanticObjectId
@@ -30,7 +31,17 @@ class DeviceModelService:
                 detail=f"型号名称 '{data.model_name}' 已存在"
             )
 
-        # 2. 创建 DeviceModel 主表记录
+        # 2. 校验 accessory_ids 存在性
+        if data.accessory_ids:
+            for acc_id in data.accessory_ids:
+                acc = await Accessory.find_one({"_id": acc_id, "status": "NORMAL"})
+                if not acc:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"配件ID '{acc_id}' 不存在或已删除"
+                    )
+
+        # 3. 创建 DeviceModel 主表记录
         device_model = DeviceModel(
             model_name=data.model_name,
             type_name=data.type_name,
@@ -72,10 +83,11 @@ class DeviceModelService:
     ) -> PaginationModel[DeviceModelResponse]:
         query = {"status": "NORMAL"}
         if kw:
+            safe_kw = re.escape(kw)
             query["$or"] = [
-                {"model_name": {"$regex": kw, "$options": "i"}},
-                {"type_name": {"$regex": kw, "$options": "i"}},
-                {"remark": {"$regex": kw, "$options": "i"}},
+                {"model_name": {"$regex": safe_kw, "$options": "i"}},
+                {"type_name": {"$regex": safe_kw, "$options": "i"}},
+                {"remark": {"$regex": safe_kw, "$options": "i"}},
             ]
         if type_name:
             query["type_name"] = type_name
@@ -132,14 +144,24 @@ class DeviceModelService:
                     detail=f"型号名称 '{new_model_name}' 已存在"
                 )
 
-        # 3. 处理 urdf_offsets
+        # 3. 校验 accessory_ids 存在性
+        if "accessory_ids" in update_data and update_data["accessory_ids"]:
+            for acc_id in update_data["accessory_ids"]:
+                acc = await Accessory.find_one({"_id": acc_id, "status": "NORMAL"})
+                if not acc:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"配件ID '{acc_id}' 不存在或已删除"
+                    )
+
+        # 4. 处理 urdf_offsets
         urdf_offsets = update_data.pop("urdf_offsets", None)
 
-        # 4. 先应用字段变更到内存
+        # 5. 先应用字段变更到内存
         for key, value in update_data.items():
             setattr(device_model, key, value)
 
-        # 5. 如果 model_name 变更，同步更新 URDF 和 Device
+        # 6. 如果 model_name 变更，同步更新 URDF 和 Device
         if name_changed:
             await UrdfOffsetConfig.find({"model_name": old_model_name}).update_many(
                 {"$set": {"model_name": new_model_name}}
@@ -148,7 +170,7 @@ class DeviceModelService:
                 {"$set": {"model_name": new_model_name}}
             )
 
-        # 6. 处理 URDF 偏移配置（先删后增）
+        # 7. 处理 URDF 偏移配置（先删后增）
         if urdf_offsets is not None:
             await UrdfOffsetConfig.find({"model_name": device_model.model_name}).delete()
             for offset in urdf_offsets:
@@ -159,6 +181,9 @@ class DeviceModelService:
                     offset_value=offset.offset_value,
                 )
                 await urdf_config.save()
+
+        # 8. 更新时间
+        device_model.update_time = datetime.now(timezone.utc)
 
         try:
             await device_model.save()
@@ -189,6 +214,7 @@ class DeviceModelService:
 
         # 软删除：设置状态为 DELETE
         device_model.status = "DELETE"
+        device_model.update_time = datetime.now(timezone.utc)
         await device_model.save()
         return {"success": True, "detail": "删除成功"}
 

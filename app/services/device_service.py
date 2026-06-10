@@ -1,3 +1,4 @@
+import re
 from typing import Optional
 from datetime import datetime, timezone
 from beanie import PydanticObjectId
@@ -69,9 +70,10 @@ class DeviceService:
 
         # 关键字搜索（sn 和 device_name 模糊匹配）
         if kw:
+            safe_kw = re.escape(kw)
             query["$or"] = [
-                {"sn": {"$regex": kw, "$options": "i"}},
-                {"device_name": {"$regex": kw, "$options": "i"}},
+                {"sn": {"$regex": safe_kw, "$options": "i"}},
+                {"device_name": {"$regex": safe_kw, "$options": "i"}},
             ]
 
         # 型号筛选
@@ -106,12 +108,20 @@ class DeviceService:
     async def update_device(
         device_id: PydanticObjectId,
         data: DeviceUpdate,
+        tenant_id: Optional[str] = None,
     ) -> Optional[DeviceResponse]:
         from fastapi import HTTPException, status
 
         device = await Device.get(device_id)
         if not device:
             return None
+
+        # 租户校验：非超管只能操作自己租户的设备
+        if tenant_id and device.tenant_id != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权操作其他租户的设备"
+            )
 
         # 更新数据
         update_data = data.model_dump(exclude_unset=True)
@@ -138,10 +148,22 @@ class DeviceService:
         return await DeviceService._build_response(device)
 
     @staticmethod
-    async def delete_device(device_id: PydanticObjectId) -> bool:
+    async def delete_device(
+        device_id: PydanticObjectId,
+        tenant_id: Optional[str] = None,
+    ) -> bool:
+        from fastapi import HTTPException, status
+
         device = await Device.get(device_id)
         if not device:
             return False
+
+        # 租户校验：非超管只能操作自己租户的设备
+        if tenant_id and device.tenant_id != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权操作其他租户的设备"
+            )
 
         if device.status == "DELETE":
             return False

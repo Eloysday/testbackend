@@ -6,7 +6,7 @@ from pydantic import Field
 
 class DeviceModel(Document):
     """设备型号表，存储设备型号的详细配置信息"""
-    model_name: str = Field(description="型号名称", unique=True, index=True)
+    model_name: str = Field(description="型号名称", index=True)
     type_name: str = Field(description="设备类型")
     accessory_ids: List[PydanticObjectId] = Field(default_factory=list, description="配件ID列表")
     ram_spec: Optional[str] = Field(None, description="内存规格")
@@ -22,6 +22,7 @@ class DeviceModel(Document):
         name = "device_model"
         indexes = [
             "status",
+            {"keys": [("model_name", 1), ("status", 1)], "unique": True},
         ]
 
 
