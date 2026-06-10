@@ -22,8 +22,8 @@ class DeviceModelService:
         from fastapi import HTTPException, status
         from pymongo.errors import DuplicateKeyError
 
-        # 1. 快速查重（可选，优化用户体验提前报错）
-        existing = await DeviceModel.find_one({"model_name": data.model_name})
+        # 1. 快速查重（仅查未删除的记录）
+        existing = await DeviceModel.find_one({"model_name": data.model_name, "status": "NORMAL"})
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -70,7 +70,7 @@ class DeviceModelService:
         kw: str = "",
         type_name: Optional[str] = None,
     ) -> PaginationModel[DeviceModelResponse]:
-        query = {"deleted_at": None}
+        query = {"status": "NORMAL"}
         if kw:
             query["$or"] = [
                 {"model_name": {"$regex": kw, "$options": "i"}},
@@ -123,7 +123,8 @@ class DeviceModelService:
         if name_changed:
             existing = await DeviceModel.find_one({
                 "model_name": new_model_name,
-                "_id": {"$ne": device_model_id}
+                "_id": {"$ne": device_model_id},
+                "status": "NORMAL",
             })
             if existing:
                 raise HTTPException(
@@ -174,11 +175,11 @@ class DeviceModelService:
         if not device_model:
             return {"success": False, "detail": "设备型号不存在"}
 
-        if device_model.deleted_at is not None:
+        if device_model.status == "DELETE":
             return {"success": False, "detail": "设备型号已被删除"}
 
         # 检查是否有设备引用该型号
-        device_count = await Device.find({"model_name": device_model.model_name, "deleted_at": None}).count()
+        device_count = await Device.find({"model_name": device_model.model_name, "status": "NORMAL"}).count()
         if device_count > 0:
             return {
                 "success": False,
@@ -186,8 +187,8 @@ class DeviceModelService:
                 "related_count": device_count
             }
 
-        # 软删除：设置删除时间
-        device_model.deleted_at = datetime.now(timezone.utc)
+        # 软删除：设置状态为 DELETE
+        device_model.status = "DELETE"
         await device_model.save()
         return {"success": True, "detail": "删除成功"}
 
@@ -197,7 +198,7 @@ class DeviceModelService:
         accessories = []
         if device_model.accessory_ids:
             accessory_docs = await Accessory.find(
-                {"_id": {"$in": device_model.accessory_ids}}
+                {"_id": {"$in": device_model.accessory_ids}, "status": "NORMAL"}
             ).to_list()
             accessories = [
                 AccessoryInfo(
@@ -228,7 +229,7 @@ class DeviceModelService:
         ]
 
         # 3. 查询关联设备信息（合并查询优化）
-        device_query = Device.find({"model_name": device_model.model_name, "deleted_at": None}).sort([("create_time", -1)])
+        device_query = Device.find({"model_name": device_model.model_name, "status": "NORMAL"}).sort([("create_time", -1)])
         recent_devices_docs = await device_query.limit(3).to_list()
         device_count = await device_query.count()
 
@@ -236,7 +237,7 @@ class DeviceModelService:
             DeviceInfo(
                 sn=dev.sn,
                 device_name=dev.device_name,
-                status=dev.status,
+                device_status=dev.device_status,
                 pc_software_version=dev.pc_software_version,
             )
             for dev in recent_devices_docs

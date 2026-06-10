@@ -12,12 +12,15 @@ class Device(Document):
     model_name: Optional[str] = Field(None, description="关联的设备型号名称")
     camera_sdk_version: Optional[str] = Field(None, description="相机SDK版本")
     pc_software_version: Optional[str] = Field(None, description="PC软件版本")
-    status: str = Field(default="使用中", description="设备状态只有使用中和报废两种状态")
+    device_status: str = Field(default="使用中", description="设备状态只有使用中和报废两种状态")
     scrap_reason: Optional[str] = Field(None, description="报废原因")
     remark: Optional[str] = Field(None, description="备注")
     create_time: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     update_time: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    deleted_at: Optional[datetime] = Field(None, description="删除时间，为 None 表示未删除")
+    status: str = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
 
     class Settings:
         name = "device"
+        indexes = [
+            "status",
+        ]

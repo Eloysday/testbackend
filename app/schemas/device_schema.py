@@ -12,7 +12,7 @@ class DeviceCreate(BaseModel):
     model_name: str = Field(description="关联的设备型号名称，通过下拉列表选择")
     camera_sdk_version: Optional[str] = Field(None, description="相机SDK版本")
     pc_software_version: Optional[str] = Field(None, description="PC软件版本")
-    status: str = Field(default="使用中", description="设备状态，默认使用中")
+    device_status: str = Field(default="使用中", description="设备状态，默认使用中")
     scrap_reason: Optional[str] = Field(None, description="报废原因")
     remark: Optional[str] = Field(None, description="备注")
 
@@ -24,7 +24,7 @@ class DeviceUpdate(BaseModel):
     model_name: Optional[str] = Field(None, description="关联的设备型号名称，通过下拉列表选择")
     camera_sdk_version: Optional[str] = Field(None, description="相机SDK版本")
     pc_software_version: Optional[str] = Field(None, description="PC软件版本")
-    status: Optional[str] = Field(None, description="设备状态")
+    device_status: Optional[str] = Field(None, description="设备状态")
     scrap_reason: Optional[str] = Field(None, description="报废原因")
     remark: Optional[str] = Field(None, description="备注")
 
@@ -39,11 +39,12 @@ class DeviceResponse(BaseModel):
     type_name: Optional[str] = Field(None, description="设备类型名称（从DeviceModel关联查询）")
     camera_sdk_version: Optional[str] = Field(None, description="相机SDK版本")
     pc_software_version: Optional[str] = Field(None, description="PC软件版本")
-    status: str = Field(description="设备状态")
+    device_status: str = Field(description="设备状态")
     scrap_reason: Optional[str] = Field(None, description="报废原因")
     remark: Optional[str] = Field(None, description="备注")
     create_time: datetime = Field(description="创建时间")
     update_time: datetime = Field(description="更新时间")
+    status: str = Field(description="状态(NORMAL, DELETE)")
 
     model_config = {"populate_by_name": True}
 

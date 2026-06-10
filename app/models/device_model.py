@@ -16,10 +16,13 @@ class DeviceModel(Document):
     remark: Optional[str] = Field(None, description="备注")
     create_time: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     update_time: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    deleted_at: Optional[datetime] = Field(None, description="删除时间，为 None 表示未删除")
+    status: str = Field(default="NORMAL", description="状态(NORMAL, DELETE)")
 
     class Settings:
         name = "device_model"
+        indexes = [
+            "status",
+        ]
 
 
 class UrdfOffsetConfig(Document):

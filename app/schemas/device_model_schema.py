@@ -50,7 +50,7 @@ class UrdfOffsetInput(BaseModel):
 class DeviceInfo(BaseModel):
     sn: str = Field(description="设备序列号")
     device_name: Optional[str] = Field(None, description="设备名称")
-    status: str = Field(description="设备状态")
+    device_status: str = Field(description="设备状态")
     pc_software_version: Optional[str] = Field(None, description="PC 软件版本")
 
     model_config = ConfigDict(populate_by_name=True)

@@ -23,7 +23,7 @@ class DeviceService:
             )
 
         # 检查设备型号是否存在
-        device_model = await DeviceModel.find_one({"model_name": data.model_name})
+        device_model = await DeviceModel.find_one({"model_name": data.model_name, "status": "NORMAL"})
         if not device_model:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -38,7 +38,7 @@ class DeviceService:
             model_name=data.model_name,
             camera_sdk_version=data.camera_sdk_version,
             pc_software_version=data.pc_software_version,
-            status=data.status,
+            device_status=data.device_status,
             scrap_reason=data.scrap_reason,
             remark=data.remark,
         )
@@ -59,9 +59,9 @@ class DeviceService:
         tenant_id: Optional[str] = None,
         kw: str = "",
         model_name: Optional[str] = None,
-        status: Optional[str] = None,
+        device_status: Optional[str] = None,
     ) -> PaginationModel[DeviceResponse]:
-        query = {"deleted_at": None}
+        query = {"status": "NORMAL"}
 
         # 租户过滤
         if tenant_id:
@@ -79,8 +79,8 @@ class DeviceService:
             query["model_name"] = model_name
 
         # 状态筛选
-        if status:
-            query["status"] = status
+        if device_status:
+            query["device_status"] = device_status
 
         skip = size * (current - 1)
         total = await Device.find(query).count()
@@ -119,7 +119,7 @@ class DeviceService:
         # 检查新的 model_name 是否存在（如果修改了）
         if "model_name" in update_data:
             model_name = update_data["model_name"]
-            device_model = await DeviceModel.find_one({"model_name": model_name})
+            device_model = await DeviceModel.find_one({"model_name": model_name, "status": "NORMAL"})
             if not device_model:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -143,11 +143,11 @@ class DeviceService:
         if not device:
             return False
 
-        if device.deleted_at is not None:
+        if device.status == "DELETE":
             return False
 
-        # 软删除：设置删除时间
-        device.deleted_at = datetime.now(timezone.utc)
+        # 软删除：设置状态为 DELETE
+        device.status = "DELETE"
         await device.save()
         return True
 
@@ -156,7 +156,7 @@ class DeviceService:
         # 关联查询设备类型名称
         type_name = None
         if device.model_name:
-            device_model = await DeviceModel.find_one({"model_name": device.model_name})
+            device_model = await DeviceModel.find_one({"model_name": device.model_name, "status": "NORMAL"})
             if device_model:
                 type_name = device_model.type_name
 
@@ -169,17 +169,18 @@ class DeviceService:
             type_name=type_name,
             camera_sdk_version=device.camera_sdk_version,
             pc_software_version=device.pc_software_version,
-            status=device.status,
+            device_status=device.device_status,
             scrap_reason=device.scrap_reason,
             remark=device.remark,
             create_time=device.create_time,
             update_time=device.update_time,
+            status=device.status,
         )
 
     @staticmethod
     async def get_device_stats(tenant_id: Optional[str] = None) -> dict:
         """获取设备统计信息（聚合管道查询）"""
-        match_query = {"deleted_at": None}
+        match_query = {"status": "NORMAL"}
         if tenant_id:
             match_query["tenant_id"] = tenant_id
 
@@ -190,8 +191,8 @@ class DeviceService:
                 "$group": {
                     "_id": "$model_name",
                     "total": {"$sum": 1},
-                    "in_use": {"$sum": {"$cond": [{"$eq": ["$status", "使用中"]}, 1, 0]}},
-                    "scrapped": {"$sum": {"$cond": [{"$eq": ["$status", "报废"]}, 1, 0]}}
+                    "in_use": {"$sum": {"$cond": [{"$eq": ["$device_status", "使用中"]}, 1, 0]}},
+                    "scrapped": {"$sum": {"$cond": [{"$eq": ["$device_status", "报废"]}, 1, 0]}}
                 }
             },
             {
