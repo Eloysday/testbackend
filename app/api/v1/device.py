@@ -3,6 +3,8 @@ from beanie import PydanticObjectId
 from app.services.device_service import DeviceService
 from app.core.permissions import require_permissions
 from app.core.dal import get_tenant_id_or_None
+from app.api.v1.auth import current_active_user
+from app.models.user import User
 from app.schemas.response import ResponseModel, PaginationModel
 from app.schemas.device_schema import DeviceCreate, DeviceUpdate, DeviceResponse, DeviceStatsResponse
 
@@ -29,15 +31,21 @@ async def list_devices(
     tenant_id: PydanticObjectId = Depends(get_tenant_id_or_None),
     kw: str = Query("", description="搜索关键字，模糊匹配设备序列号和设备名称"),
     model_name: str = Query(None, description="设备型号名称筛选"),
-    device_status: str = Query(None, description="设备状态筛选，如：使用中、报废"),
+    status: str = Query(None, description="设备状态筛选，如：使用中、报废"),
+    current_user: User = Depends(current_active_user),
 ):
+    # 超管不区分租户，可查看全部设备
+    effective_tenant_id = (
+        None if current_user.is_superuser
+        else (str(tenant_id) if tenant_id else None)
+    )
     result = await DeviceService.list_devices(
         size=size,
         current=current,
-        tenant_id=str(tenant_id) if tenant_id else None,
+        tenant_id=effective_tenant_id,
         kw=kw,
         model_name=model_name,
-        device_status=device_status,
+        status=status,
     )
     return ResponseModel.ok(data=result)
 
@@ -66,8 +74,13 @@ async def delete_device(
 @router.get("/stats", response_model=ResponseModel[DeviceStatsResponse], dependencies=[Depends(require_permissions("device:stats"))])
 async def get_device_stats(
     tenant_id: PydanticObjectId = Depends(get_tenant_id_or_None),
+    current_user: User = Depends(current_active_user),
 ):
+    effective_tenant_id = (
+        None if current_user.is_superuser
+        else (str(tenant_id) if tenant_id else None)
+    )
     result = await DeviceService.get_device_stats(
-        tenant_id=str(tenant_id) if tenant_id else None
+        tenant_id=effective_tenant_id
     )
     return ResponseModel.ok(data=result)

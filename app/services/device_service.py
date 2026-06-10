@@ -38,7 +38,7 @@ class DeviceService:
             model_name=data.model_name,
             camera_sdk_version=data.camera_sdk_version,
             pc_software_version=data.pc_software_version,
-            device_status=data.device_status,
+            status=data.status,
             scrap_reason=data.scrap_reason,
             remark=data.remark,
         )
@@ -59,9 +59,9 @@ class DeviceService:
         tenant_id: Optional[str] = None,
         kw: str = "",
         model_name: Optional[str] = None,
-        device_status: Optional[str] = None,
+        status: Optional[str] = None,
     ) -> PaginationModel[DeviceResponse]:
-        query = {"status": "NORMAL"}
+        query = {"status": {"$ne": "DELETE"}}
 
         # 租户过滤
         if tenant_id:
@@ -79,8 +79,8 @@ class DeviceService:
             query["model_name"] = model_name
 
         # 状态筛选
-        if device_status:
-            query["device_status"] = device_status
+        if status:
+            query["status"] = status
 
         skip = size * (current - 1)
         total = await Device.find(query).count()
@@ -169,18 +169,17 @@ class DeviceService:
             type_name=type_name,
             camera_sdk_version=device.camera_sdk_version,
             pc_software_version=device.pc_software_version,
-            device_status=device.device_status,
+            status=device.status,
             scrap_reason=device.scrap_reason,
             remark=device.remark,
             create_time=device.create_time,
             update_time=device.update_time,
-            status=device.status,
         )
 
     @staticmethod
     async def get_device_stats(tenant_id: Optional[str] = None) -> dict:
         """获取设备统计信息（聚合管道查询）"""
-        match_query = {"status": "NORMAL"}
+        match_query = {"status": {"$ne": "DELETE"}}
         if tenant_id:
             match_query["tenant_id"] = tenant_id
 
@@ -191,8 +190,8 @@ class DeviceService:
                 "$group": {
                     "_id": "$model_name",
                     "total": {"$sum": 1},
-                    "in_use": {"$sum": {"$cond": [{"$eq": ["$device_status", "使用中"]}, 1, 0]}},
-                    "scrapped": {"$sum": {"$cond": [{"$eq": ["$device_status", "报废"]}, 1, 0]}}
+                    "in_use": {"$sum": {"$cond": [{"$eq": ["$status", "NORMAL"]}, 1, 0]}},
+                    "scrapped": {"$sum": {"$cond": [{"$eq": ["$status", "SCRAP"]}, 1, 0]}}
                 }
             },
             {

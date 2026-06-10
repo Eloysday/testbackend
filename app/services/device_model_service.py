@@ -237,7 +237,7 @@ class DeviceModelService:
             DeviceInfo(
                 sn=dev.sn,
                 device_name=dev.device_name,
-                device_status=dev.device_status,
+                status=dev.status,
                 pc_software_version=dev.pc_software_version,
             )
             for dev in recent_devices_docs
