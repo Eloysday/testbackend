@@ -101,8 +101,8 @@ async def delete_accessory(
         if not result["success"]:
             if "配件不存在" in result["detail"]:
                 raise HTTPException(status_code=404, detail=result["detail"])
-            else:
-                return ResponseModel.ok(result)
+            # 被设备型号引用，无法删除
+            raise HTTPException(status_code=400, detail=result["detail"])
         return ResponseModel.ok(result)
     except HTTPException:
         raise

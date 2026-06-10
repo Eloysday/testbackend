@@ -33,6 +33,19 @@ class AccessoryService:
             pressure_array_col=data.pressure_array_col,
             remark=data.remark,
         )
+        # 检查同类型下名称是否重复
+        existing = await Accessory.find_one(
+            {
+                "accessory_name": data.accessory_name,
+                "accessory_type": data.accessory_type,
+                "status": "NORMAL",
+            }
+        )
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"配件名称「{data.accessory_name}」已存在，请使用其他名称",
+            )
         await accessory.save()
         return await AccessoryService._build_response(accessory)
 
@@ -123,6 +136,23 @@ class AccessoryService:
             return None
 
         update_data = data.model_dump(exclude_unset=True)
+
+        # 如果修改了名称，检查同类型下是否重名（排除自身）
+        if "accessory_name" in update_data:
+            existing = await Accessory.find_one(
+                {
+                    "accessory_name": update_data["accessory_name"],
+                    "accessory_type": accessory.accessory_type,
+                    "status": "NORMAL",
+                    "_id": {"$ne": accessory.id},
+                }
+            )
+            if existing:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"配件名称「{update_data['accessory_name']}」已存在，请使用其他名称",
+                )
+
         for key, value in update_data.items():
             setattr(accessory, key, value)
 

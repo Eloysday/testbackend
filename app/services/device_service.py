@@ -126,6 +126,15 @@ class DeviceService:
         # 更新数据
         update_data = data.model_dump(exclude_unset=True)
 
+        # 检查 SN 是否重复（如果修改了）
+        if "sn" in update_data and update_data["sn"] != device.sn:
+            existing = await Device.find_one({"sn": update_data["sn"], "_id": {"$ne": device_id}})
+            if existing:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"设备序列号 '{update_data['sn']}' 已被其他设备使用"
+                )
+
         # 检查新的 model_name 是否存在（如果修改了）
         if "model_name" in update_data:
             model_name = update_data["model_name"]
@@ -136,9 +145,9 @@ class DeviceService:
                     detail=f"设备型号 '{model_name}' 不存在"
                 )
 
-        # 更新字段（tenant_id 和 sn 不可修改）
+        # 更新字段（tenant_id 不可修改）
         for key, value in update_data.items():
-            if key not in ["tenant_id", "sn"]:
+            if key not in ["tenant_id"]:
                 setattr(device, key, value)
 
         # 更新时间
