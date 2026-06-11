@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional, List
+from typing import Optional, List, Dict
 from beanie import Document, PydanticObjectId
 from pymongo import IndexModel
 from pydantic import Field
@@ -10,6 +10,10 @@ class DeviceModel(Document):
     model_name: str = Field(description="型号名称", index=True)
     type_name: str = Field(description="设备类型")
     accessory_ids: List[PydanticObjectId] = Field(default_factory=list, description="配件ID列表")
+    urdf: Optional[Dict[str, Dict[str, Dict[str, Optional[float]]]]] = Field(
+        None,
+        description="URDF配置: {gripper_id: {robot_type: {x,y,z}}}，Touch设备为空对象{}",
+    )
     ram_spec: Optional[str] = Field(None, description="内存规格")
     cpu_spec: Optional[str] = Field(None, description="CPU规格")
     disk_spec: Optional[str] = Field(None, description="存储规格")
@@ -28,14 +32,3 @@ class DeviceModel(Document):
                 name="idx_model_name_status_unique",
             ),
         ]
-
-
-class UrdfOffsetConfig(Document):
-    """URDF偏移配置表，存储机器人URDF文件的偏移量配置"""
-    model_name: str = Field(description="设备型号名称")
-    robot_type: str = Field(description="机器人类型")
-    axis: str = Field(description="坐标轴")
-    offset_value: float = Field(description="偏移值")
-
-    class Settings:
-        name = "urdf_offset_config"

@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timezone
 from typing import Optional
 from beanie import PydanticObjectId
-from app.models.device_model import DeviceModel, UrdfOffsetConfig
+from app.models.device_model import DeviceModel
 from app.models.accessory import Accessory
 from app.models.device import Device
 from app.schemas.device_model_schema import (
@@ -10,7 +10,6 @@ from app.schemas.device_model_schema import (
     DeviceModelUpdate,
     DeviceModelResponse,
     AccessoryInfo,
-    UrdfOffsetInfo,
     DeviceInfo,
 )
 from app.schemas.response import PaginationModel
@@ -42,10 +41,13 @@ class DeviceModelService:
                     )
 
         # 3. 创建 DeviceModel 主表记录
+        # model_dump 将 RobotOffset 递归转为普通 dict
+        raw = data.model_dump()
         device_model = DeviceModel(
-            model_name=data.model_name,
-            type_name=data.type_name,
-            accessory_ids=data.accessory_ids or [],
+            model_name=raw["model_name"],
+            type_name=raw["type_name"],
+            accessory_ids=raw["accessory_ids"] or [],
+            urdf=raw.get("urdf"),
             ram_spec=data.ram_spec,
             cpu_spec=data.cpu_spec,
             disk_spec=data.disk_spec,
@@ -59,17 +61,6 @@ class DeviceModelService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"型号名称 '{data.model_name}' 已存在（并发冲突）"
             )
-
-        # 3. 创建关联的 URDF 配置
-        if data.urdf_offsets:
-            for offset in data.urdf_offsets:
-                urdf_config = UrdfOffsetConfig(
-                    model_name=device_model.model_name,
-                    robot_type=offset.robot_type,
-                    axis=offset.axis,
-                    offset_value=offset.offset_value,
-                )
-                await urdf_config.save()
 
         # 4. 返回完整信息
         return await DeviceModelService._build_response(device_model)
@@ -126,25 +117,7 @@ class DeviceModelService:
 
         update_data = data.model_dump(exclude_unset=True)
 
-        # 1. 检测 model_name 是否变更
-        old_model_name = device_model.model_name
-        new_model_name = update_data.get("model_name", old_model_name)
-        name_changed = new_model_name != old_model_name
-
-        # 2. 检查新的 model_name 是否被其他型号占用
-        if name_changed:
-            existing = await DeviceModel.find_one({
-                "model_name": new_model_name,
-                "_id": {"$ne": device_model_id},
-                "status": "NORMAL",
-            })
-            if existing:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"型号名称 '{new_model_name}' 已存在"
-                )
-
-        # 3. 校验 accessory_ids 存在性
+        # 1. 校验 accessory_ids 存在性
         if "accessory_ids" in update_data and update_data["accessory_ids"]:
             for acc_id in update_data["accessory_ids"]:
                 acc = await Accessory.find_one({"_id": acc_id, "status": "NORMAL"})
@@ -154,35 +127,11 @@ class DeviceModelService:
                         detail=f"配件ID '{acc_id}' 不存在或已删除"
                     )
 
-        # 4. 处理 urdf_offsets
-        urdf_offsets = update_data.pop("urdf_offsets", None)
-
-        # 5. 先应用字段变更到内存
+        # 2. 先应用字段变更到内存（urdf 已在 update_data 中）
         for key, value in update_data.items():
             setattr(device_model, key, value)
 
-        # 6. 如果 model_name 变更，同步更新 URDF 和 Device
-        if name_changed:
-            await UrdfOffsetConfig.find({"model_name": old_model_name}).update_many(
-                {"$set": {"model_name": new_model_name}}
-            )
-            await Device.find({"model_name": old_model_name}).update_many(
-                {"$set": {"model_name": new_model_name}}
-            )
-
-        # 7. 处理 URDF 偏移配置（先删后增）
-        if urdf_offsets is not None:
-            await UrdfOffsetConfig.find({"model_name": device_model.model_name}).delete()
-            for offset in urdf_offsets:
-                urdf_config = UrdfOffsetConfig(
-                    model_name=device_model.model_name,
-                    robot_type=offset.robot_type,
-                    axis=offset.axis,
-                    offset_value=offset.offset_value,
-                )
-                await urdf_config.save()
-
-        # 8. 更新时间
+        # 3. 更新时间
         device_model.update_time = datetime.now(timezone.utc)
 
         try:
@@ -241,18 +190,8 @@ class DeviceModelService:
                 for acc in accessory_docs
             ]
 
-        # 2. 查询 URDF 配置
-        urdf_configs = await UrdfOffsetConfig.find(
-            {"model_name": device_model.model_name}
-        ).to_list()
-        urdf_offsets = [
-            UrdfOffsetInfo(
-                robot_type=cfg.robot_type,
-                axis=cfg.axis,
-                offset_value=cfg.offset_value,
-            )
-            for cfg in urdf_configs
-        ]
+        # 2. URDF 配置已内嵌在文档中，直接读取
+        urdf = device_model.urdf
 
         # 3. 查询关联设备信息（合并查询优化）
         device_query = Device.find({"model_name": device_model.model_name, "status": "NORMAL"}).sort([("create_time", -1)])
@@ -283,7 +222,7 @@ class DeviceModelService:
             create_time=device_model.create_time,
             update_time=device_model.update_time,
             accessories=accessories,
-            urdf_offsets=urdf_offsets,
+            urdf=urdf,
             device_count=device_count,
             device_top3=device_top3,
         )

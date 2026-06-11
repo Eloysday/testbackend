@@ -16,7 +16,7 @@ router = APIRouter(prefix="/device-model", tags=["设备型号管理"])
 @router.post(
     "/",
     summary="创建设备型号",
-    description="创建设备型号，同时支持配置 URDF 偏移参数",
+    description="创建设备型号，支持配置 URDF 偏移参数和配件关联",
     response_model=ResponseModel[DeviceModelResponse],
     dependencies=[Depends(require_permissions("device_model:add"))],
 )
@@ -58,7 +58,7 @@ async def list_device_models(
 @router.put(
     "/{device_model_id}",
     summary="修改设备型号信息",
-    description="修改指定设备型号信息，支持同时更新 URDF 偏移参数",
+    description="修改指定设备型号信息，支持更新 URDF 偏移配置和配件关联",
     response_model=ResponseModel[DeviceModelResponse],
     dependencies=[Depends(require_permissions("device_model:update"))],
 )

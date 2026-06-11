@@ -19,7 +19,6 @@ class DeviceCreate(BaseModel):
 
 class DeviceUpdate(BaseModel):
     """更新设备入参"""
-    sn: Optional[str] = Field(None, description="设备序列号")
     device_name: Optional[str] = Field(None, description="设备名称")
     model_name: Optional[str] = Field(None, description="关联的设备型号名称，通过下拉列表选择")
     camera_sdk_version: Optional[str] = Field(None, description="相机SDK版本")

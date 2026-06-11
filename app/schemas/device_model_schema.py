@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Dict
 from pydantic import BaseModel, Field, ConfigDict
 from beanie import PydanticObjectId
 
@@ -18,18 +18,11 @@ class AccessoryInfo(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
-class UrdfOffsetInfo(BaseModel):
-    robot_type: str = Field(description="机器人类型")
-    axis: str = Field(description="轴")
-    offset_value: float = Field(description="偏移值")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class UrdfOffsetInput(BaseModel):
-    robot_type: str = Field(..., description="机器人类型")
-    axis: str = Field(..., description="轴")
-    offset_value: float = Field(..., description="偏移值")
+class RobotOffset(BaseModel):
+    """单个机器人的 URDF offset 值(mm)，全部可选，Touch 传空对象 {}"""
+    x: Optional[float] = Field(None, description="X 轴偏移(mm)")
+    y: Optional[float] = Field(None, description="Y 轴偏移(mm)")
+    z: Optional[float] = Field(None, description="Z 轴偏移(mm)")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -47,10 +40,11 @@ class DeviceModelCreate(BaseModel):
     model_name: str
     type_name: str
     accessory_ids: Optional[List[PydanticObjectId]] = Field(
-        None, description="配件ID 0～2 个"
+        None, description="配件ID 0～N 个"
     )
-    urdf_offsets: Optional[List[UrdfOffsetInput]] = Field(
-        None, description="URDF 偏移配置 0～10 个"
+    urdf: Optional[Dict[str, Dict[str, RobotOffset]]] = Field(
+        None,
+        description="URDF配置: {gripper_id: {robot_type: {x,y,z}}}",
     )
 
     ram_spec: Optional[str] = None
@@ -62,20 +56,24 @@ class DeviceModelCreate(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     def model_post_init(self, __context):
-        if self.accessory_ids is not None and len(self.accessory_ids) > 2:
-            raise ValueError("配件ID数量不能超过2个")
-        if self.urdf_offsets is not None and len(self.urdf_offsets) > 10:
-            raise ValueError("URDF偏移配置数量不能超过10个")
+        if self.urdf is not None:
+            if len(self.urdf) > 10:
+                raise ValueError("URDF配置中夹爪数量不能超过10个")
+            for gripper_id, robots in self.urdf.items():
+                if not isinstance(robots, dict) or len(robots) == 0:
+                    raise ValueError(f"夹爪 '{gripper_id}' 下至少需要一个机器人类型")
+                if len(robots) > 10:
+                    raise ValueError(f"夹爪 '{gripper_id}' 下机器人类型不能超过10个")
 
 
 class DeviceModelUpdate(BaseModel):
-    model_name: Optional[str] = None
     type_name: Optional[str] = None
     accessory_ids: Optional[List[PydanticObjectId]] = Field(
-        None, description="配件ID 0～2 个"
+        None, description="配件ID 0～N 个"
     )
-    urdf_offsets: Optional[List[UrdfOffsetInput]] = Field(
-        None, description="URDF 偏移配置 0～10 个"
+    urdf: Optional[Dict[str, Dict[str, RobotOffset]]] = Field(
+        None,
+        description="URDF配置: {gripper_id: {robot_type: {x,y,z}}}",
     )
 
     ram_spec: Optional[str] = None
@@ -87,17 +85,21 @@ class DeviceModelUpdate(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     def model_post_init(self, __context):
-        if self.accessory_ids is not None and len(self.accessory_ids) > 2:
-            raise ValueError("配件ID数量不能超过2个")
-        if self.urdf_offsets is not None and len(self.urdf_offsets) > 10:
-            raise ValueError("URDF偏移配置数量不能超过10个")
+        if self.urdf is not None:
+            if len(self.urdf) > 10:
+                raise ValueError("URDF配置中夹爪数量不能超过10个")
+            for gripper_id, robots in self.urdf.items():
+                if not isinstance(robots, dict) or len(robots) == 0:
+                    raise ValueError(f"夹爪 '{gripper_id}' 下至少需要一个机器人类型")
+                if len(robots) > 10:
+                    raise ValueError(f"夹爪 '{gripper_id}' 下机器人类型不能超过10个")
 
 
 class DeviceModelResponse(BaseModel):
     id: PydanticObjectId = Field(alias="_id")
     model_name: str
     type_name: str
-    accessory_ids: List[PydanticObjectId] = Field(default_factory=list, description="0～2 个配件ID")
+    accessory_ids: List[PydanticObjectId] = Field(default_factory=list, description="配件ID列表")
 
     ram_spec: Optional[str] = None
     cpu_spec: Optional[str] = None
@@ -109,7 +111,9 @@ class DeviceModelResponse(BaseModel):
     update_time: datetime
 
     accessories: List[AccessoryInfo] = Field(default_factory=list, description="配件列表")
-    urdf_offsets: List[UrdfOffsetInfo] = Field(default_factory=list, description="URDF 偏移配置")
+    urdf: Optional[Dict[str, Dict[str, RobotOffset]]] = Field(
+        None, description="URDF配置: {gripper_id: {robot_type: {x,y,z}}}"
+    )
     device_count: int = Field(default=0, description="关联设备总数")
     device_top3: List[DeviceInfo] = Field(default_factory=list, description="最近设备")
 
