@@ -74,6 +74,7 @@ def require_permissions(*required_perms: str):
                 return user
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="权限不足")
 
+    perm_dependency.__doc__ = f"Required permissions: {', '.join(required_perms)}"
     return perm_dependency
 
 

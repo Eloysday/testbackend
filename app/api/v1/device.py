@@ -9,7 +9,7 @@ from app.schemas.device_schema import DeviceCreate, DeviceUpdate, DeviceResponse
 router = APIRouter(prefix="/device", tags=["设备管理"])
 
 
-@router.post("/", response_model=ResponseModel[DeviceResponse], dependencies=[Depends(require_permissions("device:add"))])
+@router.post("/", response_model=ResponseModel[DeviceResponse], description="创建设备\n\n权限：device:add", dependencies=[Depends(require_permissions("device:add"))])
 async def create_device(
     data: DeviceCreate = Body(...),
     tenant_id: PydanticObjectId = Depends(get_tenant_id_or_None),
@@ -22,7 +22,7 @@ async def create_device(
     return ResponseModel.ok(result)
 
 
-@router.get("/", response_model=ResponseModel[PaginationModel[DeviceResponse]], dependencies=[Depends(require_permissions("device:list"))])
+@router.get("/", response_model=ResponseModel[PaginationModel[DeviceResponse]], description="分页查询设备列表，支持关键字、型号、状态筛选\n\n权限：device:list", dependencies=[Depends(require_permissions("device:list"))])
 async def list_devices(
     current: int = Query(1, ge=1, description="页码"),
     size: int = Query(20, ge=1, le=100, description="每页数量"),
@@ -42,7 +42,7 @@ async def list_devices(
     return ResponseModel.ok(result)
 
 
-@router.get("/stats", response_model=ResponseModel[DeviceStatsResponse], dependencies=[Depends(require_permissions("device:stats"))])
+@router.get("/stats", response_model=ResponseModel[DeviceStatsResponse], description="获取设备统计信息\n\n权限：device:stats", dependencies=[Depends(require_permissions("device:stats"))])
 async def get_device_stats(
     tenant_id: PydanticObjectId = Depends(get_tenant_id_or_None),
 ):
@@ -52,7 +52,7 @@ async def get_device_stats(
     return ResponseModel.ok(result)
 
 
-@router.put("/{device_id}", response_model=ResponseModel[DeviceResponse], dependencies=[Depends(require_permissions("device:update"))])
+@router.put("/{device_id}", response_model=ResponseModel[DeviceResponse], description="修改设备信息（sn 不可修改）\n\n权限：device:update", dependencies=[Depends(require_permissions("device:update"))])
 async def update_device(
     device_id: PydanticObjectId = Path(..., description="设备ID"),
     data: DeviceUpdate = Body(...),
@@ -64,7 +64,7 @@ async def update_device(
     return ResponseModel.ok(result)
 
 
-@router.delete("/{device_id}", response_model=ResponseModel[str], dependencies=[Depends(require_permissions("device:delete"))])
+@router.delete("/{device_id}", response_model=ResponseModel[str], description="删除设备\n\n权限：device:delete", dependencies=[Depends(require_permissions("device:delete"))])
 async def delete_device(
     device_id: PydanticObjectId = Path(..., description="设备ID"),
     tenant_id: PydanticObjectId = Depends(get_tenant_id_or_None),

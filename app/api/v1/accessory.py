@@ -16,7 +16,7 @@ router = APIRouter(prefix="/accessory", tags=["配件管理"])
 @router.post(
     "/",
     summary="新增配件",
-    description="创建新配件（相机或夹爪）",
+    description="创建新配件（相机或夹爪）\n\n权限：accessory:add",
     response_model=ResponseModel[AccessoryResponse],
     dependencies=[Depends(require_permissions("accessory:add"))],
 )
@@ -33,7 +33,7 @@ async def create_accessory(
 @router.get(
     "/",
     summary="分页查询配件列表",
-    description="支持关键字和类型筛选，返回分页结构，列表包含完整信息",
+    description="支持关键字和类型筛选，返回分页结构，列表包含完整信息\n\n权限：accessory:list",
     response_model=ResponseModel[PaginationModel[AccessoryResponse]],
     dependencies=[Depends(require_permissions("accessory:list"))],
 )
@@ -58,7 +58,7 @@ async def list_accessories(
 @router.put(
     "/{accessory_id}",
     summary="修改配件信息",
-    description="修改指定配件信息",
+    description="修改指定配件信息\n\n权限：accessory:update",
     response_model=ResponseModel[AccessoryResponse],
     dependencies=[Depends(require_permissions("accessory:update"))],
 )
@@ -85,7 +85,7 @@ async def update_accessory(
 @router.delete(
     "/{accessory_id}",
     summary="删除配件",
-    description="删除指定配件（需配件删除权限）。如果配件已被设备型号引用，则无法删除，返回关联信息",
+    description="删除指定配件。如果配件已被设备型号引用，则无法删除，返回关联信息\n\n权限：accessory:delete",
     response_model=ResponseModel[dict],
     dependencies=[Depends(require_permissions("accessory:delete"))],
 )

@@ -30,6 +30,7 @@
 |------|-----|
 | **方法** | POST |
 | **路径** | `/api/v1/accessory/` |
+| **权限** | `accessory:add` |
 
 #### 入参
 
@@ -108,6 +109,7 @@
 |------|-----|
 | **方法** | GET |
 | **路径** | `/api/v1/accessory/` |
+| **权限** | `accessory:list` |
 
 #### 入参（查询参数）
 
@@ -153,6 +155,7 @@
 |------|-----|
 | **方法** | PUT |
 | **路径** | `/api/v1/accessory/{id}` |
+| **权限** | `accessory:update` |
 
 #### 入参（路径参数）
 
@@ -220,7 +223,7 @@
 |------|-----|
 | **方法** | DELETE |
 | **路径** | `/api/v1/accessory/{id}` |
-| **权限** | 需要管理员权限 |
+| **权限** | `accessory:delete` |
 
 #### 入参（路径参数）
 
@@ -266,6 +269,7 @@
 |------|-----|
 | **方法** | POST |
 | **路径** | `/api/v1/device-model/` |
+| **权限** | `device_model:add` |
 
 #### 入参
 
@@ -274,12 +278,14 @@
     "model_name": "Pro-F-2024A",
     "type_name": "Pro 全功能版",
     "accessory_ids": ["6501a7b8c9d0e1f2a3b4c5d6", "6501a7b8c9d0e1f2a3b4c5d7"],
-    "urdf_offsets": [
-        {"robot_type": "ac-onn", "axis": "X", "offset_value": 0.5},
-        {"robot_type": "ac-onn", "axis": "Y", "offset_value": 0.3},
-        {"robot_type": "realsense", "axis": "Z", "offset_value": 0.2},
-        {"robot_type": "franka", "axis": "X", "offset_value": 0.1}
-    ],
+    "urdf": {
+        "gripper1": {
+            "ac-one": {"x": 33.0, "y": null, "z": null},
+            "realman": {"x": 16.0, "y": null, "z": null},
+            "franka": {"x": null, "y": null, "z": -10.0},
+            "galaxea": {"x": -20.0, "y": null, "z": null}
+        }
+    },
     "ram_spec": "16GB DDR4 3200MHz",
     "cpu_spec": "Intel Core i7-12700H",
     "disk_spec": "512GB NVMe SSD",
@@ -290,10 +296,10 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| model_name | string | ✅ | 型号名称（全局唯一） |
+| model_name | string | ✅ | 型号名称（全局唯一，创建后不可修改） |
 | type_name | string | ✅ | 设备类型 |
-| accessory_ids | array | - | 配件ID列表（0～2个） |
-| urdf_offsets | array | - | URDF偏移配置（0～4个） |
+| accessory_ids | array | - | 配件ID列表（数量不限） |
+| urdf | object | - | URDF配置：`{gripper1: {robot_type: {x,y,z}}}`，Touch 设备为 `null` |
 | ram_spec | string | - | 内存规格 |
 | cpu_spec | string | - | CPU规格 |
 | disk_spec | string | - | 存储规格 |
@@ -333,12 +339,14 @@
                 "frame_rate": 60
             }
         ],
-        "urdf_offsets": [
-            {"robot_type": "ac-onn", "axis": "X", "offset_value": 0.5},
-            {"robot_type": "ac-onn", "axis": "Y", "offset_value": 0.3},
-            {"robot_type": "realsense", "axis": "Z", "offset_value": 0.2},
-            {"robot_type": "franka", "axis": "X", "offset_value": 0.1}
-        ],
+        "urdf": {
+            "gripper1": {
+                "ac-one": {"x": 33.0, "y": null, "z": null},
+                "realman": {"x": 16.0, "y": null, "z": null},
+                "franka": {"x": null, "y": null, "z": -10.0},
+                "galaxea": {"x": -20.0, "y": null, "z": null}
+            }
+        },
         "device_count": 12,
         "device_top3": [
             {"sn": "SN0001", "device_name": "设备-001", "status": "使用中", "pc_software_version": "v2.3.1"},
@@ -357,6 +365,7 @@
 |------|-----|
 | **方法** | GET |
 | **路径** | `/api/v1/device-model/` |
+| **权限** | `device_model:list` |
 
 #### 入参（查询参数）
 
@@ -379,6 +388,7 @@
 |------|-----|
 | **方法** | PUT |
 | **路径** | `/api/v1/device-model/{id}` |
+| **权限** | `device_model:update` |
 
 #### 入参（路径参数）
 
@@ -390,14 +400,17 @@
 
 ```json
 {
-    "model_name": "Pro-F-2024A-Updated",
+    "type_name": "FastUMI Pro 全功能版",
     "ram_spec": "32GB DDR4 3200MHz",
-    "urdf_offsets": [
-        {"robot_type": "ac-onn", "axis": "X", "offset_value": 0.6},
-        {"robot_type": "ac-onn", "axis": "Y", "offset_value": 0.4}
-    ]
+    "urdf": {
+        "gripper1": {
+            "ac-one": {"x": 0.6, "y": 0.4, "z": null}
+        }
+    }
 }
 ```
+
+> **注意**：`model_name` 创建后不可修改，更新接口不接收此字段。
 
 #### 出参
 
@@ -411,7 +424,7 @@
 |------|-----|
 | **方法** | DELETE |
 | **路径** | `/api/v1/device-model/{id}` |
-| **权限** | 需要管理员权限 |
+| **权限** | `device_model:delete` |
 
 #### 入参（路径参数）
 
@@ -456,6 +469,7 @@
 |------|-----|
 | **方法** | POST |
 | **路径** | `/api/v1/device/` |
+| **权限** | `device:add` |
 
 #### 入参
 
@@ -474,8 +488,8 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| tenant_id | string | ✅ | 租户ID |
-| sn | string | ✅ | 设备序列号（全局唯一） |
+| tenant_id | string | - | 租户ID（不传则使用当前用户绑定的租户） |
+| sn | string | ✅ | 设备序列号（全局唯一，创建后不可修改） |
 | device_name | string | - | 设备名称 |
 | model_name | string | ✅ | 关联的设备型号名称 |
 | camera_sdk_version | string | - | 相机SDK版本 |
@@ -515,6 +529,7 @@
 |------|-----|
 | **方法** | GET |
 | **路径** | `/api/v1/device/` |
+| **权限** | `device:list` |
 
 #### 入参（查询参数）
 
@@ -539,6 +554,7 @@
 |------|-----|
 | **方法** | PUT |
 | **路径** | `/api/v1/device/{id}` |
+| **权限** | `device:update` |
 
 #### 入参（路径参数）
 
@@ -551,10 +567,13 @@
 ```json
 {
     "device_name": "生产线-001-更新",
+    "model_name": "Pro-F-2024A",
     "camera_sdk_version": "v2.4.0",
     "status": "使用中"
 }
 ```
+
+> **注意**：`sn`（设备序列号）创建后不可修改，更新接口不接收此字段。
 
 #### 出参
 
@@ -568,7 +587,7 @@
 |------|-----|
 | **方法** | DELETE |
 | **路径** | `/api/v1/device/{id}` |
-| **权限** | 需要管理员权限 |
+| **权限** | `device:delete` |
 
 #### 入参（路径参数）
 
@@ -594,6 +613,7 @@
 |------|-----|
 | **方法** | GET |
 | **路径** | `/api/v1/device/stats` |
+| **权限** | `device:stats` |
 
 #### 入参（查询参数）
 

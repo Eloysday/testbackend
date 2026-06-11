@@ -16,7 +16,7 @@ router = APIRouter(prefix="/device-model", tags=["设备型号管理"])
 @router.post(
     "/",
     summary="创建设备型号",
-    description="创建设备型号，支持配置 URDF 偏移参数和配件关联",
+    description="创建设备型号，支持配置 URDF 偏移参数和配件关联\n\n权限：device_model:add",
     response_model=ResponseModel[DeviceModelResponse],
     dependencies=[Depends(require_permissions("device_model:add"))],
 )
@@ -33,7 +33,7 @@ async def create_device_model(
 @router.get(
     "/",
     summary="分页查询设备型号列表",
-    description="支持关键字搜索和类型筛选，返回分页结构，列表包含完整信息",
+    description="支持关键字搜索和类型筛选，返回分页结构，列表包含完整信息\n\n权限：device_model:list",
     response_model=ResponseModel[PaginationModel[DeviceModelResponse]],
     dependencies=[Depends(require_permissions("device_model:list"))],
 )
@@ -58,7 +58,7 @@ async def list_device_models(
 @router.put(
     "/{device_model_id}",
     summary="修改设备型号信息",
-    description="修改指定设备型号信息，支持更新 URDF 偏移配置和配件关联",
+    description="修改指定设备型号信息（model_name 不可修改），支持更新 URDF 偏移配置和配件关联\n\n权限：device_model:update",
     response_model=ResponseModel[DeviceModelResponse],
     dependencies=[Depends(require_permissions("device_model:update"))],
 )
@@ -87,7 +87,7 @@ async def update_device_model(
 @router.delete(
     "/{device_model_id}",
     summary="删除设备型号",
-    description="删除指定设备型号（需设备型号删除权限）。如果型号已被设备引用，则无法删除，返回关联信息",
+    description="删除指定设备型号。如果型号已被设备引用，则无法删除，返回关联信息\n\n权限：device_model:delete",
     response_model=ResponseModel[dict],
     dependencies=[Depends(require_permissions("device_model:delete"))],
 )
