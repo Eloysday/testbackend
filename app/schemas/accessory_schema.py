@@ -2,6 +2,12 @@ from datetime import datetime
 from typing import Optional, List, Literal
 from pydantic import BaseModel, Field
 from beanie import PydanticObjectId
+from app.models.accessory import CameraInfo
+
+
+class CameraInfoInput(CameraInfo):
+    """相机配置入参（继承 CameraInfo 字段定义）"""
+    pass
 
 
 class AccessoryCreate(BaseModel):
@@ -10,7 +16,10 @@ class AccessoryCreate(BaseModel):
         ..., description="配件类型：camera=相机，gripper=夹爪"
     )
 
-    # 相机专用字段
+    # 相机模组列表（新增）
+    cameras: Optional[List[CameraInfoInput]] = Field(None, description="相机列表（仅 accessory_type=camera）")
+
+    # 相机专用字段（兼容旧数据）
     res_horizontal: Optional[int] = Field(None, description="水平分辨率")
     res_vertical: Optional[int] = Field(None, description="垂直分辨率")
     frame_rate: Optional[int] = Field(None, description="相机帧率")
@@ -39,6 +48,8 @@ class AccessoryUpdate(BaseModel):
         None, description="配件类型"
     )
 
+    cameras: Optional[List[CameraInfoInput]] = Field(None, description="相机列表")
+
     res_horizontal: Optional[int] = Field(None, description="水平分辨率")
     res_vertical: Optional[int] = Field(None, description="垂直分辨率")
     frame_rate: Optional[int] = Field(None, description="相机帧率")
@@ -65,7 +76,10 @@ class AccessoryResponse(BaseModel):
     accessory_name: str = Field(description="配件名称")
     accessory_type: Literal["camera", "gripper"] = Field(description="配件类型")
 
-    # 相机字段
+    # 相机模组列表
+    cameras: Optional[List[CameraInfo]] = Field(None, description="相机列表")
+
+    # 相机字段（兼容旧数据）
     res_horizontal: Optional[int] = Field(None, description="水平分辨率")
     res_vertical: Optional[int] = Field(None, description="垂直分辨率")
     frame_rate: Optional[int] = Field(None, description="相机帧率")
