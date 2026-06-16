@@ -12,34 +12,15 @@ from fastapi import HTTPException, status
 class AccessoryService:
     @staticmethod
     async def create_accessory(data: AccessoryCreate) -> AccessoryResponse:
-        # 同步 cameras 首相机到扁平字段
-        res_h = data.res_horizontal
-        res_v = data.res_vertical
-        fps = data.frame_rate
-        fd = data.fov_d
-        fv = data.fov_v
-        fh = data.fov_h
-        cameras = None
-        if data.cameras:
-            cameras = [CameraInfo(**c.model_dump()) for c in data.cameras]
-            first = data.cameras[0]
-            res_h = res_h or first.res_horizontal
-            res_v = res_v or first.res_vertical
-            fps = fps or first.frame_rate
-            fd = fd or first.fov_d
-            fv = fv or first.fov_v
-            fh = fh or first.fov_h
+        cameras = (
+            [CameraInfo(**c.model_dump()) for c in data.cameras]
+            if data.cameras else None
+        )
 
         accessory = Accessory(
             accessory_name=data.accessory_name,
             accessory_type=data.accessory_type,
             cameras=cameras,
-            res_horizontal=res_h,
-            res_vertical=res_v,
-            frame_rate=fps,
-            fov_d=fd,
-            fov_v=fv,
-            fov_h=fh,
             gripper_type=data.gripper_type,
             gripper_length=data.gripper_length,
             open_min=data.open_min,
@@ -121,13 +102,6 @@ class AccessoryService:
             if cameras_raw is not None:
                 accessory.cameras = [CameraInfo(**c) if isinstance(c, dict) else c for c in cameras_raw]
                 # 同步首相机到扁平字段
-                first = cameras_raw[0]
-                accessory.res_horizontal = first.res_horizontal
-                accessory.res_vertical = first.res_vertical
-                accessory.frame_rate = first.frame_rate
-                accessory.fov_d = first.fov_d
-                accessory.fov_v = first.fov_v
-                accessory.fov_h = first.fov_h
             else:
                 accessory.cameras = None
 
