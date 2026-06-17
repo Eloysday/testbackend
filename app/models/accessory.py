@@ -34,6 +34,7 @@ class Accessory(Document):
     # 夹爪专用字段
     gripper_type: Optional[str] = Field(None, description="夹爪类型")
     gripper_length: Optional[float] = Field(None, description="夹爪长度")
+    sample_freq: Optional[int] = Field(None, description="采样频率")
     open_min: Optional[float] = Field(None, description="最小开合度")
     open_max: Optional[float] = Field(None, description="最大开合度")
     visual_sample_freq: Optional[int] = Field(None, description="视觉采样频率")

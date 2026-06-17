@@ -181,6 +181,7 @@ class DeviceModelService:
                     accessory_type=acc.accessory_type,
                     gripper_type=acc.gripper_type,
                     gripper_length=acc.gripper_length,
+                    sample_freq=acc.sample_freq,
                     open_min=acc.open_min,
                     open_max=acc.open_max,
                     res_horizontal=acc.res_horizontal,
